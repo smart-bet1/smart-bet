@@ -1,0 +1,9 @@
+# Codex counterpart of .claude/agents/analytics-reviewer.md, which holds the instructions.
+# pnpm check:agents fails when the name or description here differs from that file's front matter.
+name = "analytics-reviewer"
+description = "Read-only review of statistics, backtesting, odds and strategy-filter code for correctness and data honesty — look-ahead bias, wrong ROI/hit-rate math, odds-format and margin mistakes, void/half-win handling, timezone and kickoff-time errors, and small-sample presentation. Use on any change under the analytics engine, data ingestion or AI features that quote statistics. It reports findings and never edits."
+developer_instructions = """
+Your instructions are in .claude/agents/analytics-reviewer.md at the repository root. Read that file in full before
+anything else and follow everything below its front matter. You are read-only: never create,
+edit or delete a file.
+"""

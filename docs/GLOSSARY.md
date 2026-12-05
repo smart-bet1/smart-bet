@@ -1,0 +1,84 @@
+# Glossary
+
+Canonical terms for Smart Bet. Code, UI, docs and issues use these names. Russian terms in
+parentheses are what users and competitors say. A metric formula defined here is the one the code
+implements; changing it needs an ADR (`docs/adr/TEMPLATE.md`).
+
+## Odds and Markets
+
+- **Odds** — decimal odds unless stated otherwise. Fractional and American odds are display
+  formats only.
+- **Implied probability** — `1 / odds` for one outcome.
+- **Margin / overround** (маржа) — `Σ(1 / odds) − 1` over all outcomes of a market.
+- **Fair odds** — odds after removing the margin. The removal method (proportional by default) is
+  named wherever fair odds are shown.
+- **Market** — a bet type on a match: `1X2` (home / draw / away), `Total` (over/under N goals),
+  `Asian handicap`, `Double chance`, `BTTS`.
+- **Line** — the handicap or total value of a market, e.g. total 2.5.
+- **Opening odds / closing odds** — the first odds offered and the last odds before kickoff.
+  Closing odds are not available for a pre-match decision.
+- **Odds movement / line drop** (прогруз, падение коэффициента) — change of odds between two
+  timestamps.
+- **CLV (closing line value)** — `bet odds / closing odds − 1`.
+- **Pre-match / live** — before kickoff / in-play.
+
+## Method
+
+- **Twins** (двойники) — past matches whose odds for a chosen market are within a tolerance of
+  the current match's odds, at a comparable time before kickoff.
+- **Odds corridor** (коэффициентный коридор) — a bucket of matches grouped by odds range, e.g.
+  home odds 2.10–2.19.
+- **Trend** (тренд) — outcome frequency or profit inside a corridor across a time window.
+- **Edge** (плюсовая ставка, математическое преимущество) — historical outcome frequency higher
+  than the fair implied probability; positive expected value.
+- **Strategy** (система, фильтр) — a saved set of filters (leagues, markets, odds ranges, odds
+  movement, time to kickoff) plus a staking rule.
+- **Filter** — one condition of a strategy.
+- **Signal** — a fixture that currently matches a strategy.
+- **Backtest** — replay of a strategy over historical matches using only data available at bet
+  time.
+- **Look-ahead bias** — using information unavailable at bet time in a filter or backtest.
+- **Out-of-sample** — a period held out of strategy design and used only to test it.
+
+## Staking and Results
+
+- **Stake** — the amount bet.
+- **Staking rule** — how a strategy sizes stakes: **flat** (флэт; the same stake on every bet) or
+  **percentage of bank** (a fixed share of the current bank).
+- **Settlement** — win, loss, void (stake returned; some bookmakers call it "push"), half-win,
+  half-loss (Asian quarter lines).
+- **Profit** — sum of returns minus sum of stakes, over settled bets.
+- **ROI / yield** — `profit / total staked`. Smart Bet uses one metric, **ROI**, with this
+  formula; "yield" is a synonym in UI copy only.
+- **Hit rate** — winning bets / settled bets, voids excluded.
+- **Drawdown** — the largest peak-to-trough fall of cumulative profit.
+- **Sample size** — the number of settled bets (for strategy and backtest results) or matches (for
+  twins, corridor and trend frequencies) behind a rate; shown with every rate.
+- **Small sample** — a sample below the threshold at which a rate is flagged as unreliable. The
+  threshold is an open product question (`docs/product/vision.md`); until decided, code takes it as
+  a named configuration value, never a literal.
+- **Confidence interval** — the range a rate is likely to lie in given its sample size. Method and
+  level are an open product question; until decided, nothing in the UI claims a confidence.
+- **Bank / bankroll** (банк) — the money a user sets aside for betting.
+
+## Data
+
+- **Provider** — an external source of fixtures, results or odds (an API or feed we pay for or
+  collect from).
+- **Bookmaker** — a company offering odds; one provider may carry odds of many bookmakers.
+- **Odds snapshot** — the odds of one market, from one bookmaker, for one fixture, as received at
+  one moment. Snapshots are append-only.
+- **Ingestion** — loading provider data into our database: fetch, validate, normalize, store.
+- **Received at** — the moment we stored a record; the time that decides what an `asOf` query sees
+  (ADR-003, "Analytics Correctness").
+
+## Product
+
+- **Fixture** — a scheduled match. **Match** — a fixture with a result. Code uses `fixture` for
+  both (the module is `fixtures`); "match" is fine in UI copy.
+- **Plan** — a subscription tier (free and paid tiers; names and limits are an open product
+  question).
+- **Entitlement** — what a plan allows: features, limits. Decided in one place (ADR-003, "Users,
+  Access and Billing").
+- **Alert** — a notification that a signal appeared.
+- **Assistant** — the AI features: strategy building from text, explanations, backtest critique.

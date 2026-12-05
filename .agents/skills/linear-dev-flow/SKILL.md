@@ -1,0 +1,81 @@
+---
+name: linear-dev-flow
+description: Take an SMA Linear issue from start to a review-ready pull request — read and validate the issue, create the branch or worktree, implement against acceptance criteria, verify, open the PR, and keep Linear status truthful. Use when starting development from an issue, resuming one, handling a blocker, or reporting that work is ready for review.
+---
+
+# Linear Development Flow
+
+Linear is the source of intent and delivery state; GitHub is the source of code, review and CI
+evidence. Keep both truthful and quiet.
+
+## 1. Establish the Work Item
+
+- Require an `SMA-*` issue before changing code. Exceptions: typo-level docs fixes and work the
+  user explicitly asks to do without an issue.
+- Confirm with `whoami` on the `linear-smartbet` MCP server that you are in the `smart-bet` workspace, then read the issue
+  with `get_issue` and its discussion with `list_comments`.
+- Check it has the sections of its template (`linear-issue-authoring` → `references/templates.md`).
+  If acceptance criteria or verification are missing, normalize it with `linear-issue-authoring`
+  first, or ask. Do not invent requirements.
+- Implement from a `type:task`, `type:bug` or `type:chore` issue. A `type:feature` is split into
+  tasks first.
+- Summarize the objective, criteria and blockers back to the user before editing.
+
+## 2. Start
+
+- Branch from fresh `origin/main`: `git fetch origin && git switch -c {type}/sma-{n}-{slug} origin/main`.
+  For parallel work use a worktree under `.worktrees/`:
+  `git worktree add .worktrees/sma-{n} -b {type}/sma-{n}-{slug} origin/main`.
+- Move the issue to `In Progress` and assign it to the current user if unassigned.
+
+## 3. Implement
+
+- Work against the acceptance criteria. Write the test that proves a criterion before or alongside
+  the code.
+- Keep the change atomic. If unrelated problems appear, note them as follow-up issues instead of
+  fixing them in this branch.
+- Read the nearest `AGENTS.md` before editing each area.
+
+## 4. Verify
+
+Run the smallest checks that prove each criterion, then the full gate (`pnpm check` and, once
+they exist, typecheck/test/build). Record exactly what ran and its result. Failing or skipped
+checks are reported as such.
+
+Required reviews before the PR is marked ready:
+
+- Changes to `packages/analytics`, ingestion or provider adapters, or AI tools and prompts: run the
+  `analytics-reviewer` subagent and fix its blockers.
+- New dependencies, new modules or cross-module imports: run the `adr-validator` subagent.
+
+## 5. Open the PR
+
+- Title `type(scope): description`; body from `.github/pull_request_template.md` with
+  `Linear: SMA-{n}`.
+- `gh pr create --assignee @me`. Draft while incomplete.
+- Move the issue to `In Review` when the PR is ready for review.
+- Run the `check-pr` skill until checks are terminal and review comments are handled.
+- Never merge, never enable auto-merge.
+
+## 6. Comment Only on Events
+
+Comment on the issue only for a meaningful event: ready for review (with PR link and evidence),
+a scope or design change, a blocker appearing or resolved, or completion. One concise comment per
+event; no progress chatter.
+
+Format:
+
+```markdown
+**Status:** …
+**Evidence:** PR #…, checks run …
+**Next:** who does what
+```
+
+## 7. Done
+
+`Done` is set when the PR is merged (GitHub integration or the merger). If the issue's acceptance
+criteria are only partly met by the merge, say what remains and open a follow-up.
+
+## Output
+
+Report: issue, branch, PR URL, verification evidence, Linear status, next owner.

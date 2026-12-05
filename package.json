@@ -1,0 +1,13 @@
+{
+  "name": "smart-bet",
+  "private": true,
+  "packageManager": "pnpm@10.33.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "check:agents": "node scripts/check-agents.mjs",
+    "check:docs": "node scripts/check-docs.mjs",
+    "check": "pnpm check:agents && pnpm check:docs"
+  }
+}
