@@ -1,3 +1,7 @@
 packages:
   - "apps/*"
   - "packages/*"
+
+# Do not resolve package versions published less than 7 days ago (in minutes); matches the
+# dependency-upgrade skill. pnpm's own default is 1 day.
+minimumReleaseAge: 10080

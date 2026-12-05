@@ -43,7 +43,7 @@ and dependency-cruiser are uncontested defaults for this stack; they were not co
 |---|---|---|
 | Runtime | Node.js LTS | 24 (`.nvmrc`) |
 | Language | TypeScript, `strict` | 7.x |
-| Package manager | pnpm workspaces | 10.x |
+| Package manager | pnpm workspaces | 12.x |
 | Monorepo tasks | Turborepo | 2.x |
 
 ### Backend
