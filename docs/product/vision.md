@@ -16,9 +16,9 @@ Competitive context: [competitor-bet-baza.md](competitor-bet-baza.md).
 
 ## Problem
 
-Existing tools hide the data behind a paywall without a trial, require days of video coaching to
-read the screens, show no verifiable track record, and present small samples as edges. Payment and
-onboarding are manual. Users cannot tell whether a pattern is real or noise.
+Existing tools hide the data behind a paywall without a trial, require video courses to
+read the screens, keep no timestamped odds history to test against, show no verifiable track
+record, and present small samples as edges. Payment and onboarding are manual. Users cannot tell whether a pattern is real or noise.
 
 ## Value Proposition
 
@@ -33,7 +33,8 @@ onboarding are manual. Users cannot tell whether a pattern is real or noise.
 5. **Act on time:** saved strategies produce a daily list of matching fixtures and alerts
    (Telegram first).
 6. **AI assistant:** build a strategy from a sentence, explain a match or a strategy, critique a
-   backtest. Grounded in our data only.
+   backtest, explain a settled bet against the data that was available before it. Grounded in
+   our data only.
 
 ## Scope Phases
 
