@@ -26,8 +26,9 @@ implements; changing it needs an ADR (`docs/adr/TEMPLATE.md`).
 
 - **Twins** (двойники) — past matches whose odds for a chosen market are within a tolerance of
   the current match's odds, at a comparable time before kickoff.
-- **Odds corridor** (коэффициентный коридор) — a bucket of matches grouped by odds range, e.g.
-  home odds 2.10–2.19.
+- **Exact twins** (точные совпадения) — twins with zero tolerance: odds equal to the hundredth.
+- **Odds corridor** (коэффициентный коридор) — a bucket of matches grouped by one or more odds
+  ranges, e.g. home odds 2.10–2.19, or all three 1X2 odds truncated to tenths.
 - **Trend** (тренд) — outcome frequency or profit inside a corridor across a time window.
 - **Edge** (плюсовая ставка, математическое преимущество) — historical outcome frequency higher
   than the fair implied probability; positive expected value.
@@ -47,10 +48,12 @@ implements; changing it needs an ADR (`docs/adr/TEMPLATE.md`).
   **percentage of bank** (a fixed share of the current bank).
 - **Settlement** — win, loss, void (stake returned; some bookmakers call it "push"), half-win,
   half-loss (Asian quarter lines).
-- **Profit** — sum of returns minus sum of stakes, over settled bets.
+- **Profit** — sum of returns minus sum of stakes, over settled bets. At flat stakes it is often
+  quoted in stake units (прибыль во флэтах).
 - **ROI / yield** — `profit / total staked`. Smart Bet uses one metric, **ROI**, with this
   formula; "yield" is a synonym in UI copy only.
 - **Hit rate** — winning bets / settled bets, voids excluded.
+- **Equity curve** — cumulative profit over time, bet by bet.
 - **Drawdown** — the largest peak-to-trough fall of cumulative profit.
 - **Sample size** — the number of settled bets (for strategy and backtest results) or matches (for
   twins, corridor and trend frequencies) behind a rate; shown with every rate.
@@ -81,4 +84,5 @@ implements; changing it needs an ADR (`docs/adr/TEMPLATE.md`).
 - **Entitlement** — what a plan allows: features, limits. Decided in one place (ADR-003, "Users,
   Access and Billing").
 - **Alert** — a notification that a signal appeared.
-- **Assistant** — the AI features: strategy building from text, explanations, backtest critique.
+- **Assistant** — the AI features: strategy building from text, explanations (including of a
+  settled bet), backtest critique.
