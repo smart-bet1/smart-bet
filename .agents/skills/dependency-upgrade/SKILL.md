@@ -21,6 +21,10 @@ An upgrade is a code change with its own evidence. Never bump a version blind.
    - GitHub releases: find the repo with `pnpm view <pkg> repository.url`, then
      `gh api repos/<owner>/<repo>/releases --paginate --jq '.[] | {tag_name, body}'` and keep the
      tags in range.
+   - **Each major release's own notes**, read in full:
+     `gh api repos/<owner>/<repo>/releases/tags/vN.0.0 --jq .body` for every major N in range.
+     Breaking changes are usually announced there, not in later patch releases. Do not rely on a
+     keyword filter over the whole list: it skips them.
    - `CHANGELOG.md` in the repo or in `node_modules/<pkg>/` after install.
    - The library's migration or upgrade guide for major versions (docs links in ADR-002, or
      Context7).
