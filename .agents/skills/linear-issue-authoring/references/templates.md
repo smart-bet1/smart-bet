@@ -30,6 +30,8 @@ Source: research, user feedback, competitor behavior (links).
 
 ## Task
 
+Also used for `type:chore` (tooling, dependencies, CI).
+
 Title: the atomic deliverable, imperative, e.g. `Add odds-history table and ingestion job`.
 
 ```markdown

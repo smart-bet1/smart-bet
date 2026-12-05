@@ -23,9 +23,14 @@ evidence. Keep both truthful and quiet.
 
 ## 2. Start
 
-- Branch from fresh `origin/main`: `git fetch origin && git switch -c {type}/sma-{n}-{slug} origin/main`.
+- Branch from fresh `origin/main` **without tracking it**:
+  `git fetch origin && git switch --no-track -c {type}/sma-{n}-{slug} origin/main`.
   For parallel work use a worktree under `.worktrees/`:
-  `git worktree add .worktrees/sma-{n} -b {type}/sma-{n}-{slug} origin/main`.
+  `git worktree add --no-track .worktrees/sma-{n} -b {type}/sma-{n}-{slug} origin/main`.
+  Why: a branch created from `origin/main` tracks it by default, so a plain `git push` would push
+  to `main`. Without branch protection nothing stops that.
+- The first push sets the branch's own upstream: `git push -u origin HEAD`. Never push without a
+  configured upstream of the same name, and never push to `main`.
 - Move the issue to `In Progress` and assign it to the current user if unassigned.
 
 ## 3. Implement
