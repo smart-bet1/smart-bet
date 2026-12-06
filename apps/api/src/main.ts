@@ -1,10 +1,13 @@
 import { serve } from "@hono/node-server";
+import { flags as flagList } from "@smart-bet/contracts";
+import { loadConfigOrExit } from "@smart-bet/core/platform/config";
+import { createFlags } from "@smart-bet/core/platform/flags";
 import { createApp } from "./app.ts";
 
-// Validated configuration replaces these process.env reads in the config task.
-const port = Number(process.env.API_PORT ?? 3001);
+const config = loadConfigOrExit();
+const app = createApp({ flags: createFlags(flagList, config.flags) });
 
-const server = serve({ fetch: createApp().fetch, port }, (info) => {
+const server = serve({ fetch: app.fetch, port: config.apiPort }, (info) => {
   console.log(`api listening on http://localhost:${info.port}`);
 });
 

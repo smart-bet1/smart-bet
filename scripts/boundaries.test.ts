@@ -9,10 +9,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..");
 const M = "packages/core/src/modules";
+const P = "packages/core/src/platform";
 const GENERATED = "packages/core/src/generated/prisma/client.ts";
 
 // Stand-ins for npm packages, so the fixture never touches the real node_modules.
-const FAKE_PACKAGES = ["pg-boss", "@prisma/client", "hono", "decimal.js", "zod"];
+const FAKE_PACKAGES = ["pg-boss", "@prisma/client", "hono", "decimal.js", "zod", "vitest"];
 
 // Files that are only import targets.
 const TARGETS: Record<string, string> = {
@@ -27,6 +28,8 @@ const TARGETS: Record<string, string> = {
   [`${M}/odds/application/use-case.ts`]: "export const useCase = 1;",
   [`${M}/odds/infrastructure/repo.ts`]: "export const repo = 1;",
   [`${M}/odds/http/routes.ts`]: "export const routes = 1;",
+  [`${P}/config/index.ts`]: 'export * from "./config.ts";',
+  [`${P}/config/config.ts`]: "export const config = 1;",
 };
 
 type Case = { file: string; source: string; rule: string | null };
@@ -80,6 +83,14 @@ const CASES: Case[] = [
     rule: "analytics-is-pure",
   },
   { file: "packages/analytics/src/to-decimal.ts", source: 'import "decimal.js";', rule: null },
+  { file: "packages/analytics/src/roi.test.ts", source: 'import "vitest";', rule: null },
+  { file: "packages/contracts/src/schema.test.ts", source: 'import "vitest";', rule: null },
+  { file: `${M}/odds/domain/rule.test.ts`, source: 'import "vitest";', rule: null },
+  {
+    file: "packages/analytics/src/to-vitest.ts",
+    source: 'import "vitest";',
+    rule: "vitest-only-in-tests",
+  },
   {
     file: "packages/analytics/src/to-fs.ts",
     source: 'import "node:fs";',
@@ -122,10 +133,38 @@ const CASES: Case[] = [
     rule: "domain-is-innermost",
   },
   { file: `${M}/odds/domain/to-own.ts`, source: 'import "./rule.ts";', rule: null },
+  { file: `${M}/odds/domain/to-decimal.ts`, source: 'import "decimal.js";', rule: null },
+  { file: `${M}/odds/domain/to-zod.ts`, source: 'import "zod";', rule: null },
   {
-    file: `${M}/odds/domain/to-decimal.ts`,
-    source: 'import "decimal.js";',
-    rule: "domain-no-libraries",
+    file: `${M}/odds/domain/to-hono.ts`,
+    source: 'import "hono";',
+    rule: "domain-only-value-libraries",
+  },
+  {
+    file: `${M}/odds/domain/to-platform.ts`,
+    source: 'import "../../../platform/config/index.ts";',
+    rule: "domain-is-innermost",
+  },
+  {
+    file: `${P}/flags/to-module.ts`,
+    source: 'import "../../modules/odds/index.ts";',
+    rule: "platform-not-importing-modules",
+  },
+  {
+    file: `${P}/flags/deep.ts`,
+    source: 'import "../config/config.ts";',
+    rule: "platform-public-surface-only",
+  },
+  { file: `${P}/flags/public.ts`, source: 'import "../config/index.ts";', rule: null },
+  {
+    file: `${M}/odds/application/deep-platform.ts`,
+    source: 'import "../../../platform/config/config.ts";',
+    rule: "outside-uses-platform-public-surface",
+  },
+  {
+    file: `${M}/odds/application/platform.ts`,
+    source: 'import "../../../platform/config/index.ts";',
+    rule: null,
   },
   {
     file: `${M}/odds/domain/to-fs.ts`,

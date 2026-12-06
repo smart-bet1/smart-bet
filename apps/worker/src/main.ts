@@ -1,7 +1,7 @@
+import { loadConfigOrExit } from "@smart-bet/core/platform/config";
 import { PgBoss } from "pg-boss";
 
-// Validated configuration replaces this process.env read in the config task.
-const databaseUrl = process.env.DATABASE_URL;
+const { databaseUrl } = loadConfigOrExit();
 
 if (!databaseUrl) {
   // Lets `pnpm dev` run before a local database exists; jobs need one.

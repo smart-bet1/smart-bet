@@ -1,6 +1,10 @@
-// Import rules from docs/adr/003-architecture-principles.md, sections 1, 2 and 10.
+// Import rules from docs/adr/003-architecture-principles.md, sections 1, 2 and 10, as amended by
+// docs/adr/004-platform-code-and-flag-delivery.md.
 // scripts/boundaries.test.ts proves every rule fires on a deliberate violation.
 const MODULES = "^packages/core/src/modules/([^/]+)/";
+const PLATFORM = "^packages/core/src/platform/";
+// Test files may also import the test runner; vitest-only-in-tests keeps it out of other code.
+const TEST_RUNNER = "node_modules/vitest/";
 // Prisma 7 generates its client into the repo, not into node_modules.
 const DB_LIBS = ["node_modules/(@prisma|prisma|pg|pg-boss)/", "/generated/prisma/"];
 
@@ -52,7 +56,7 @@ module.exports = {
       from: { path: "^packages/analytics/" },
       to: {
         path: ["^packages/(core|ui)/", "/generated/", "node_modules/"],
-        pathNot: "node_modules/decimal\\.js/",
+        pathNot: ["node_modules/decimal\\.js/", TEST_RUNNER],
       },
     },
     {
@@ -68,7 +72,7 @@ module.exports = {
       from: { path: "^packages/contracts/" },
       to: {
         path: ["^packages/(core|analytics|ui)/", "/generated/", "node_modules/"],
-        pathNot: "node_modules/zod/",
+        pathNot: ["node_modules/zod/", TEST_RUNNER],
       },
     },
     {
@@ -103,9 +107,35 @@ module.exports = {
       },
     },
     {
+      name: "platform-not-importing-modules",
+      severity: "error",
+      comment: "platform/ is infrastructure for every module and depends on none of them.",
+      from: { path: PLATFORM },
+      to: { path: "^packages/core/src/modules/" },
+    },
+    {
+      name: "platform-public-surface-only",
+      severity: "error",
+      comment: "A platform concern uses another concern only through its public index.ts.",
+      from: { path: `${PLATFORM}([^/]+)/` },
+      to: {
+        path: `${PLATFORM}[^/]+/.+`,
+        pathNot: [`${PLATFORM}$1/`, `${PLATFORM}[^/]+/index\\.ts$`],
+      },
+    },
+    {
+      name: "outside-uses-platform-public-surface",
+      severity: "error",
+      comment: "Code outside platform/ uses a concern only through its public index.ts.",
+      from: { pathNot: PLATFORM },
+      to: { path: `${PLATFORM}[^/]+/.+`, pathNot: `${PLATFORM}[^/]+/index\\.ts$` },
+    },
+    {
       name: "domain-is-innermost",
       severity: "error",
-      comment: "domain/ imports nothing but its own module's domain, analytics and contracts.",
+      comment:
+        "domain/ imports nothing but its own module's domain, analytics, contracts and the value " +
+        "libraries below; never platform/ or another module.",
       from: { path: `${MODULES}domain/` },
       to: {
         path: ["^packages/(core|ui)/", "^apps/", "/generated/"],
@@ -113,11 +143,18 @@ module.exports = {
       },
     },
     {
-      name: "domain-no-libraries",
+      name: "domain-only-value-libraries",
       severity: "error",
-      comment: "domain/ uses libraries only through packages/analytics and packages/contracts.",
+      comment: "domain/ may use pure value libraries only: no I/O, process state or framework.",
       from: { path: `${MODULES}domain/` },
-      to: { path: "node_modules/" },
+      to: { path: "node_modules/", pathNot: ["node_modules/(decimal\\.js|zod)/", TEST_RUNNER] },
+    },
+    {
+      name: "vitest-only-in-tests",
+      severity: "error",
+      comment: "The test runner stays out of shipped code.",
+      from: { pathNot: ["\\.test\\.tsx?$", "vitest\\.config\\.ts$"] },
+      to: { path: TEST_RUNNER },
     },
     {
       name: "domain-no-node-builtins",

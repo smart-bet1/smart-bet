@@ -105,6 +105,11 @@ upgrade makes it wrong. Until scoped files exist, rules go here:
 - Node type stripping (api, worker, packages): import relative files with the `.ts` extension
   and use only erasable syntax (no `enum`, `namespace`, parameter properties), not `.js`
   specifiers — Node runs the source directly and `erasableSyntaxOnly` enforces it.
+- Next.js 16 instrumentation: to stop startup on bad config, exit in a Node-only file imported
+  behind a literal `process.env.NEXT_RUNTIME === "nodejs"` check, not by throwing from
+  `register()` — Next logs the error and keeps serving 500s.
+- Zod 4 `z.url()`: pass `protocol` (e.g. `/^https?$/`), not a bare `z.url()` — it accepts any
+  scheme, so `api:3001` passes.
 
 ## Domain Principles
 
