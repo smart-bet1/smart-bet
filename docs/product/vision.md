@@ -5,7 +5,7 @@ the method that tools like Bet Baza teach through courses and coaching, and turn
 product: transparent data, a real backtester, saved strategies with alerts, and an AI assistant
 that explains instead of selling hope.
 
-Competitive context: [competitor-bet-baza.md](competitor-bet-baza.md).
+Competitive context: [Competitor Landscape](competitor-landscape.md).
 
 ## Users
 
@@ -16,9 +16,10 @@ Competitive context: [competitor-bet-baza.md](competitor-bet-baza.md).
 
 ## Problem
 
-Existing tools hide the data behind a paywall without a trial, require video courses to
-read the screens, keep no timestamped odds history to test against, show no verifiable track
-record, and present small samples as edges. Payment and onboarding are manual. Users cannot tell whether a pattern is real or noise.
+Users need to tell whether a historical pattern is a repeatable signal or noise. That requires
+knowing which odds were available at bet time, which matches qualified, and how much uncertainty
+comes with the sample. In Bet Baza, users also face manual onboarding and a workflow taught
+through courses. See the [Bet Baza profile](competitor-bet-baza.md#weaknesses-we-target).
 
 ## Value Proposition
 
