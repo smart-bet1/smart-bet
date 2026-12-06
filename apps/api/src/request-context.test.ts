@@ -1,27 +1,14 @@
 import { createFlags } from "@smart-bet/core/platform/flags";
 import { defineJob, handleJobs, type JobData, sendJob } from "@smart-bet/core/platform/jobs";
-import { createLogger } from "@smart-bet/core/platform/logger";
+import { captureLogs } from "@smart-bet/core/platform/logger";
+import { Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
 import { describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.ts";
-
-function capture(service: string) {
-  const chunks: string[] = [];
-  const log = createLogger({
-    service,
-    level: "info",
-    destination: { write: (chunk) => void chunks.push(chunk) },
-  });
-  const records = () =>
-    chunks
-      .join("")
-      .split("\n")
-      .filter(Boolean)
-      .map((line) => JSON.parse(line) as Record<string, unknown>);
-  return { log, records };
-}
+import { errorHandler } from "./request-context.ts";
 
 function setup() {
-  const api = capture("api");
+  const api = captureLogs("api");
   const app = createApp({ flags: createFlags({}, {}), log: api.log });
   return { app, records: api.records };
 }
@@ -78,7 +65,7 @@ describe("errors", () => {
 
     expect(res.status).toBe(500);
     expect(res.headers.get("x-request-id")).toBe("req-err");
-    expect(await res.json()).toEqual({ code: "internal_error", message: "Internal server error" });
+    expect(await res.json()).toEqual({ code: "INTERNAL_ERROR", message: "Internal server error" });
     const failed = records().find((r) => r.msg === "request failed");
     expect(failed).toMatchObject({
       level: "error",
@@ -88,12 +75,61 @@ describe("errors", () => {
     });
     expect(records().find((r) => r.msg === "request completed")).toMatchObject({ status: 500 });
   });
+
+  it.each([
+    [400, "BAD_REQUEST"],
+    [401, "UNAUTHORIZED"],
+    [403, "FORBIDDEN"],
+    [404, "NOT_FOUND"],
+    [418, "HTTP_418"],
+  ] as const)("maps an HTTPException %i to code %s, without an error log", async (status, code) => {
+    const { app, records } = setup();
+    app.get("/http", () => {
+      throw new HTTPException(status, { message: "nope" });
+    });
+
+    const res = await app.request("/http");
+
+    expect(res.status).toBe(status);
+    expect(await res.json()).toEqual({ code, message: "nope" });
+    expect(records().some((r) => r.level === "error")).toBe(false);
+  });
+
+  it("falls back to the root logger when the error comes before the request logger", async () => {
+    const { log, records } = captureLogs("api");
+    const app = new Hono();
+    app.onError(errorHandler(log));
+    app.get("/early", () => {
+      throw new Error("early");
+    });
+
+    const res = await app.request("/early");
+
+    expect(res.status).toBe(500);
+    expect(records()).toEqual([expect.objectContaining({ level: "error", msg: "request failed" })]);
+  });
+
+  it("logs a 5xx HTTPException and hides its message", async () => {
+    const { app, records } = setup();
+    app.get("/http", () => {
+      throw new HTTPException(503, { message: "db pool exhausted" });
+    });
+
+    const res = await app.request("/http");
+
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({
+      code: "SERVICE_UNAVAILABLE",
+      message: "Internal server error",
+    });
+    expect(records().find((r) => r.msg === "request failed")).toMatchObject({ level: "error" });
+  });
 });
 
 describe("request ID propagation to jobs", () => {
-  it("gives the API line and the worker lines of one enqueued job the same request ID", async () => {
+  it("fast unit version with a fake pg-boss: API and worker lines share the request ID", async () => {
     const { app, records: apiRecords } = setup();
-    const worker = capture("worker");
+    const worker = captureLogs("worker");
     const ping = defineJob<{ n: number }>("test-ping");
     const sent: { name: string; data: object }[] = [];
     const boss = {

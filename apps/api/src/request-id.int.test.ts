@@ -1,24 +1,13 @@
 import { loadConfigOrExit } from "@smart-bet/core/platform/config";
 import { createFlags } from "@smart-bet/core/platform/flags";
-import { createBoss, defineJob, handleJobs, sendJob } from "@smart-bet/core/platform/jobs";
-import { createLogger } from "@smart-bet/core/platform/logger";
+import { createBoss, defineJob, sendJob, workJobs } from "@smart-bet/core/platform/jobs";
+import { captureLogs } from "@smart-bet/core/platform/logger";
 import { expect, it } from "vitest";
 import { createApp } from "./app.ts";
 
-function capture(service: string) {
-  const chunks: string[] = [];
-  const log = createLogger({
-    service,
-    level: "info",
-    destination: { write: (chunk) => void chunks.push(chunk) },
-  });
-  const lines = () => chunks.join("").split("\n").filter(Boolean);
-  return { log, lines };
-}
-
 it("an API request that enqueues a job yields API and worker lines with one request ID", async () => {
-  const api = capture("api");
-  const worker = capture("worker");
+  const api = captureLogs("api");
+  const worker = captureLogs("worker");
   const boss = createBoss(loadConfigOrExit().databaseUrl, worker.log);
   // A unique queue per run, so a job left over from an earlier run is never picked up.
   const ping = defineJob<{ email: string }>(`test-request-id-${crypto.randomUUID()}`);
@@ -30,13 +19,18 @@ it("an API request that enqueues a job yields API and worker lines with one requ
     const handled = new Promise<void>((resolve) => {
       done = resolve;
     });
-    await boss.work(
-      ping.name,
-      { pollingIntervalSeconds: 0.5 },
-      handleJobs(worker.log, ping, async (payload, { log }) => {
-        log.info({ email: payload.email }, "pinged");
+    await workJobs(
+      boss,
+      worker.log,
+      ping,
+      async (payload, { log }) => {
+        log.info(
+          { email: payload.email, db: new URL("postgres://app:url-pw@db:5432/x") },
+          "pinged",
+        );
         done();
-      }),
+      },
+      { pollingIntervalSeconds: 0.5 },
     );
 
     // Test-only route: the API has no real job yet.
@@ -61,8 +55,8 @@ it("an API request that enqueues a job yields API and worker lines with one requ
     await handled;
     await boss.offWork(ping.name);
 
-    const apiRecords = api.lines().map((line) => JSON.parse(line) as Record<string, unknown>);
-    const workerRecords = worker.lines().map((line) => JSON.parse(line) as Record<string, unknown>);
+    const apiRecords = api.records();
+    const workerRecords = worker.records();
     expect(apiRecords.map((r) => [r.service, r.requestId, r.msg])).toEqual([
       ["api", "it-req-1", "job enqueued"],
       ["api", "it-req-1", "request completed"],
@@ -74,7 +68,10 @@ it("an API request that enqueues a job yields API and worker lines with one requ
         ["worker", "it-req-1", jobId, "pinged"],
       ]),
     );
-    expect(workerRecords.find((r) => r.msg === "pinged")).toMatchObject({ email: "[Redacted]" });
+    expect(workerRecords.find((r) => r.msg === "pinged")).toMatchObject({
+      email: "[Redacted]",
+      db: "postgres://[Redacted]@db:5432/x",
+    });
   } finally {
     await boss.deleteQueue(ping.name);
     await boss.stop();

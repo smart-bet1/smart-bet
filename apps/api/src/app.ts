@@ -8,7 +8,7 @@ export type AppDeps = { flags: Flags; log: Logger };
 export const createApp = ({ flags, log }: AppDeps) => {
   const app = new Hono();
   app.use(requestIdMiddleware(), requestLogger(log));
-  app.onError(errorHandler);
+  app.onError(errorHandler(log));
   app.get("/health", (c) => c.json({ status: "ok" }));
   // Public: these values reach the browser anyway (docs/adr/004-platform-code-and-flag-delivery.md).
   app.get("/flags", async (c) => c.json(await flags.webValues()));

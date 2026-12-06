@@ -7,6 +7,7 @@ export {
   type JobHandler,
   type JobRunContext,
   type JobSender,
-  type SendContext,
   sendJob,
+  type WorkJobsOptions,
+  workJobs,
 } from "./jobs.ts";

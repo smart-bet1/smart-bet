@@ -3,37 +3,49 @@ import pino from "pino";
 // pino's `redact` option matches fixed paths only (no "any depth", no case folding), so a key
 // such as `body.user.Email` or `headers.Authorization` would slip through. Every value that
 // reaches a log line is walked here instead: sensitive keys at any depth, plus email addresses
-// and URL credentials inside strings (messages, error stacks).
+// URL credentials and Bearer/Basic credentials inside strings (messages, error stacks).
 
 export const CENSOR = "[Redacted]";
 
-// Matched against the key lowercased with "-" and "_" removed, as a substring, so
-// `accessToken`, `x-api-key` and `client_secret` are all caught.
+// Matched against the key lowercased with "-" and "_" removed. A part matches anywhere in the
+// key, so `accessToken`, `x-api-key` and `client_secret` are caught; an exact key matches only
+// itself, so `author` and `passage` are kept.
 const SENSITIVE_KEY_PARTS = [
   "password",
   "passwd",
+  "pwd",
+  "passphrase",
   "secret",
   "token",
   "authorization",
   "cookie",
+  "session",
   "apikey",
   "credential",
   "privatekey",
   "email",
 ];
+const SENSITIVE_KEYS = new Set(["auth", "pass"]);
 
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/gi;
 // scheme://user:password@host: the password part of a connection string.
 const URL_CREDENTIALS = /\b([a-z][\w+.-]*:\/\/)[^\s/:@]*:[^\s/@]*@/gi;
+// An Authorization header value copied into a message.
+const AUTH_SCHEME = /\b(Bearer|Basic)\s+[\w.~+/=-]+/gi;
 const MAX_DEPTH = 10;
 
 export function isSensitiveKey(key: string): boolean {
   const normalized = key.toLowerCase().replace(/[-_]/g, "");
-  return SENSITIVE_KEY_PARTS.some((part) => normalized.includes(part));
+  return (
+    SENSITIVE_KEYS.has(normalized) || SENSITIVE_KEY_PARTS.some((part) => normalized.includes(part))
+  );
 }
 
 export function redactString(value: string): string {
-  return value.replace(URL_CREDENTIALS, `$1${CENSOR}@`).replace(EMAIL, CENSOR);
+  return value
+    .replace(URL_CREDENTIALS, `$1${CENSOR}@`)
+    .replace(AUTH_SCHEME, `$1 ${CENSOR}`)
+    .replace(EMAIL, CENSOR);
 }
 
 /** Returns a copy of `value` that is safe to log; the input is never mutated. */
@@ -46,22 +58,42 @@ function walk(value: unknown, depth: number, seen: WeakSet<object>): unknown {
   if (typeof value !== "object" || value === null) return value;
   if (seen.has(value)) return "[Circular]";
   if (depth >= MAX_DEPTH) return "[Truncated]";
-  // An Error's message and stack are not enumerable; pino's serializer makes them plain fields
-  // (with `cause` chains) so they can be walked like the rest.
-  const source = value instanceof Error ? pino.stdSerializers.err(value) : value;
-  // Dates, URLs, Buffers and the like serialise themselves.
-  if (!Array.isArray(source) && typeof (source as { toJSON?: unknown }).toJSON === "function") {
-    return source;
-  }
   seen.add(value);
-  const result = Array.isArray(source)
-    ? source.map((item) => walk(item, depth + 1, seen))
-    : Object.fromEntries(
-        Object.entries(source).map(([key, item]) => [
-          key,
-          isSensitiveKey(key) ? CENSOR : walk(item, depth + 1, seen),
-        ]),
-      );
-  seen.delete(value);
-  return result;
+  try {
+    return walkObject(value, depth, seen);
+  } finally {
+    seen.delete(value);
+  }
+}
+
+function walkObject(value: object, depth: number, seen: WeakSet<object>): unknown {
+  // An Error's message and stack are not enumerable; pino's serializer makes them plain fields
+  // (causes folded in) so they can be walked like the rest.
+  if (value instanceof Error) return walkEntries(pino.stdSerializers.err(value), depth, seen);
+  // URLs, Dates and DTOs serialise through toJSON; what it returns is what would be logged, so
+  // that is what gets walked (a URL's href can hold a password).
+  const toJSON = (value as { toJSON?: unknown }).toJSON;
+  if (typeof toJSON === "function") {
+    let json: unknown;
+    try {
+      json = toJSON.call(value);
+    } catch {
+      return "[Unserializable]";
+    }
+    return json === value ? walkEntries(value, depth, seen) : walk(json, depth + 1, seen);
+  }
+  if (Array.isArray(value)) return value.map((item) => walk(item, depth + 1, seen));
+  return walkEntries(value, depth, seen);
+}
+
+function walkEntries(value: object, depth: number, seen: WeakSet<object>) {
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [
+      key,
+      // A null or missing value carries nothing to hide, and shows the field is unset.
+      isSensitiveKey(key) && item !== null && item !== undefined
+        ? CENSOR
+        : walk(item, depth + 1, seen),
+    ]),
+  );
 }

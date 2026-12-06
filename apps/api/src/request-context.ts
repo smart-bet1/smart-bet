@@ -1,5 +1,5 @@
 import type { ApiError } from "@smart-bet/contracts";
-import type { Logger } from "@smart-bet/core/platform/logger";
+import type { LogContext, Logger } from "@smart-bet/core/platform/logger";
 import type { ErrorHandler, MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { requestId } from "hono/request-id";
@@ -25,7 +25,8 @@ export const requestIdMiddleware = () =>
 export const requestLogger =
   (log: Logger): MiddlewareHandler =>
   async (c, next) => {
-    const reqLog = log.child({ requestId: c.get("requestId") });
+    const context: LogContext = { requestId: c.get("requestId") };
+    const reqLog = log.child(context);
     c.set("log", reqLog);
     const started = performance.now();
     await next();
@@ -41,10 +42,46 @@ export const requestLogger =
     );
   };
 
-/** Logs an unexpected error with its stack and answers with the standard error shape. */
-export const errorHandler: ErrorHandler = (err, c) => {
-  if (err instanceof HTTPException) return err.getResponse();
-  c.get("log").error({ err, method: c.req.method, path: c.req.path }, "request failed");
-  const body: ApiError = { code: "internal_error", message: "Internal server error" };
-  return c.json(body, 500);
+const CODES: Readonly<Record<number, string>> = {
+  400: "BAD_REQUEST",
+  401: "UNAUTHORIZED",
+  403: "FORBIDDEN",
+  404: "NOT_FOUND",
+  405: "METHOD_NOT_ALLOWED",
+  409: "CONFLICT",
+  413: "PAYLOAD_TOO_LARGE",
+  415: "UNSUPPORTED_MEDIA_TYPE",
+  422: "UNPROCESSABLE_ENTITY",
+  429: "TOO_MANY_REQUESTS",
+  500: "INTERNAL_ERROR",
+  502: "BAD_GATEWAY",
+  503: "SERVICE_UNAVAILABLE",
+  504: "GATEWAY_TIMEOUT",
 };
+
+const codeFor = (status: number) =>
+  CODES[status] ?? (status >= 500 ? "INTERNAL_ERROR" : `HTTP_${status}`);
+
+/**
+ * Answers every error in the one error shape (ADR-003, "API Conventions"). Unexpected errors and
+ * 5xx HTTPExceptions are logged with their stack; their message never reaches the client.
+ */
+export const errorHandler =
+  (rootLog: Logger): ErrorHandler =>
+  (err, c) => {
+    // Unset when the error comes before requestLogger ran.
+    const log = (c.get("log") as Logger | undefined) ?? rootLog;
+    const context = { err, method: c.req.method, path: c.req.path };
+    if (err instanceof HTTPException) {
+      const status = err.status;
+      if (status >= 500) log.error(context, "request failed");
+      const body: ApiError = {
+        code: codeFor(status),
+        message: status >= 500 ? "Internal server error" : err.message || "Request failed",
+      };
+      return c.json(body, status);
+    }
+    log.error(context, "request failed");
+    const body: ApiError = { code: "INTERNAL_ERROR", message: "Internal server error" };
+    return c.json(body, 500);
+  };

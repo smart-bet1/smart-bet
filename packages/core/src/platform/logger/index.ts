@@ -1,1 +1,2 @@
-export { createLogger, type LogContext, type Logger, type LoggerOptions } from "./logger.ts";
+export { type CapturedLogs, captureLogs } from "./capture.ts";
+export { createLogger, type LogContext, type Logger } from "./logger.ts";

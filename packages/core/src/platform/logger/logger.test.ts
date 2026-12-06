@@ -1,16 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { createLogger } from "./logger.ts";
+import { captureLogs } from "./capture.ts";
 
-function capture(level: "info" | "debug" | "warn" = "info") {
-  const chunks: string[] = [];
-  const log = createLogger({
-    service: "test",
-    level,
-    destination: { write: (chunk) => void chunks.push(chunk) },
-  });
-  const lines = () => chunks.join("").split("\n").filter(Boolean);
-  const records = () => lines().map((line) => JSON.parse(line) as Record<string, unknown>);
-  return { log, lines, records, raw: () => chunks.join("") };
+function capture(level: "info" | "warn" = "info") {
+  const logs = captureLogs("test", level);
+  return { ...logs, raw: () => logs.lines().join("\n") };
 }
 
 describe("createLogger", () => {
@@ -57,10 +50,17 @@ describe("createLogger", () => {
     });
   });
 
-  it("uses the error message when an error is logged without one", () => {
-    const { log, records } = capture();
-    log.error(new Error("no message given"));
-    expect(records()[0]).toMatchObject({ msg: "no message given", err: { type: "Error" } });
+  it("uses the redacted error message when an error is logged without a message", () => {
+    const { log, records, raw } = capture();
+    log.error(new Error("no account for x@y.com"));
+    log.error({ err: new Error("no account for z@y.com") });
+
+    expect(records().map((r) => r.msg)).toEqual([
+      "no account for [Redacted]",
+      "no account for [Redacted]",
+    ]);
+    expect(records()[0]).toMatchObject({ err: { type: "Error" } });
+    expect(raw()).not.toMatch(/[xz]@y\.com/);
   });
 });
 
@@ -113,11 +113,67 @@ describe("redaction", () => {
     }
   });
 
-  it("censors values bound on a child logger", () => {
+  it("censors values bound on a child logger and through setBindings", () => {
     const { log, raw } = capture();
-    log.child({ email: "eve@example.com", requestId: "r1" }).info("hello");
-    expect(raw()).not.toContain("eve@example.com");
+    const child = log.child({ email: "eve@example.com", requestId: "r1" });
+    child.info("hello");
+    child.setBindings({ token: "tok-bound" });
+    child.info("again");
+    log.setBindings({ password: "root-pw" });
+    log.info("root");
+
     expect(raw()).toContain('"requestId":"r1"');
+    for (const secret of ["eve@example.com", "tok-bound", "root-pw"]) {
+      expect(raw()).not.toContain(secret);
+    }
+  });
+
+  it.each([
+    ["pwd", { pwd: "v1" }],
+    ["passphrase", { keyPassphrase: "v1" }],
+    ["session", { sessionId: "v1" }],
+    ["auth (exact)", { auth: "v1" }],
+    ["pass (exact)", { PASS: "v1" }],
+  ])("censors a %s key", (_name, fields) => {
+    const { log, raw } = capture();
+    log.info(fields, "keys");
+    expect(raw()).not.toContain("v1");
+    expect(raw()).toContain("[Redacted]");
+  });
+
+  it("keeps keys that only contain auth or pass, and sensitive keys that are null", () => {
+    const { log, records } = capture();
+    log.info({ author: "Ann", passage: "p. 3", password: null, email: undefined }, "kept");
+    expect(records()[0]).toMatchObject({ author: "Ann", passage: "p. 3", password: null });
+  });
+
+  it.each([
+    ["Bearer", "header was Bearer eyJhbGciOi.payload.sig-_x", "header was Bearer [Redacted]"],
+    ["Basic", "sent basic dXNlcjpwYXNz= upstream", "sent basic [Redacted] upstream"],
+  ])("censors %s credentials inside strings", (_scheme, message, expected) => {
+    const { log, records } = capture();
+    log.warn(message);
+    expect(records()[0]?.msg).toBe(expected);
+  });
+
+  it("walks what toJSON returns: URLs with credentials and DTOs", () => {
+    const { log, raw, records } = capture();
+    const dto = {
+      toJSON: () => ({ name: "Ann", password: "dto-pw", contact: "ann@example.com" }),
+    };
+    log.info(
+      { db: new URL("postgres://app:url-pw@db.internal:5432/x"), dto, at: new Date(0) },
+      "s",
+    );
+
+    expect(records()[0]).toMatchObject({
+      db: "postgres://[Redacted]@db.internal:5432/x",
+      dto: { name: "Ann", password: "[Redacted]", contact: "[Redacted]" },
+      at: "1970-01-01T00:00:00.000Z",
+    });
+    for (const secret of ["url-pw", "dto-pw", "ann@example.com"]) {
+      expect(raw()).not.toContain(secret);
+    }
   });
 
   it("does not mutate the logged object and survives cycles", () => {

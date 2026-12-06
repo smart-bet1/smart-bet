@@ -1,26 +1,10 @@
 import type { Job } from "pg-boss";
 import { describe, expect, it, vi } from "vitest";
-import { createLogger } from "../logger/index.ts";
+import { captureLogs } from "../logger/index.ts";
 import { defineJob, handleJobs, type JobData, sendJob } from "./jobs.ts";
 
 type Ping = { matchId: string };
 const ping = defineJob<Ping>("test-ping");
-
-function capture() {
-  const chunks: string[] = [];
-  const log = createLogger({
-    service: "worker",
-    level: "info",
-    destination: { write: (chunk) => void chunks.push(chunk) },
-  });
-  const records = () =>
-    chunks
-      .join("")
-      .split("\n")
-      .filter(Boolean)
-      .map((line) => JSON.parse(line) as Record<string, unknown>);
-  return { log, records };
-}
 
 const fakeJob = (data: JobData<Ping>, id = "job-1"): Job<JobData<Ping>> => ({
   id,
@@ -56,17 +40,18 @@ describe("sendJob", () => {
 
 describe("handleJobs", () => {
   it("runs each job with a logger bound to its job ID, queue and request ID", async () => {
-    const { log, records } = capture();
+    const { log, records } = captureLogs("worker");
     const handler = vi.fn(async (_payload: Ping, { log: jobLog }: { log: typeof log }) => {
       jobLog.info("handling");
     });
 
-    await handleJobs(
+    const results = await handleJobs(
       log,
       ping,
       handler,
     )([fakeJob({ payload: { matchId: "m1" }, requestId: "req-1" })]);
 
+    expect(results).toEqual([{ id: "job-1", status: "completed" }]);
     expect(handler).toHaveBeenCalledWith(
       { matchId: "m1" },
       expect.objectContaining({ jobId: "job-1", requestId: "req-1" }),
@@ -82,21 +67,30 @@ describe("handleJobs", () => {
     }
   });
 
-  it("logs a failure with its stack and rethrows it so pg-boss retries", async () => {
-    const { log, records } = capture();
-    const failing = handleJobs(log, ping, async () => {
-      throw new Error("provider timeout");
-    });
+  it("settles each job of a batch on its own: one failure does not fail the others", async () => {
+    const { log, records } = captureLogs("worker");
+    const handled: string[] = [];
+    const results = await handleJobs(log, ping, async ({ matchId }) => {
+      handled.push(matchId);
+      if (matchId === "m2") throw new Error("provider timeout");
+    })([
+      fakeJob({ payload: { matchId: "m1" } }, "job-1"),
+      fakeJob({ payload: { matchId: "m2" }, requestId: "req-2" }, "job-2"),
+      fakeJob({ payload: { matchId: "m3" } }, "job-3"),
+    ]);
 
-    await expect(failing([fakeJob({ payload: { matchId: "m1" } })])).rejects.toThrow(
-      "provider timeout",
-    );
+    expect(handled).toEqual(["m1", "m2", "m3"]);
+    expect(results).toEqual([
+      { id: "job-1", status: "completed" },
+      { id: "job-2", status: "failed", output: { message: "provider timeout" } },
+      { id: "job-3", status: "completed" },
+    ]);
     const failed = records().find((r) => r.msg === "job failed");
     expect(failed).toMatchObject({
       level: "error",
-      jobId: "job-1",
+      jobId: "job-2",
+      requestId: "req-2",
       err: { type: "Error", stack: expect.stringContaining("Error: provider timeout") },
     });
-    expect(failed).not.toHaveProperty("requestId");
   });
 });

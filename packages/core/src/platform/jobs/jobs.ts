@@ -1,5 +1,5 @@
-import { type Job, PgBoss, type SendOptions } from "pg-boss";
-import type { Logger } from "../logger/index.ts";
+import { type Job, type JobResult, PgBoss, type SendOptions, type WorkOptions } from "pg-boss";
+import type { LogContext, Logger } from "../logger/index.ts";
 
 /** Creates the pg-boss client for one process; the composition root starts and stops it. */
 export function createBoss(databaseUrl: string, log: Logger): PgBoss {
@@ -26,7 +26,7 @@ export const defineJob = <T extends object>(name: string): JobDefinition<T> => (
  */
 export type JobData<T> = { payload: T; requestId?: string };
 
-export type SendContext = { requestId?: string };
+type SendContext = Pick<LogContext, "requestId">;
 
 /** The part of PgBoss that sendJob uses; tests pass a fake. */
 export type JobSender = {
@@ -57,8 +57,9 @@ export type JobRunContext = {
 export type JobHandler<T> = (payload: T, context: JobRunContext) => Promise<void>;
 
 /**
- * Wraps a job handler for `boss.work`: each job runs with a child logger bound to its IDs and
- * logs when it starts, completes or fails. A failure is rethrown so pg-boss retries the job.
+ * Runs a batch handed over by pg-boss with `perJobResults: true`: each job gets a child logger
+ * bound to its IDs, logs start, completion or failure, and is settled on its own, so one failed
+ * job is retried without failing the others in its batch. Use it through `workJobs`.
  */
 export function handleJobs<T extends object>(
   log: Logger,
@@ -66,29 +67,51 @@ export function handleJobs<T extends object>(
   _job: JobDefinition<T>,
   handler: JobHandler<T>,
 ) {
-  return async (jobs: Job<JobData<T>>[]): Promise<void> => {
+  return async (jobs: Job<JobData<T>>[]): Promise<JobResult[]> => {
+    const results: JobResult[] = [];
     for (const job of jobs) {
       const { payload, requestId } = job.data;
-      const jobLog = log.child({
+      const context: LogContext = {
         jobId: job.id,
-        queue: job.name,
         ...(requestId === undefined ? {} : { requestId }),
-      });
+      };
+      const jobLog = log.child({ ...context, queue: job.name });
       const started = performance.now();
       jobLog.info({ retryCount: job.retryCount }, "job started");
       try {
-        await handler(payload, {
-          log: jobLog,
-          jobId: job.id,
-          ...(requestId === undefined ? {} : { requestId }),
-        });
+        await handler(payload, { ...context, log: jobLog, jobId: job.id });
+        jobLog.info({ durationMs: elapsed(started) }, "job completed");
+        results.push({ id: job.id, status: "completed" });
       } catch (err) {
         jobLog.error({ err, durationMs: elapsed(started) }, "job failed");
-        throw err;
+        // Stored on the job by pg-boss; the stack and context are in the log line above.
+        const message = err instanceof Error ? err.message : String(err);
+        results.push({ id: job.id, status: "failed", output: { message } });
       }
-      jobLog.info({ durationMs: elapsed(started) }, "job completed");
     }
+    return results;
   };
+}
+
+/** Options for `workJobs`; per-job settlement is always on and cannot be combined with these. */
+export type WorkJobsOptions = Omit<
+  WorkOptions,
+  "perJobResults" | "transactional" | "transactionTimeoutSeconds" | "includeMetadata"
+>;
+
+/** Starts a worker for one job type; returns the worker ID that `boss.offWork` takes. */
+export function workJobs<T extends object>(
+  boss: PgBoss,
+  log: Logger,
+  job: JobDefinition<T>,
+  handler: JobHandler<T>,
+  options: WorkJobsOptions = {},
+): Promise<string> {
+  return boss.work<JobData<T>>(
+    job.name,
+    { ...options, perJobResults: true },
+    handleJobs(log, job, handler),
+  );
 }
 
 const elapsed = (since: number) => Math.round(performance.now() - since);
