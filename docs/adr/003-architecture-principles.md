@@ -1,8 +1,8 @@
 # ADR-003: Architecture principles
 
-**Status:** Proposed
-**Date:** 2026-12-05
-**Deciders:** Smart Bet team
+**Status:** Accepted
+**Date:** 2026-12-06 (proposed 2026-12-05)
+**Deciders:** Artsiom, Klim, Oleh (Smart Bet team)
 
 ## Context
 
@@ -51,7 +51,7 @@ own ADR later; until then, these principles govern it.
   - `domain/` — pure types and rules; imports nothing but `packages/analytics` and
     `packages/contracts`.
   - `application/` — use cases; imports `domain/` and the repository *interfaces* it declares.
-  - `infrastructure/` — repositories (Drizzle), provider adapters, external clients; implements
+  - `infrastructure/` — repositories (Prisma, TypedSQL), provider adapters, external clients; implements
     the interfaces `application/` declares.
   - `http/` — Hono sub-app of the module: validate, call one use case, map the result.
   Dependency direction: `http` → `application` → `domain`; `infrastructure` → `application`
@@ -66,14 +66,21 @@ own ADR later; until then, these principles govern it.
 
 ### 3. Data
 
-- **Drizzle schema is the source of truth** for tables; every schema change is a generated,
-  reviewed migration. Migrations are forward-only and safe to run while the old code is still
-  serving (expand → migrate → contract).
+- **The Prisma schema is the source of truth** for tables; every schema change is a Prisma
+  Migrate migration, generated and reviewed. Migrations are forward-only and safe to run while
+  the old code is still serving (expand → migrate → contract).
 - **All timestamps are UTC** (`timestamptz`). Local time exists only in the UI.
 - **Time-series data is append-only.** Odds snapshots are never updated in place; a correction is
   a new row. This keeps every past state reproducible.
 - **Every external record keeps its source:** provider, external ID, time received. Our IDs are
   internal; provider IDs are mapped, never used as primary keys.
+- **Odds are exact decimals:** `numeric(9,4)` in PostgreSQL, never `float` or `real`. Up to four
+  decimal places are kept as the provider sent them, and the UI shows them without truncation
+  (at least two decimals, trailing zeros beyond that dropped). Prefix filters and exact twins
+  depend on exact values.
+- **Arithmetic on odds, stakes, profit and rates never uses JS `number`.** Values cross the API as
+  strings and are computed with `decimal.js` (ADR-002). Rounding happens only for display, by
+  rules defined once in `packages/analytics` (e.g. ROI to two decimals).
 
 ### 4. Analytics Correctness
 
@@ -135,6 +142,15 @@ own ADR later; until then, these principles govern it.
   check.
 - **Feature access by plan is decided in one place** (an entitlements module), not by scattered
   `if (plan === …)` checks.
+- **Roles grant permissions; code checks permissions.** v1 roles are `user` and `admin`. Code asks
+  for a permission (e.g. `users.invite`, `feedback.read`), never for a role name. The
+  role-to-permission map lives in one place in the access module, so a new role is one change.
+- **Deny by default.** Every admin route declares the permission it needs; a route without one
+  fails a test. An integration test calls every admin route as `user` and expects 403.
+- **Audit log for admin actions.** Every admin action and every change of a user's access writes
+  an audit record (actor, time, action, target, before and after) in the same transaction as the
+  action. The audit table is append-only and readable in the admin area. Per-record permissions
+  and roles edited in the UI are out of scope until a real need appears.
 
 ### 10. Frontend
 
@@ -146,7 +162,8 @@ own ADR later; until then, these principles govern it.
   components and design tokens), not hardcoded colors and sizes in features.
 - **Russian-first, translatable.** User-facing strings go through the i18n layer from day one,
   even with one language.
-- Every number shown with a rate also shows its sample size (see section 4).
+- Every number shown with a rate also shows its sample size (see section 4) and the `asOf` time it
+  was computed for.
 
 ### 11. Testing
 
@@ -161,7 +178,8 @@ own ADR later; until then, these principles govern it.
   process refuses to start with invalid config. `.env.example` lists every variable.
 - Secrets are never committed, logged or sent to the client.
 - **Structured JSON logs** with a request or job correlation ID. No personal data or secrets in
-  logs.
+  logs. They are for debugging and expire; the audit log (section 9) is the long-lived business
+  record and may hold user IDs. Retention of both follows the hosting and legal decision.
 - **Feature flags** gate the changes listed in `AGENTS.md` "Safe Delivery"; a flag is removed
   once the feature is fully launched.
 

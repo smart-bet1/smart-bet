@@ -119,8 +119,7 @@ Source of truth: `docs/product/vision.md`.
   releasable.
 - Ship behind a feature flag, initially off: changes to how statistics or backtests are computed,
   a new or switched data provider, billing and plan changes, AI features, and any user-visible
-  feature that takes more than one PR. The flag mechanism is chosen in the first issue that needs
-  it (ADR-002, "Not Decided Here").
+  feature that takes more than one PR. Flags use the in-house flags module (ADR-002, "Backend").
 - Do not bundle unrelated changes, refactors or cleanup into one PR.
 
 ## Git Conventions

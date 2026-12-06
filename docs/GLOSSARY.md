@@ -26,7 +26,8 @@ implements; changing it needs an ADR (`docs/adr/TEMPLATE.md`).
 
 - **Twins** (двойники) — past matches whose odds for a chosen market are within a tolerance of
   the current match's odds, at a comparable time before kickoff.
-- **Exact twins** (точные совпадения) — twins with zero tolerance: odds equal to the hundredth.
+- **Exact twins** (точные совпадения) — twins with zero tolerance at the hundredth: odds truncated
+  to two decimals are equal (1.735 and 1.730 are exact twins). Finer decimals are ignored.
 - **Odds corridor** (коэффициентный коридор) — a bucket of matches grouped by one or more odds
   ranges, e.g. home odds 2.10–2.19, or all three 1X2 odds truncated to tenths.
 - **Trend** (тренд) — outcome frequency or profit inside a corridor across a time window.

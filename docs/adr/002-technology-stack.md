@@ -1,8 +1,8 @@
 # ADR-002: Technology stack
 
-**Status:** Proposed
-**Date:** 2026-12-05
-**Deciders:** Smart Bet team
+**Status:** Accepted
+**Date:** 2026-12-06 (proposed 2026-12-05)
+**Deciders:** Artsiom, Klim, Oleh (Smart Bet team)
 
 ## Context
 
@@ -25,15 +25,18 @@ The language is fixed: TypeScript on Node.js, pnpm workspaces.
 |---|---|---|
 | API framework | Hono, NestJS, Fastify, Express | **Hono** — end-to-end types from Zod schemas, thin handlers, Web-standard runtime. NestJS gives structure out of the box but adds decorators, DI and boilerplate; we enforce structure ourselves instead (see Consequences). |
 | Web | Next.js; Vite SPA (TanStack Router) + separate landing | **Next.js** — one app for SEO landing and the logged-in product |
-| Database | PostgreSQL, PostgreSQL + TimescaleDB, ClickHouse | **PostgreSQL + TimescaleDB** — one datastore; hypertables and continuous aggregates for odds history. ClickHouse is revisited only if analytics outgrow it. |
-| ORM / SQL | Drizzle, Prisma, Kysely | **Drizzle** — SQL-shaped, typed, light; raw SQL stays easy for analytical queries |
+| Database | PostgreSQL, PostgreSQL + TimescaleDB, ClickHouse | **PostgreSQL** — one datastore. Ten years of matches with opening and closing odds fit in tens of GB; time-partitioned tables are enough for odds snapshots. TimescaleDB stays optional: adopted later by its own decision if measured query load needs it and the chosen hosting supports it. ClickHouse is revisited only if analytics outgrow Postgres. |
+| ORM / SQL | Drizzle, Prisma, Kysely | **Prisma ORM** — mature and widely known, a declarative schema with Prisma Migrate, good fit for CRUD-heavy parts (admin, users, saved strategies). Analytical queries use TypedSQL (typed `.sql` files) or `$queryRaw`. Drizzle (pre-1.0) and Kysely were rejected for maturity and ecosystem. |
 | Jobs | pg-boss, BullMQ + Redis, Trigger.dev / Inngest | **pg-boss** — queue in Postgres, no extra infrastructure, transactional enqueue |
-| Auth | Better Auth, Auth.js, Lucia-style custom, hosted (Clerk) | **Better Auth** — self-hosted, TypeScript-first, works with Hono and Drizzle |
+| Auth | Better Auth, Auth.js, Lucia-style custom, hosted (Clerk) | **Better Auth** — self-hosted, TypeScript-first, has a Prisma adapter |
 | AI | Vercel AI SDK, provider SDKs directly, LangChain | **Vercel AI SDK** with Anthropic Claude — tool calling, streaming, provider-agnostic |
 | Lint / format | Biome, ESLint + Prettier | **Biome** — one fast tool |
 
-Turborepo, Tailwind CSS, shadcn/ui, TanStack Query and Table, grammY, Vitest, Playwright, Lefthook
-and dependency-cruiser are uncontested defaults for this stack; they were not compared in depth.
+Turborepo, Tailwind CSS, shadcn/ui, TanStack Query and Table, grammY, Vitest, Playwright,
+Lefthook and dependency-cruiser are uncontested defaults for this stack; they were not compared
+in depth. decimal.js is what Prisma 7's `Decimal` type is built on, and it stays usable when
+Prisma 8 returns `numeric` columns as strings; big.js is smaller but lacks some math, and
+Dinero.js models currency amounts, which v1 does not handle.
 
 ## Decision
 
@@ -53,10 +56,14 @@ and dependency-cruiser are uncontested defaults for this stack; they were not co
 | HTTP API | Hono on `@hono/node-server` | hono 4.x |
 | Validation and contracts | Zod; `@hono/zod-openapi` generates the OpenAPI spec | zod 4.x |
 | API client | Hono RPC client (`hc`) for internal frontends; OpenAPI for anything external | — |
-| Database | PostgreSQL with TimescaleDB extension | PG 17+ |
-| ORM and migrations | Drizzle ORM + drizzle-kit | 0.x (pre-1.0, pin exactly) |
+| Database | PostgreSQL; TimescaleDB extension optional, not used in v1 | PG 17+ |
+| ORM and migrations | Prisma ORM + Prisma Migrate, `@prisma/adapter-pg` driver adapter | prisma 7.x |
+| Decimal arithmetic (odds, stakes, profit, rates) | decimal.js, in backend and frontend | 10.x |
 | Background jobs and schedules | pg-boss | 12.x |
 | Auth | Better Auth | 1.x |
+| Rate limiting | Better Auth built-in `rateLimit` (database storage) on auth routes; a general API limiter is chosen when one is needed | — |
+| Logging | pino, structured JSON, redaction of secrets and personal data | 10.x |
+| Feature flags | In-house flags module: typed flag list, values from env and a database table, toggled in the admin area; interface kept compatible with OpenFeature | — |
 | Telegram | grammY | 1.x |
 | AI | Vercel AI SDK (`ai`) + `@ai-sdk/anthropic`; Claude models | ai 7.x |
 
@@ -68,7 +75,8 @@ and dependency-cruiser are uncontested defaults for this stack; they were not co
 | Styling and components | Tailwind CSS + shadcn/ui | tailwind 4.x |
 | Server state | TanStack Query | 5.x |
 | Tables | TanStack Table | 9.x |
-| Charts | Not decided (see "Not Decided Here"); candidates: Recharts, ECharts, TradingView Lightweight Charts | — |
+| Charts | Recharts, through the shadcn/ui Chart component | 3.x |
+| i18n | next-intl (App Router, server components); Russian only in v1 | 4.x |
 
 ### Quality
 
@@ -87,16 +95,14 @@ deliberate change in its own PR (`dependency-upgrade` skill) and updates this ta
 ### Not Decided Here
 
 - Hosting, deployment, observability, payments — separate ADRs.
-- Smaller tools ADR-003 needs but this ADR does not name: chart library, i18n, feature flags,
-  logger, rate limiting. Each is chosen in the first issue that needs it and recorded by editing
-  this ADR in that PR (while Proposed) or by a new ADR (once Accepted). Until recorded, these
-  concerns are not "covered".
+- Any further tool a later issue needs (e.g. a general API rate limiter, an email provider) is
+  chosen in that issue and recorded by a new ADR. Until recorded, that concern is not "covered".
 - Sports-data and odds provider — decided after a spike, in its own ADR.
 - Module structure, boundaries and cross-cutting patterns — [ADR-003](003-architecture-principles.md).
 
 ## Consequences
 
-- Positive: one language and one datastore; types flow from the database (Drizzle) through the
+- Positive: one language and one datastore; types flow from the database (Prisma schema) through the
   API (Zod, Hono RPC) to the UI; little infrastructure to run; every chosen library is
   mainstream and publishes agent-readable docs.
 - Negative:
@@ -105,12 +111,15 @@ deliberate change in its own PR (`dependency-upgrade` skill) and updates this ta
     the API grows.
   - Hono RPC type inference slows the TypeScript server on a large route tree. ADR-003, section
     "API Conventions", sets the mitigation (a sub-app and client type per module).
-  - Agents know Hono, Drizzle and Better Auth less well than Express or Prisma, and their APIs
-    changed across major versions. Agents must check the installed version and its docs rather
-    than rely on memory (see Enforcement).
-  - Drizzle is pre-1.0: minor releases may break. Pin exact versions and read its changelog on
-    every upgrade.
-  - TimescaleDB narrows managed-Postgres hosting choices; the hosting ADR must account for it.
+  - Agents know Hono and Better Auth less well than Express, and the APIs of Hono, Better Auth
+    and Prisma changed across major versions (Prisma 7 requires a driver adapter and a generated
+    client path). Agents must check the installed version and its docs rather than rely on
+    memory (see Enforcement).
+  - Prisma's query builder does not cover heavy analytical SQL (window functions, corridor
+    aggregates). Those queries are written as TypedSQL files and live in the module's
+    `infrastructure/`, never in handlers.
+  - Odds snapshots grow by about 150M rows a year per bookmaker at 30-minute refresh. Their
+    table is partitioned by time from the start, so moving to TimescaleDB later stays possible.
 
 ## Enforcement
 
@@ -126,7 +135,7 @@ Guidance (not enforced by a checker):
   | Library | Agent-readable docs |
   |---|---|
   | Hono | <https://hono.dev/llms.txt> |
-  | Drizzle | <https://orm.drizzle.team/llms.txt> |
+  | Prisma | <https://www.prisma.io/docs/llms.txt> |
   | Next.js | <https://nextjs.org/docs/llms.txt> |
   | Better Auth | <https://www.better-auth.com/llms.txt> |
   | shadcn/ui | <https://ui.shadcn.com/llms.txt> |
@@ -135,7 +144,6 @@ Guidance (not enforced by a checker):
   | Vitest | <https://vitest.dev/llms.txt> |
   | Turborepo | <https://turborepo.com/llms.txt> |
   | TanStack | <https://tanstack.com/llms.txt> |
-  | TimescaleDB | <https://docs.tigerdata.com/llms.txt> |
 
 - **Context7 MCP** (declared in `.mcp.json`) serves version-specific documentation for the
   libraries above and is the first lookup when an agent is unsure of an API.
