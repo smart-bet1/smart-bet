@@ -9,6 +9,7 @@ import {
   TableRow,
   ThemeToggle,
 } from "@smart-bet/ui";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { getTranslations } from "next-intl/server";
@@ -173,7 +174,15 @@ export default async function DevUiPage() {
   return (
     <main className="mx-auto flex max-w-7xl flex-col gap-6 p-6">
       <header className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="font-semibold text-2xl">{t("title")}</h1>
+        <div className="flex flex-col gap-1">
+          <h1 className="font-semibold text-2xl">{t("title")}</h1>
+          <Link
+            href="/dev/ui/rates"
+            className="text-primary text-sm underline-offset-4 hover:underline"
+          >
+            {t("ratesLink")}
+          </Link>
+        </div>
         <ThemeToggle
           label={t("themeLabel")}
           optionLabels={{

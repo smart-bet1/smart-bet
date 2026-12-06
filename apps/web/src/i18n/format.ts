@@ -1,4 +1,4 @@
-import { displayOdds, displayProfit } from "@smart-bet/analytics";
+import { displayOdds, displayPercent, displayProfit } from "@smart-bet/analytics";
 import { createFormatter } from "next-intl";
 import type { AppLocale } from "./locale.ts";
 
@@ -18,6 +18,11 @@ export function formatOdds(value: string): string {
 /** Profit from a decimal string, e.g. "2.4" → "+2.40". Throws on invalid input. */
 export function formatProfit(value: string): string {
   return localizeSeparator(displayProfit(value));
+}
+
+/** A percent rate from a decimal string in percent, e.g. "12.345" → "+12.35". No "%" sign. */
+export function formatPercent(value: string): string {
+  return localizeSeparator(displayPercent(value));
 }
 
 // An instant with an explicit offset (Z or ±hh:mm); without one, Date would read it as

@@ -20,6 +20,56 @@
     "home": "П1",
     "draw": "X",
     "away": "П2",
-    "roi": "ROI"
+    "roi": "ROI",
+    "ratesLink": "Показатели и малые выборки"
+  },
+  "DevUiRatesPage": {
+    "title": "Показатели с размером выборки",
+    "back": "Дизайн-токены",
+    "demoThreshold": "Демо-порог малой выборки: {threshold}. В продукте порог приходит из конфигурации сервера (SMALL_SAMPLE_THRESHOLD).",
+    "demoTimeZone": "Демо-часовой пояс: {timeZone}.",
+    "light": "Светлая тема",
+    "dark": "Тёмная тема",
+    "rates": "Rate",
+    "cases": {
+      "belowThreshold": "n = порог − 1",
+      "atThreshold": "n = порог",
+      "empty": "n = 0",
+      "negative": "Отрицательная прибыль",
+      "percent": "ROI, %",
+      "bets": "Выборка в ставках",
+      "matches": "Количество матчей"
+    },
+    "corridor": "CorridorSummary",
+    "history": "HistoryNote"
+  },
+  "Rate": {
+    "unit": {
+      "units": "ед.",
+      "percent": "%"
+    },
+    "sample": {
+      "matches": "{count, plural, one {# матч} few {# матча} many {# матчей} other {# матча}}",
+      "bets": "{count, plural, one {# ставка} few {# ставки} many {# ставок} other {# ставки}}"
+    },
+    "asOf": "на {dateTime} ({timeZone})",
+    "smallSample": "Малая выборка",
+    "smallSampleHint": "Малая выборка: {sample} при пороге {threshold}. Значение ненадёжно.",
+    "emptyHint": "Выборка пуста: значение не рассчитано.",
+    "noValue": "—"
+  },
+  "CorridorSummary": {
+    "label": "Сводка по коридору",
+    "matches": "Матчи",
+    "outcomes": {
+      "home": "П1",
+      "draw": "X",
+      "away": "П2",
+      "over": "ТБ {line}",
+      "under": "ТМ {line}"
+    }
+  },
+  "HistoryNote": {
+    "label": "История, не прогноз"
   }
 }

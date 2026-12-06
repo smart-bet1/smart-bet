@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDate, formatDateTime, formatOdds, formatProfit } from "./format.ts";
+import { formatDate, formatDateTime, formatOdds, formatPercent, formatProfit } from "./format.ts";
 
 describe("formatOdds", () => {
   it.each([
@@ -12,6 +12,20 @@ describe("formatOdds", () => {
 
   it("throws on invalid input", () => {
     expect(() => formatOdds("1,85")).toThrow();
+  });
+});
+
+describe("formatPercent", () => {
+  it.each([
+    ["12.345", "+12.35"],
+    ["-3.1", "-3.10"],
+    ["0", "0.00"],
+  ])("shows %s as %s", (input, expected) => {
+    expect(formatPercent(input)).toBe(expected);
+  });
+
+  it("throws on invalid input", () => {
+    expect(() => formatPercent("12%")).toThrow();
   });
 });
 

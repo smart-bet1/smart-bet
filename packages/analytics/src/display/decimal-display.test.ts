@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { displayOdds, displayProfit } from "./decimal-display.ts";
+import { displayOdds, displayPercent, displayProfit } from "./decimal-display.ts";
 
 describe("displayOdds", () => {
   it.each([
@@ -57,4 +57,21 @@ describe("displayProfit", () => {
       expect(() => displayProfit(input)).toThrow(TypeError);
     },
   );
+});
+
+describe("displayPercent", () => {
+  it.each([
+    ["12.345", "+12.35"],
+    ["-3.1", "-3.10"],
+    ["0.12", "+0.12"],
+    ["0", "0.00"],
+    ["-0.004", "0.00"],
+    ["100", "+100.00"],
+  ])("shows %s as %s", (input, expected) => {
+    expect(displayPercent(input)).toBe(expected);
+  });
+
+  it.each(["", "12%", "1e2", "+5"])("rejects malformed input %j", (input) => {
+    expect(() => displayPercent(input)).toThrow(TypeError);
+  });
 });

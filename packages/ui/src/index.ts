@@ -3,6 +3,13 @@
 export { Badge } from "./components/badge.tsx";
 export { Button } from "./components/button.tsx";
 export {
+  CorridorSummary,
+  type CorridorSummaryCard,
+  type CorridorSummaryProps,
+} from "./components/corridor-summary.tsx";
+export { HistoryNote, type HistoryNoteProps } from "./components/history-note.tsx";
+export { Rate, type RateLabels, type RateProps, type RateTone } from "./components/rate.tsx";
+export {
   Table,
   TableBody,
   TableCell,
@@ -11,4 +18,10 @@ export {
   TableRow,
 } from "./components/table.tsx";
 export { ThemeToggle } from "./components/theme-toggle.tsx";
+export {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "./components/tooltip.tsx";
 export { themeInitScript } from "./theme/theme.ts";
