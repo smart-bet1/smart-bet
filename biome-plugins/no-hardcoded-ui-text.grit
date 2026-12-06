@@ -1,0 +1,45 @@
+// User-facing text in components comes from the i18n catalogue (ADR-003, "Frontend").
+// Flags JSX text, string and template literals rendered as JSX children (directly or as a
+// ternary or && branch), and literals in text attributes such as title, alt or aria-label.
+// Text without a letter (whitespace, punctuation, numbers, HTML entities) is allowed.
+// scripts/no-hardcoded-ui-text.test.ts proves what it flags and what it allows.
+language js
+
+or {
+  JsxText() as $text where {
+    not $text <: r"^(?:\s|&#?[a-zA-Z0-9]+;|[^\p{L}])*$",
+    register_diagnostic(span=$text, message="Hard-coded user-facing text: take it from the i18n catalogue (or as a prop in packages/ui).")
+  },
+  JsxAttribute(name=$name, initializer=JsxAttributeInitializerClause(value=$value)) as $attr where {
+    $name <: r"^(?:title|alt|label|placeholder|aria-label|aria-description|aria-placeholder|aria-roledescription|aria-valuetext)$",
+    $value <: or {
+      JsxString(),
+      JsxExpressionAttributeValue(expression=or {
+        JsStringLiteralExpression(),
+        JsTemplateExpression()
+      })
+    },
+    not $value <: r"^(?:[^\p{L}])*$",
+    register_diagnostic(span=$attr, message="Hard-coded user-facing attribute: take it from the i18n catalogue (or as a prop in packages/ui).")
+  },
+  JsxExpressionChild(expression=$expr) where {
+    $expr <: or {
+      JsStringLiteralExpression() as $literal,
+      JsTemplateExpression() as $literal,
+      JsConditionalExpression(consequent=or {
+        JsStringLiteralExpression() as $literal,
+        JsTemplateExpression() as $literal
+      }),
+      JsConditionalExpression(alternate=or {
+        JsStringLiteralExpression() as $literal,
+        JsTemplateExpression() as $literal
+      }),
+      JsLogicalExpression(right=or {
+        JsStringLiteralExpression() as $literal,
+        JsTemplateExpression() as $literal
+      })
+    },
+    not $literal <: r"^(?:[^\p{L}])*$",
+    register_diagnostic(span=$literal, message="Hard-coded user-facing text: take it from the i18n catalogue (or as a prop in packages/ui).")
+  }
+}

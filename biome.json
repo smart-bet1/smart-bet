@@ -14,6 +14,12 @@
     "indentWidth": 2,
     "lineWidth": 100
   },
+  "plugins": [
+    {
+      "path": "./biome-plugins/no-hardcoded-ui-text.grit",
+      "includes": ["apps/web/src/**/*.tsx", "packages/ui/src/**/*.tsx", "!**/*.test.tsx"]
+    }
+  ],
   "linter": {
     "enabled": true,
     "rules": {
