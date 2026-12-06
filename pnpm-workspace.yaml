@@ -10,3 +10,10 @@ packageExtensions:
   dependency-cruiser:
     dependencies:
       typescript: 6.0.3
+
+# Install scripts stay off unless a package needs one. @swc/core and @parcel/watcher (via
+# next-intl) ship prebuilt binaries as optional dependencies; their scripts only verify or
+# build from source.
+allowBuilds:
+  "@parcel/watcher": false
+  "@swc/core": false
