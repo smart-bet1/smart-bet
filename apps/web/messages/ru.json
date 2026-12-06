@@ -5,7 +5,7 @@
   "HomePage": {
     "title": "Smart Bet"
   },
-  "devUi": {
+  "DevUiPage": {
     "title": "Дизайн-токены",
     "themeLabel": "Тема",
     "themes": {

@@ -160,7 +160,7 @@ export default async function DevUiPage() {
   // Read config per request: at build time NODE_ENV is production and API_URL may be unset.
   await connection();
   if (!webConfig().isDevelopment) notFound();
-  const t = await getTranslations("devUi");
+  const t = await getTranslations("DevUiPage");
   const copy: TableCopy = {
     smallSample: t("smallSample"),
     match: t("match"),
