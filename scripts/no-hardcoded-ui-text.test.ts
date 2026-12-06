@@ -1,3 +1,4 @@
+// biome-ignore-all lint/suspicious/noTemplateCurlyInString: fixtures are JSX source with template literals.
 // Proves the Biome plugin biome-plugins/no-hardcoded-ui-text.grit flags hard-coded user-facing
 // text in components and stays quiet on catalogue lookups, class names and non-text content.
 // Runs the real biome.json in a temporary copy of the repo layout.
@@ -28,6 +29,8 @@ const CASES: Case[] = [
     flagged: true,
   },
   { name: "placeholder template", jsx: "<input placeholder={`Поиск`} />", flagged: true },
+  { name: "template with a letter chunk", jsx: "<p>{`Счёт ${home}`}</p>", flagged: true },
+  { name: "template branch with a letter", jsx: "<p>{ok ? `${home}` : `нет`}</p>", flagged: true },
   {
     name: "text in packages/ui",
     file: "packages/ui/src/button.tsx",
@@ -46,6 +49,12 @@ const CASES: Case[] = [
     flagged: false,
   },
   { name: "HTML entity", jsx: "<p>&nbsp;&mdash;</p>", flagged: false },
+  {
+    name: "interpolation-only template",
+    jsx: '<p title={`${home}`}>{`${t("a")}`}</p>',
+    flagged: false,
+  },
+  { name: "punctuation-only template", jsx: "<p>{`${home} – ${away}`}</p>", flagged: false },
   { name: "formatted value", jsx: '<p>{formatOdds("1.85")}</p>', flagged: false },
   { name: "test file", file: "apps/web/src/page.test.tsx", jsx: "<p>Привет</p>", flagged: false },
   {
@@ -61,6 +70,16 @@ const fileOf = (c: Case, i: number) => c.file ?? `apps/web/src/case-${i}.tsx`;
 let root: string;
 let flaggedFiles: Set<string>;
 
+const lint = (...paths: string[]) =>
+  spawnSync(
+    biome,
+    ["lint", "--reporter=json", "--max-diagnostics=none", "--only=plugin", ...paths],
+    {
+      cwd: root,
+      encoding: "utf8",
+    },
+  );
+
 beforeAll(() => {
   root = mkdtempSync(join(tmpdir(), "no-hardcoded-ui-text-"));
   const config = JSON.parse(readFileSync(join(repo, "biome.json"), "utf8"));
@@ -74,6 +93,8 @@ beforeAll(() => {
     mkdirSync(dirname(file), { recursive: true });
     const source = [
       "declare const ok: boolean;",
+      "declare const home: string;",
+      "declare const away: string;",
       "declare function t(key: string): string;",
       "declare function formatOdds(value: string): string;",
       `export const C = () => ${c.jsx};`,
@@ -82,11 +103,7 @@ beforeAll(() => {
     writeFileSync(file, source);
   });
 
-  const run = spawnSync(
-    biome,
-    ["lint", "--reporter=json", "--max-diagnostics=none", "--only=plugin", "apps", "packages"],
-    { cwd: root, encoding: "utf8" },
-  );
+  const run = lint("apps", "packages");
   const report = JSON.parse(run.stdout) as {
     diagnostics: { category: string; location: { path: string } }[];
   };
@@ -102,5 +119,12 @@ afterAll(() => {
 describe("no-hardcoded-ui-text", () => {
   it.each(CASES.map((c, i) => [c.name, c, i] as const))("%s", (_name, c, i) => {
     expect(flaggedFiles.has(fileOf(c, i))).toBe(c.flagged);
+  });
+
+  it("fails the lint run on a violation and passes on clean code", () => {
+    const violation = CASES.findIndex((c) => c.flagged);
+    const clean = CASES.findIndex((c) => !c.flagged);
+    expect(lint(fileOf(CASES[violation] as Case, violation)).status).not.toBe(0);
+    expect(lint(fileOf(CASES[clean] as Case, clean)).status).toBe(0);
   });
 });

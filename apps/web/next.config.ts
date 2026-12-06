@@ -6,6 +6,6 @@ const nextConfig: NextConfig = {
   transpilePackages: ["@smart-bet/contracts", "@smart-bet/ui", "@smart-bet/analytics"],
 };
 
-const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
+const withNextIntl = createNextIntlPlugin();
 
 export default withNextIntl(nextConfig);

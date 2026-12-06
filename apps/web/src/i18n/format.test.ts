@@ -45,12 +45,27 @@ describe("formatDateTime", () => {
     );
   });
 
-  it.each(["2026-12-07T21:30:00", "2026-12-07", "07.12.2026", "2026-13-40T00:00:00Z", ""])(
-    "rejects %j, which is not an instant",
-    (input) => {
-      expect(() => formatDateTime(input, { locale: "ru", timeZone: "UTC" })).toThrow(TypeError);
-    },
-  );
+  it("accepts a leap day and fractional seconds", () => {
+    expect(formatDateTime("2028-02-29T23:59:59.999Z", { locale: "ru", timeZone: "UTC" })).toBe(
+      "29.02.2028, 23:59",
+    );
+  });
+
+  it.each([
+    "2026-12-07T21:30:00",
+    "2026-12-07",
+    "07.12.2026",
+    "2026-13-40T00:00:00Z",
+    "2026-02-30T00:00:00Z",
+    "2027-02-29T00:00:00Z",
+    "2026-12-07T24:00:00Z",
+    "2026-12-07T21:60:00Z",
+    "2026-12-07T21:30:60Z",
+    "2026-12-07T21:30:00+24:00",
+    "",
+  ])("rejects %j, which is not an instant", (input) => {
+    expect(() => formatDateTime(input, { locale: "ru", timeZone: "UTC" })).toThrow(TypeError);
+  });
 
   it("rejects an unknown time zone", () => {
     expect(() => formatDateTime(instant, { locale: "ru", timeZone: "Mars/Olympus" })).toThrow();

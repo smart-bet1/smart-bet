@@ -1,9 +1,23 @@
 // User-facing text in components comes from the i18n catalogue (ADR-003, "Frontend").
-// Flags JSX text, string and template literals rendered as JSX children (directly or as a
-// ternary or && branch), and literals in text attributes such as title, alt or aria-label.
-// Text without a letter (whitespace, punctuation, numbers, HTML entities) is allowed.
+// Flags JSX text, string literals and template literals with a letter in their literal parts
+// rendered as JSX children (directly or as a ternary or && branch), and the same literals in text
+// attributes such as title, alt or aria-label. Text without a letter (whitespace, punctuation,
+// numbers, HTML entities, interpolations only) is allowed.
+// Known gaps: nested ternaries, string concatenation, `value` (also holds machine values, e.g.
+// <option value="draw">), props of custom components, and metadata or other plain objects.
 // scripts/no-hardcoded-ui-text.test.ts proves what it flags and what it allows.
 language js
+
+pattern text_literal() {
+  or {
+    JsStringLiteralExpression() as $string where { not $string <: r"^(?:[^\p{L}])*$" },
+    JsTemplateExpression() as $template where {
+      $template <: contains JsTemplateChunkElement() as $chunk where {
+        not $chunk <: r"^(?:[^\p{L}])*$"
+      }
+    }
+  }
+}
 
 or {
   JsxText() as $text where {
@@ -13,33 +27,18 @@ or {
   JsxAttribute(name=$name, initializer=JsxAttributeInitializerClause(value=$value)) as $attr where {
     $name <: r"^(?:title|alt|label|placeholder|aria-label|aria-description|aria-placeholder|aria-roledescription|aria-valuetext)$",
     $value <: or {
-      JsxString(),
-      JsxExpressionAttributeValue(expression=or {
-        JsStringLiteralExpression(),
-        JsTemplateExpression()
-      })
+      JsxString() as $string where { not $string <: r"^(?:[^\p{L}])*$" },
+      JsxExpressionAttributeValue(expression=text_literal())
     },
-    not $value <: r"^(?:[^\p{L}])*$",
     register_diagnostic(span=$attr, message="Hard-coded user-facing attribute: take it from the i18n catalogue (or as a prop in packages/ui).")
   },
   JsxExpressionChild(expression=$expr) where {
     $expr <: or {
-      JsStringLiteralExpression() as $literal,
-      JsTemplateExpression() as $literal,
-      JsConditionalExpression(consequent=or {
-        JsStringLiteralExpression() as $literal,
-        JsTemplateExpression() as $literal
-      }),
-      JsConditionalExpression(alternate=or {
-        JsStringLiteralExpression() as $literal,
-        JsTemplateExpression() as $literal
-      }),
-      JsLogicalExpression(right=or {
-        JsStringLiteralExpression() as $literal,
-        JsTemplateExpression() as $literal
-      })
+      text_literal() as $literal,
+      JsConditionalExpression(consequent=text_literal() as $literal),
+      JsConditionalExpression(alternate=text_literal() as $literal),
+      JsLogicalExpression(right=text_literal() as $literal)
     },
-    not $literal <: r"^(?:[^\p{L}])*$",
     register_diagnostic(span=$literal, message="Hard-coded user-facing text: take it from the i18n catalogue (or as a prop in packages/ui).")
   }
 }

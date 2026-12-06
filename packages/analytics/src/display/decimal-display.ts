@@ -19,7 +19,8 @@ function parseDecimal(value: string, what: string): Decimal {
 /**
  * Odds for display, as received: at least two decimals, at most four, trailing zeros beyond the
  * second dropped ("2.1" → "2.10", "1.8500" → "1.85", "3.125" → "3.125"). Never rounds: odds with
- * more than four significant decimals are invalid input. The separator is always ".".
+ * more than four significant decimals are invalid input. Returns a canonical dot string; the web
+ * layer localizes the separator.
  */
 export function displayOdds(value: string): string {
   const odds = parseDecimal(value, "Odds");
@@ -35,14 +36,14 @@ export function displayOdds(value: string): string {
 
 /**
  * Profit for display: two decimals, half away from zero, with an explicit sign ("+2.40",
- * "-1.00"). Zero, including a value that rounds to zero, is "0.00" without a sign. The separator
- * is always ".".
+ * "-1.00"). Zero, including a value that rounds to zero, is "0.00" without a sign. Returns a
+ * canonical dot string; the web layer localizes the separator.
  */
 export function displayProfit(value: string): string {
   const fixed = parseDecimal(value, "Profit").toFixed(PROFIT_DECIMALS, Decimal.ROUND_HALF_UP);
   const rounded = new Decimal(fixed);
   if (rounded.isZero()) {
-    return new Decimal(0).toFixed(PROFIT_DECIMALS);
+    return "0.00";
   }
   return rounded.isPositive() ? `+${fixed}` : fixed;
 }
