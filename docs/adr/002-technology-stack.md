@@ -61,6 +61,9 @@ Dinero.js models currency amounts, which v1 does not handle.
 | Decimal arithmetic (odds, stakes, profit, rates) | decimal.js, in backend and frontend | 10.x |
 | Background jobs and schedules | pg-boss | 12.x |
 | Auth | Better Auth | 1.x |
+| Rate limiting | Better Auth built-in `rateLimit` (database storage) on auth routes; a general API limiter is chosen when one is needed | — |
+| Logging | pino, structured JSON, redaction of secrets and personal data | 10.x |
+| Feature flags | In-house flags module: typed flag list, values from env and a database table, toggled in the admin area; interface kept compatible with OpenFeature | — |
 | Telegram | grammY | 1.x |
 | AI | Vercel AI SDK (`ai`) + `@ai-sdk/anthropic`; Claude models | ai 7.x |
 
@@ -72,7 +75,8 @@ Dinero.js models currency amounts, which v1 does not handle.
 | Styling and components | Tailwind CSS + shadcn/ui | tailwind 4.x |
 | Server state | TanStack Query | 5.x |
 | Tables | TanStack Table | 9.x |
-| Charts | Not decided (see "Not Decided Here"); candidates: Recharts, ECharts, TradingView Lightweight Charts | — |
+| Charts | Recharts, through the shadcn/ui Chart component | 3.x |
+| i18n | next-intl (App Router, server components); Russian only in v1 | 4.x |
 
 ### Quality
 
@@ -91,10 +95,9 @@ deliberate change in its own PR (`dependency-upgrade` skill) and updates this ta
 ### Not Decided Here
 
 - Hosting, deployment, observability, payments — separate ADRs.
-- Smaller tools ADR-003 needs but this ADR does not name: chart library, i18n, feature flags,
-  logger, rate limiting. Each is chosen in the first issue that needs it and recorded by editing
-  this ADR in that PR (while Proposed) or by a new ADR (once Accepted). Until recorded, these
-  concerns are not "covered".
+- Any further tool a later issue needs (e.g. a general API rate limiter, an email provider) is
+  chosen in that issue and recorded by editing this ADR in that PR (while Proposed) or by a new
+  ADR (once Accepted). Until recorded, that concern is not "covered".
 - Sports-data and odds provider — decided after a spike, in its own ADR.
 - Module structure, boundaries and cross-cutting patterns — [ADR-003](003-architecture-principles.md).
 
