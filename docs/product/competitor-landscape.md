@@ -1,12 +1,40 @@
-# Competitor: Bet Baza
+# Competitor Landscape
+
+Public product pages and documentation reviewed on 6 December 2026. The comparison covers
+tools offered in Russian. The operating country of BetLab and Forepitch and availability by
+country are unverified. The review used public information about paid and signed-in flows.
+
+| Product | Match selection and odds | Historical testing | Alerts and AI |
+|---|---|---|---|
+| [Bet Baza](#bet-baza) | Historical and upcoming match grids with joint 1X2 odds corridors and exact twins. | Historical corridor sample and flat profit. The odds capture time is unverified. | Daily Telegram digest for saved filters. |
+| [FHB STAT](https://fhbstat.com/articles/index/76) | Per-column odds ranges and saved filters across played and upcoming matches. | Win rate and profit for the filtered sample. The odds capture time used for this analysis is unverified. | Saved filters over upcoming matches. Automated alerts and AI are unverified. |
+| [Statabet](https://statabet.ru/strategies) | Visual and text-based builder with odds, pre-match and live statistics, and match-minute filters. | ROI, win rate, equity curve and matching bets. The backtest's odds capture time is unverified. | AI fills the builder from text. The [product guide](https://statabet.ru/how-it-works) describes Telegram and push alerts. |
+| [BetLab](https://betlab.club/training) | Football strategy builder with odds and in-play conditions such as score, minute and recent match events. | Retroanalysis of saved rules and profitability. The odds snapshot used to price historical signals is unverified. | Live scanning with signals in Telegram and the mobile app. AI strategy building is unverified. |
+| [Forepitch](https://forepitch.com/ru/strategies/builder/) | Public football rules with league, outcome, odds range and model filters. | Uses average closing odds and reports match count, hit rate and uncertainty. Model filters use walk-forward forecasts, according to its methodology. | Premium offers saved rules, Telegram digests and push or Telegram alerts on a match. |
+
+[FHB STAT's site](https://fhbstat.com/) lists a Russian business registration number.
+[Statabet's site](https://statabet.ru/) lists its Russian media registration in the footer.
+
+## What this means for Smart Bet
+
+- **Pre-match odds search.** FHB STAT is the closest comparison for Bet Baza's odds-table
+  workflow. Both let users filter a historical sample with several odds conditions at once.
+- **Strategy workflow.** Statabet already documents the path from a natural-language rule to a
+  historical report and alerts. BetLab is a reference for in-play scanning and notifications.
+- **Data transparency.** Forepitch shows the pricing convention and uncertainty beside results.
+  Smart Bet's [product principles](vision.md#domain-principles) require bet-time inputs and a
+  trace from the reported metrics to the underlying matches. Compare equivalent timestamps and
+  sources when evaluating backtests across products.
+
+## Bet Baza
 
 Bet Baza (bet-baza.com; the PRO and 3.0 apps run on bet-baza.pro) is a Russian "odds-analysis"
-service running since June 2018. This page records what is known as of 2026-12. Sources: the
+service running since June 2018. This profile records what is known as of 2026-12. Sources: the
 public site, the closed VK group "Bet-baza.com - сервис Бет-База" and its articles, screenshots in posts and articles, and transcripts of the YouTube channel
 "Миллионы с БетБазой". We have no product account, so nothing was verified inside the app. Items
 marked *(unconfirmed)* are inferences.
 
-## Product Line
+### Product Line
 
 | Product | Since | What it adds |
 |---|---|---|
@@ -19,7 +47,7 @@ Higher tiers are sold with the lower ones included (renewing 3.0 renews PRO and 
 is no standalone PRO price in the 2024–2026 posts. An "AI
 autopilot" was announced in June 2023; what shipped as 3.0 has team tags, not an assistant.
 
-## Data and UI
+### Data and UI
 
 All tiers share one UI pattern: a DataTables-style grid, one row per match, one column per market,
 a filter input under every column, pagination, and a "Сохранить фильтр" (save filter) button.
@@ -42,7 +70,7 @@ Cells of the outcomes that won are green.
   *(unconfirmed which feeds the base)*. One set of odds per match; no odds history or timestamps
   are visible.
 
-## The Method
+### The Method
 
 Bet Baza teaches **odds analysis**: decide on a bet from bookmaker odds only, on the premise that
 the odds already contain the bookmaker's model. Every tool below is a filter over the grid.
@@ -73,12 +101,12 @@ the odds already contain the bookmaker's model. Every tool below is a filter ove
   favorite-vs-outsider matches; skip "traps" (big-name matches, friendlies, line moves the
   analyst distrusts).
 
-## Alerts
+### Alerts
 
 Saved filters show their matching fixtures on a Filters tab. Since autumn 2024 (3.0, then PRO) a
 Telegram bot sends one digest a day with today's matches that fit a saved filter. No real-time alerts.
 
-## Business Model
+### Business Model
 
 - Site tariffs (COM): 6,000 RUB / 7 days, 10,000 RUB / month, 16,000 RUB / 3 months, each
   "full access + training". No free trial.
@@ -92,7 +120,7 @@ Telegram bot sends one digest a day with today's matches that fit a saved filter
   forecasts, a closed Telegram chat, live streams. The YouTube channel has been inactive for about
   four years; VK engagement is low (single-digit likes per post in 2025–2026).
 
-## Weaknesses We Target
+### Weaknesses We Target
 
 The answers land in different phases; timing is in [vision.md](vision.md), "Scope Phases".
 
@@ -110,7 +138,7 @@ The answers land in different phases; timing is in [vision.md](vision.md), "Scop
 | No verifiable track record | Public, timestamped strategy records |
 | Dated 2010s grid UI | Fast, responsive web app |
 
-## Open Questions
+### Open Questions
 
 Not answerable without an account:
 
@@ -119,7 +147,7 @@ Not answerable without an account:
 - What the Тотальная, Тренд, Калькулятор and Комбо фильтр tabs show in detail.
 - Hockey markets and coverage.
 
-## Sources
+### Sources
 
 - <https://bet-baza.com/>, <https://bet-baza.com/about>
 - VK group: <https://vk.com/betbaza> (closed; posts 2018–2026, pinned "golden fund" articles,
