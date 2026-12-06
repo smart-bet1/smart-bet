@@ -110,6 +110,14 @@ upgrade makes it wrong. Until scoped files exist, rules go here:
   `register()` — Next logs the error and keeps serving 500s.
 - Zod 4 `z.url()`: pass `protocol` (e.g. `/^https?$/`), not a bare `z.url()` — it accepts any
   scheme, so `api:3001` passes.
+- decimal.js: `import { Decimal } from "decimal.js"`, not the default import — under `nodenext`
+  its CommonJS-typed `.d.ts` turns the default into a namespace without a constructor.
+- next-intl `createFormatter`: pass an `onError` that throws, not the default — it reports bad
+  input (e.g. an unknown time zone) to the console and returns a fallback string.
+- next-intl `dateTime`: always pass a `timeZone`, not rely on the request config — without one it
+  falls back to the server's time zone.
+- Biome GritQL plugins: use non-capturing groups `(?:…)` in regex patterns, not `(…)` — a
+  capturing group binds a Grit variable and the plugin errors on every file.
 - Prisma 7: use the `prisma-client` generator with `moduleFormat = "esm"` and
   `importFileExtension = "ts"`, not `prisma-client-js` — its generated `.ts` client then runs
   under Node 24 type stripping with no build step.

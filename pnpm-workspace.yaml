@@ -11,7 +11,11 @@ packageExtensions:
     dependencies:
       typescript: 6.0.3
 
-# Prisma's install scripts fetch its engines; pnpm blocks dependency build scripts by default.
+# Install scripts stay off unless a package needs one. Prisma's scripts fetch its engines.
+# @swc/core and @parcel/watcher (via next-intl) ship prebuilt binaries as optional
+# dependencies; their scripts only verify or build from source.
 allowBuilds:
+  "@parcel/watcher": false
   "@prisma/engines": true
+  "@swc/core": false
   prisma: true
