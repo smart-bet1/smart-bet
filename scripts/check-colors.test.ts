@@ -58,6 +58,16 @@ describe("check-colors", () => {
       "white",
     ],
     ["packages/ui/src/bad.tsx", '<stop stopColor="navy" />', "navy"],
+    ["packages/ui/src/bad.tsx", 'const s = { borderTop: "1px solid red" };', "red"],
+    ["packages/ui/src/bad.tsx", 'const s = { textDecoration: "underline red" };', "red"],
+    ["packages/ui/src/bad.tsx", 'const s = { scrollbarColor: "red blue" };', "blue"],
+    ["packages/ui/src/bad.tsx", 'const s = { borderBlockStartColor: "red" };', "red"],
+    ["packages/ui/src/bad.tsx", 'const s = { WebkitTextFillColor: "red" };', "red"],
+    [
+      "packages/ui/src/bad.tsx",
+      'const s = { backgroundImage: "linear-gradient(red, blue)" };',
+      "red",
+    ],
   ])("fails on a named colour in %s: %s", (path, source, word) => {
     const { status, output } = check({ [path]: source });
     expect(status).toBe(1);
@@ -89,6 +99,7 @@ describe("check-colors", () => {
         'export const v = { outline: "border border-input bg-background", tone: "red" };',
         'export const B = () => <svg fill="currentColor" stroke="none" color="inherit" />;',
         'export const labels = { colorLabel: "Red", borderLabel: "White" };',
+        'export const C = () => <div data-color="red" data-fill="white" />;',
       ].join("\n"),
     });
     expect(output).toContain("no raw colour values");

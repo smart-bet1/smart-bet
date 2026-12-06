@@ -52,8 +52,11 @@ function stubBrowser(initial: { stored?: string | null; systemDark?: boolean; bl
     systemChanges: () => {
       for (const fn of mediaListeners) fn();
     },
-    otherTabWrites: (key: string, newValue: string | null) =>
-      window.dispatchEvent({ type: "storage", key, newValue } as { type: string }),
+    // localStorage is shared between tabs: the write lands first, then this tab gets the event.
+    otherTabWrites: (key: string, newValue: string | null) => {
+      if (key === "smart-bet-theme") state.stored = newValue;
+      window.dispatchEvent({ type: "storage", key, newValue } as { type: string });
+    },
   };
 }
 
@@ -184,7 +187,6 @@ describe("chooseTheme", () => {
     chooseTheme("dark");
     browser.otherTabWrites("unrelated", "x");
     expect(onChange).toHaveBeenCalledOnce();
-    browser.state.stored = "light";
     browser.otherTabWrites("smart-bet-theme", "light");
     expect(readThemePreference()).toBe("light");
     expect(onChange).toHaveBeenCalledTimes(2);

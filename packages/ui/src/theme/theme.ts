@@ -38,7 +38,7 @@ export const themeInitScript = `(function () {
     apply(stored());
   });
   window.addEventListener("storage", function (event) {
-    if (event.key === key) apply(event.newValue);
+    if (event.key === key) apply(stored());
   });
 })();`;
 

@@ -2,8 +2,8 @@
 // Fails on raw colour values in frontend code: components use design tokens only (ADR-003,
 // "Frontend"). The tokens themselves live in TOKENS, the one file allowed to hold colour values.
 // Usage: node scripts/check-colors.mjs [repo root]; scripts/check-colors.test.ts proves it fires.
-// Known gaps: it checks line by line, so a value split over lines is missed, and CSS system
-// colours (Canvas, ButtonText, ...) are not flagged.
+// Known gaps: it checks line by line, so a value split over lines is missed; CSS system colours
+// (Canvas, ButtonText, ...) and JSX expression attributes such as fill={"red"} are not flagged.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
@@ -60,18 +60,18 @@ const CSS_DECLARATION = new RegExp(
   `(?:^|[;{\\s])([a-z-]*(?:${COLOR_PROPERTY})[a-z-]*)\\s*:\\s*([^;{}]+)`,
   "gi",
 );
-// CSS-in-JS keys that take a colour, such as style={{ color: "red" }}; colorLabel and the like pass.
+// CSS-in-JS keys that take a colour, matched by shape (style={{ borderTop: "1px solid red" }});
+// keys such as colorLabel pass.
 const JS_COLOR_KEYS =
-  "color|background|backgroundColor|border|border(?:Top|Right|Bottom|Left|Block|Inline)?Color|" +
-  "outline|outlineColor|fill|stroke|caretColor|accentColor|textDecorationColor|columnRuleColor|" +
-  "stopColor|floodColor|lightingColor|boxShadow|textShadow";
+  "\\w*Color|color|background|backgroundImage|outline|fill|stroke|boxShadow|textShadow|" +
+  "border(?:Top|Right|Bottom|Left|Block|Inline)?(?:Start|End)?|textDecoration|columnRule";
 const JS_PROPERTY = new RegExp(
   `(?<![\\w$-])["']?(?:${JS_COLOR_KEYS})["']?\\s*:\\s*(["'\`])([^"'\`]*)\\1`,
   "g",
 );
 // JSX and SVG attributes that take a colour: <svg fill="red">.
 const JSX_ATTRIBUTE =
-  /\b(?:fill|stroke|color|stopColor|floodColor|lightingColor)=(["'])([^"']*)\1/g;
+  /(?<![\w-])(?:fill|stroke|color|stopColor|floodColor|lightingColor)=(["'])([^"']*)\1/g;
 const WORD = /(?<![\w#./-])[a-z]+(?![\w./(-])/gi;
 
 function namedColours(line, isCss) {
