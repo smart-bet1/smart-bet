@@ -5,4 +5,3 @@ export const createApp = () => {
   app.get("/health", (c) => c.json({ status: "ok" }));
   return app;
 };
-export const unused = 1 ;var  badly_formatted=2
