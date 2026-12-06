@@ -98,7 +98,14 @@ pitfall), add a one-line rule to the `## Library Rules` section of the nearest s
 the fix. Format: `- <library>: <do this>, not <that> — <short reason>`. Remove a rule when an
 upgrade makes it wrong. Until scoped files exist, rules go here:
 
-- (none yet)
+- TypeScript 7: use `tsc` for type checking only; tools that need the TypeScript JavaScript API
+  (dependency-cruiser) get TypeScript 6 through `packageExtensions` in `pnpm-workspace.yaml`, not
+  a downgrade — TypeScript 7.0 ships no JavaScript API.
+- Node type stripping (api, worker, packages): import relative files with the `.ts` extension
+  and use only erasable syntax (no `enum`, `namespace`, parameter properties), not `.js`
+  specifiers — Node runs the source directly and `erasableSyntaxOnly` enforces it.
+- Prisma 7: generate the client with `importFileExtension = "ts"`, not the default — the
+  generated client then runs under Node type stripping without a build step.
 
 ## Domain Principles
 

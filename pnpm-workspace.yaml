@@ -3,3 +3,10 @@ packages:
   - "packages/*"
 
 minimumReleaseAge: 10080
+
+# TypeScript 7 has no JavaScript API yet; dependency-cruiser needs one to parse TypeScript, so it
+# gets its own TypeScript 6. The project itself is type-checked with TypeScript 7.
+packageExtensions:
+  dependency-cruiser:
+    dependencies:
+      typescript: 6.0.3

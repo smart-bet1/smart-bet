@@ -1,0 +1,15 @@
+{
+  "name": "@smart-bet/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/main.ts",
+    "start": "node src/main.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@smart-bet/core": "workspace:*",
+    "pg-boss": "12.40.0"
+  }
+}

@@ -9,6 +9,8 @@ out/
 .next/
 .turbo/
 coverage/
+*.tsbuildinfo
+next-env.d.ts
 
 # Environment
 .env
