@@ -9,6 +9,7 @@ import {
   TableRow,
   ThemeToggle,
 } from "@smart-bet/ui";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { getTranslations } from "next-intl/server";
@@ -161,6 +162,7 @@ export default async function DevUiPage() {
   await connection();
   if (!webConfig().isDevelopment) notFound();
   const t = await getTranslations("DevUiPage");
+  const tGrid = await getTranslations("DevUiGridPage");
   const copy: TableCopy = {
     smallSample: t("smallSample"),
     match: t("match"),
@@ -174,6 +176,12 @@ export default async function DevUiPage() {
     <main className="mx-auto flex max-w-7xl flex-col gap-6 p-6">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="font-semibold text-2xl">{t("title")}</h1>
+        <Link
+          href="/dev/ui/grid"
+          className="text-primary text-sm underline-offset-4 hover:underline"
+        >
+          {tGrid("navLabel")}
+        </Link>
         <ThemeToggle
           label={t("themeLabel")}
           optionLabels={{
