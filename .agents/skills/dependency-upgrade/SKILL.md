@@ -9,7 +9,7 @@ An upgrade is a code change with its own evidence. Never bump a version blind.
 
 ## Process
 
-1. **Scope.** One package (or one tightly coupled family, e.g. `drizzle-orm` + `drizzle-kit`) per
+1. **Scope.** One package (or one tightly coupled family, e.g. `prisma` + `@prisma/client`) per
    PR. A major upgrade is always its own PR; jump several majors at once only when the library's
    official guide supports it, otherwise one major at a time. Dependency updates need no Linear
    issue: the PR's Linear line reads `Linear: none (dependency update)`. Check `docs/adr/002-technology-stack.md`: moving a

@@ -51,7 +51,7 @@ own ADR later; until then, these principles govern it.
   - `domain/` — pure types and rules; imports nothing but `packages/analytics` and
     `packages/contracts`.
   - `application/` — use cases; imports `domain/` and the repository *interfaces* it declares.
-  - `infrastructure/` — repositories (Drizzle), provider adapters, external clients; implements
+  - `infrastructure/` — repositories (Prisma, TypedSQL), provider adapters, external clients; implements
     the interfaces `application/` declares.
   - `http/` — Hono sub-app of the module: validate, call one use case, map the result.
   Dependency direction: `http` → `application` → `domain`; `infrastructure` → `application`
@@ -66,9 +66,9 @@ own ADR later; until then, these principles govern it.
 
 ### 3. Data
 
-- **Drizzle schema is the source of truth** for tables; every schema change is a generated,
-  reviewed migration. Migrations are forward-only and safe to run while the old code is still
-  serving (expand → migrate → contract).
+- **The Prisma schema is the source of truth** for tables; every schema change is a Prisma
+  Migrate migration, generated and reviewed. Migrations are forward-only and safe to run while
+  the old code is still serving (expand → migrate → contract).
 - **All timestamps are UTC** (`timestamptz`). Local time exists only in the UI.
 - **Time-series data is append-only.** Odds snapshots are never updated in place; a correction is
   a new row. This keeps every past state reproducible.
