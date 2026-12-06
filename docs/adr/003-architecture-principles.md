@@ -162,7 +162,8 @@ own ADR later; until then, these principles govern it.
   components and design tokens), not hardcoded colors and sizes in features.
 - **Russian-first, translatable.** User-facing strings go through the i18n layer from day one,
   even with one language.
-- Every number shown with a rate also shows its sample size (see section 4).
+- Every number shown with a rate also shows its sample size (see section 4) and the `asOf` time it
+  was computed for.
 
 ### 11. Testing
 
