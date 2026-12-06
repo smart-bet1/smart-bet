@@ -1,0 +1,16 @@
+{
+  "name": "@smart-bet/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/main.ts",
+    "start": "node src/main.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.11",
+    "@smart-bet/core": "workspace:*",
+    "hono": "4.13.23"
+  }
+}

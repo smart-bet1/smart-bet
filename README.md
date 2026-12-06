@@ -17,8 +17,17 @@ AI assistant. A modern, transparent alternative to tools like Bet Baza.
 
 ```bash
 pnpm install
-pnpm check   # agent layout + docs checks (what CI runs)
+pnpm dev         # api :3001, worker, web :3000 (watch mode)
+pnpm typecheck   # TypeScript 7 in every package
+pnpm lint        # Biome: format, lint, import order (`pnpm format` fixes)
+pnpm boundaries  # dependency-cruiser: ADR-003 import rules
+pnpm test        # Vitest across apps and packages
+pnpm build       # production build of the web app
+pnpm check       # agent layout + docs checks
 ```
+
+CI runs all of these except `dev`. The worker starts its job queue only when `DATABASE_URL` is
+set. api and worker run TypeScript directly on Node 24, with no build step.
 
 ## Working with agents
 

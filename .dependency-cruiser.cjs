@@ -1,0 +1,184 @@
+// Import rules from docs/adr/003-architecture-principles.md, sections 1, 2 and 10.
+// scripts/boundaries.test.ts proves every rule fires on a deliberate violation.
+const MODULES = "^packages/core/src/modules/([^/]+)/";
+// Prisma 7 generates its client into the repo, not into node_modules.
+const DB_LIBS = ["node_modules/(@prisma|prisma|pg|pg-boss)/", "/generated/prisma/"];
+
+/** @type {import('dependency-cruiser').IConfiguration} */
+module.exports = {
+  forbidden: [
+    {
+      name: "no-circular",
+      severity: "error",
+      comment: "No circular dependencies between files, modules or packages.",
+      from: {},
+      to: { circular: true },
+    },
+    {
+      name: "apps-not-importing-apps",
+      severity: "error",
+      comment: "Apps are separate deployables and never import each other.",
+      from: { path: "^apps/([^/]+)/" },
+      to: { path: "^apps/([^/]+)/", pathNot: "^apps/$1/" },
+    },
+    {
+      name: "packages-not-importing-apps",
+      severity: "error",
+      from: { path: "^packages/" },
+      to: { path: "^apps/" },
+    },
+    {
+      name: "web-not-importing-core",
+      severity: "error",
+      comment:
+        "The web app reaches data only through the API. Type-only imports stay allowed for the " +
+        "Hono RPC client types each module exports (ADR-003, API Conventions).",
+      from: { path: "^apps/web/" },
+      to: { path: "^packages/core/", dependencyTypesNot: ["type-only"] },
+    },
+    {
+      name: "frontend-not-importing-db",
+      severity: "error",
+      comment: "Code that runs in the browser never touches the database.",
+      from: { path: ["^apps/web/", "^packages/(ui|contracts)/"] },
+      to: { path: DB_LIBS },
+    },
+    {
+      name: "analytics-is-pure",
+      severity: "error",
+      comment:
+        "packages/analytics holds pure functions: it imports only packages/contracts and " +
+        "decimal.js. No I/O, database or framework.",
+      from: { path: "^packages/analytics/" },
+      to: {
+        path: ["^packages/(core|ui)/", "/generated/", "node_modules/"],
+        pathNot: "node_modules/decimal\\.js/",
+      },
+    },
+    {
+      name: "analytics-no-node-builtins",
+      severity: "error",
+      from: { path: "^packages/analytics/" },
+      to: { dependencyTypes: ["core"] },
+    },
+    {
+      name: "contracts-only-zod",
+      severity: "error",
+      comment: "packages/contracts is shared by server and web: Zod schemas and types only.",
+      from: { path: "^packages/contracts/" },
+      to: {
+        path: ["^packages/(core|analytics|ui)/", "/generated/", "node_modules/"],
+        pathNot: "node_modules/zod/",
+      },
+    },
+    {
+      name: "contracts-no-node-builtins",
+      severity: "error",
+      from: { path: "^packages/contracts/" },
+      to: { dependencyTypes: ["core"] },
+    },
+    {
+      name: "ui-not-importing-backend",
+      severity: "error",
+      from: { path: "^packages/ui/" },
+      to: { path: "^packages/core/" },
+    },
+    {
+      name: "module-public-surface-only",
+      severity: "error",
+      comment: "A module uses another module only through its public index.ts.",
+      from: { path: MODULES },
+      to: {
+        path: "^packages/core/src/modules/[^/]+/.+",
+        pathNot: ["^packages/core/src/modules/$1/", "^packages/core/src/modules/[^/]+/index\\.ts$"],
+      },
+    },
+    {
+      name: "outside-uses-module-public-surface",
+      severity: "error",
+      from: { pathNot: "^packages/core/src/modules/" },
+      to: {
+        path: "^packages/core/src/modules/[^/]+/.+",
+        pathNot: "^packages/core/src/modules/[^/]+/index\\.ts$",
+      },
+    },
+    {
+      name: "domain-is-innermost",
+      severity: "error",
+      comment: "domain/ imports nothing but its own module's domain, analytics and contracts.",
+      from: { path: `${MODULES}domain/` },
+      to: {
+        path: ["^packages/(core|ui)/", "^apps/", "/generated/"],
+        pathNot: "^packages/core/src/modules/$1/domain/",
+      },
+    },
+    {
+      name: "domain-no-libraries",
+      severity: "error",
+      comment: "domain/ uses libraries only through packages/analytics and packages/contracts.",
+      from: { path: `${MODULES}domain/` },
+      to: { path: "node_modules/" },
+    },
+    {
+      name: "domain-no-node-builtins",
+      severity: "error",
+      from: { path: `${MODULES}domain/` },
+      to: { dependencyTypes: ["core"] },
+    },
+    {
+      name: "application-not-importing-outer-layers",
+      severity: "error",
+      from: { path: `${MODULES}application/` },
+      to: { path: "^packages/core/src/modules/[^/]+/(infrastructure|http)/" },
+    },
+    {
+      name: "db-only-in-infrastructure",
+      severity: "error",
+      comment:
+        "Prisma, SQL and pg-boss live in infrastructure/ only (ADR-003, Modules and Boundaries).",
+      from: { path: `${MODULES}(application|http)/` },
+      to: { path: DB_LIBS },
+    },
+    {
+      name: "infrastructure-not-importing-http",
+      severity: "error",
+      from: { path: `${MODULES}infrastructure/` },
+      to: { path: "^packages/core/src/modules/[^/]+/http/" },
+    },
+    {
+      name: "http-not-importing-infrastructure",
+      severity: "error",
+      comment: "Route handlers call use cases; they never reach repositories directly.",
+      from: { path: `${MODULES}http/` },
+      to: { path: "^packages/core/src/modules/[^/]+/infrastructure/" },
+    },
+    {
+      name: "web-features-independent",
+      severity: "error",
+      comment: "A frontend feature does not import another feature; shared code moves down.",
+      from: { path: "^apps/web/src/features/([^/]+)/" },
+      to: {
+        path: "^apps/web/src/features/([^/]+)/",
+        pathNot: "^apps/web/src/features/$1/",
+      },
+    },
+    {
+      name: "not-to-unresolvable",
+      severity: "error",
+      from: {},
+      to: { couldNotResolve: true },
+    },
+  ],
+  options: {
+    // Generated code is reached and checked as a target, but its own imports are not followed.
+    doNotFollow: { path: ["node_modules", "/generated/"] },
+    exclude: { path: "\\.next/" },
+    tsPreCompilationDeps: true,
+    tsConfig: { fileName: "tsconfig.base.json" },
+    enhancedResolveOptions: {
+      exportsFields: ["exports"],
+      conditionNames: ["import", "require", "node", "default", "types"],
+      mainFields: ["module", "main", "types"],
+    },
+  },
+};
