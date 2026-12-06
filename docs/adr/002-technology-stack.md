@@ -1,6 +1,6 @@
 # ADR-002: Technology stack
 
-**Status:** Accepted
+**Status:** Accepted, amended by [ADR-004](004-platform-code-and-flag-delivery.md)
 **Date:** 2026-12-06 (proposed 2026-12-05)
 **Deciders:** Artsiom, Klim, Oleh (Smart Bet team)
 
