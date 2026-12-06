@@ -13,9 +13,17 @@ if (!databaseUrl) {
   await boss.start();
   console.log("worker started");
 
-  const shutdown = async () => {
-    await boss.stop();
-    process.exit(0);
+  let stopping = false;
+  const shutdown = () => {
+    if (stopping) return;
+    stopping = true;
+    boss.stop().then(
+      () => process.exit(0),
+      (error: unknown) => {
+        console.error("worker failed to stop cleanly", error);
+        process.exit(1);
+      },
+    );
   };
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);

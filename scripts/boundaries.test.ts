@@ -206,6 +206,10 @@ beforeAll(() => {
     ],
     { cwd: root, encoding: "utf8" },
   );
+  // depcruise exits 1 when it finds violations, which is the expected outcome here.
+  if (result.status !== 0 && result.status !== 1) {
+    throw new Error(`depcruise failed (${result.status}): ${result.stderr || result.error}`);
+  }
   violations = JSON.parse(result.stdout).summary.violations;
 }, 60_000);
 
