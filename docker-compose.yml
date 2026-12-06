@@ -1,0 +1,25 @@
+# Local PostgreSQL for development and integration tests: `pnpm db:up`, `pnpm db:down`.
+# A fixed project name lets every worktree share one container and volume.
+name: smart-bet
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: smartbet
+      POSTGRES_PASSWORD: smartbet
+      POSTGRES_DB: smartbet
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres/create-test-database.sql:/docker-entrypoint-initdb.d/create-test-database.sql:ro
+    healthcheck:
+      # TCP, not the socket: during first-run init the server listens on the socket only.
+      test: ["CMD", "pg_isready", "--host=127.0.0.1", "--username=smartbet", "--dbname=smartbet"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  postgres-data:

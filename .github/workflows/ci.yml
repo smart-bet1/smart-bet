@@ -16,6 +16,21 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      # pnpm test:integration: same image and credentials as docker-compose.yml, test database only.
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: smartbet
+          POSTGRES_PASSWORD: smartbet
+          POSTGRES_DB: smartbet_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready --host=127.0.0.1 --username=smartbet --dbname=smartbet_test"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -29,6 +44,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm boundaries
       - run: pnpm test
+      - run: pnpm test:integration
       - run: pnpm build
         env:
           NEXT_TELEMETRY_DISABLED: "1"

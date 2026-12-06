@@ -8,11 +8,19 @@
     "./platform/*": "./src/platform/*/index.ts"
   },
   "scripts": {
+    "postinstall": "prisma generate --config prisma/prisma.config.ts",
+    "db:migrate": "prisma migrate deploy --config prisma/prisma.config.ts",
+    "db:migrate:new": "prisma migrate dev --create-only --config prisma/prisma.config.ts --name",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "@smart-bet/contracts": "workspace:*",
     "hono": "4.13.23",
     "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "prisma": "7.10.1"
   }
 }

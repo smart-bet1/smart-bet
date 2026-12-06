@@ -15,9 +15,13 @@ const positiveInt = (max = Number.MAX_SAFE_INTEGER) =>
 
 const baseSchema = z.object({
   API_PORT: positiveInt(65535).default(3001),
-  DATABASE_URL: z
-    .url({ protocol: /^postgres(ql)?$/, error: "expected a postgres:// URL" })
-    .optional(),
+  DATABASE_URL: z.url({
+    protocol: /^postgres(ql)?$/,
+    error: (issue) =>
+      issue.input === undefined
+        ? "required; expected a postgres:// URL"
+        : "expected a postgres:// URL",
+  }),
   // Below this many bets or matches a rate is flagged as a small sample (GLOSSARY, "Small sample").
   // Default 10 is the v1 decision in https://linear.app/smart-bet/issue/SMA-27.
   SMALL_SAMPLE_THRESHOLD: positiveInt().default(10),
@@ -30,7 +34,7 @@ const flagValue = z
 
 export type Config<N extends string = FlagName> = {
   apiPort: number;
-  databaseUrl?: string;
+  databaseUrl: string;
   smallSampleThreshold: number;
   /** Flag values from env; platform/flags resolves them. */
   flags: Readonly<Record<N, boolean>>;
@@ -58,7 +62,7 @@ export function parseConfig<L extends FlagList>(env: Env, list: L): Config<keyof
   const { API_PORT, DATABASE_URL, SMALL_SAMPLE_THRESHOLD } = base.data;
   return {
     apiPort: API_PORT,
-    ...(DATABASE_URL === undefined ? {} : { databaseUrl: DATABASE_URL }),
+    databaseUrl: DATABASE_URL,
     smallSampleThreshold: SMALL_SAMPLE_THRESHOLD,
     flags: Object.fromEntries(
       Object.keys(list).map((name) => [name, flagValues.data[flagEnvName(name)] === true]),
