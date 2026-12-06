@@ -115,7 +115,7 @@ upgrade makes it wrong. Until scoped files exist, rules go here:
   under Node 24 type stripping with no build step.
 - Prisma 7 config: set `datasource.url` in `prisma.config.ts` only when `DATABASE_URL` is set,
   not with `env("DATABASE_URL")` — `env()` throws when the variable is missing, which breaks
-  `prisma generate` on a fresh install; Prisma 7 no longer reads `.env` itself.
+  `prisma generate` on a fresh install.
 
 ## Domain Principles
 

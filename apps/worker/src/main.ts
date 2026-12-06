@@ -4,7 +4,12 @@ import { createBoss } from "./boss.ts";
 const { databaseUrl } = loadConfigOrExit();
 
 const boss = createBoss(databaseUrl);
-await boss.start();
+try {
+  await boss.start();
+} catch (error) {
+  console.error("worker could not connect to PostgreSQL (is `pnpm db:up` running?)", error);
+  process.exit(1);
+}
 console.log("worker started");
 
 let stopping = false;
