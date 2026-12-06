@@ -142,6 +142,15 @@ own ADR later; until then, these principles govern it.
   check.
 - **Feature access by plan is decided in one place** (an entitlements module), not by scattered
   `if (plan === …)` checks.
+- **Roles grant permissions; code checks permissions.** v1 roles are `user` and `admin`. Code asks
+  for a permission (e.g. `users.invite`, `feedback.read`), never for a role name. The
+  role-to-permission map lives in one place in the access module, so a new role is one change.
+- **Deny by default.** Every admin route declares the permission it needs; a route without one
+  fails a test. An integration test calls every admin route as `user` and expects 403.
+- **Audit log for admin actions.** Every admin action and every change of a user's access writes
+  an audit record (actor, time, action, target, before and after) in the same transaction as the
+  action. The audit table is append-only and readable in the admin area. Per-record permissions
+  and roles edited in the UI are out of scope until a real need appears.
 
 ### 10. Frontend
 
@@ -168,7 +177,8 @@ own ADR later; until then, these principles govern it.
   process refuses to start with invalid config. `.env.example` lists every variable.
 - Secrets are never committed, logged or sent to the client.
 - **Structured JSON logs** with a request or job correlation ID. No personal data or secrets in
-  logs.
+  logs. They are for debugging and expire; the audit log (section 9) is the long-lived business
+  record and may hold user IDs. Retention of both follows the hosting and legal decision.
 - **Feature flags** gate the changes listed in `AGENTS.md` "Safe Delivery"; a flag is removed
   once the feature is fully launched.
 
