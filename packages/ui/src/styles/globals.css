@@ -8,6 +8,7 @@
 /* Workspace packages sit in node_modules, which Tailwind does not scan on its own. */
 @source "../";
 
+/* `dark:` utilities still apply inside a nested `.light` subtree; tokens are what switch there. */
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* No Tailwind palette: a colour exists only as a token below, so `bg-green-600` builds nothing. */

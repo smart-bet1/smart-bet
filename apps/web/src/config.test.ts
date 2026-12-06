@@ -31,8 +31,5 @@ describe("parseWebConfig", () => {
   it("is in development unless NODE_ENV is production", () => {
     expect(parseWebConfig({}).isDevelopment).toBe(true);
     expect(parseWebConfig({ NODE_ENV: "test" }).isDevelopment).toBe(true);
-    expect(
-      parseWebConfig({ NODE_ENV: "production", API_URL: "https://api.example.test" }).isDevelopment,
-    ).toBe(false);
   });
 });

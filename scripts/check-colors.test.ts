@@ -40,8 +40,38 @@ describe("check-colors", () => {
   });
 
   it("scans apps/web CSS too", () => {
-    const { status } = check({ "apps/web/src/app/page.css": ".x { color: #000; }" });
+    const { status, output } = check({ "apps/web/src/app/page.css": ".x { color: #000; }" });
     expect(status).toBe(1);
+    expect(output).toContain("apps/web/src/app/page.css:1");
+  });
+
+  it.each([
+    ["packages/ui/src/bad.css", ".x { color: red; }", "red"],
+    ["packages/ui/src/bad.css", ".x { background: white }", "white"],
+    ["packages/ui/src/bad.css", ".x { border: 1px solid Black; }", "Black"],
+    ["packages/ui/src/bad.tsx", 'export const A = () => <p style={{ color: "red" }} />;', "red"],
+    ["packages/ui/src/bad.tsx", "const s = { backgroundColor: 'rebeccapurple' };", "rebeccapurple"],
+  ])("fails on a named colour in %s: %s", (path, source, word) => {
+    const { status, output } = check({ [path]: source });
+    expect(status).toBe(1);
+    expect(output).toContain(`${path}:1: named colour "${word}"`);
+  });
+
+  it("allows colour keywords and names that are not colour values", () => {
+    const { status, output } = check({
+      "packages/ui/src/ok.css": [
+        ".a { color: currentColor; background: transparent; }",
+        ".b { border-color: inherit; outline-color: initial; fill: unset; }",
+        ".c { background: url(red.png); }",
+        ".red { display: block; }",
+      ].join("\n"),
+      "packages/ui/src/ok.tsx": [
+        'export const A = () => <p style={{ color: "currentColor", background: "transparent" }} />;',
+        'export const v = { outline: "border border-input bg-background", tone: "red" };',
+      ].join("\n"),
+    });
+    expect(output).toContain("no raw colour values");
+    expect(status).toBe(0);
   });
 
   it("passes on token classes and allows colour values in the token stylesheet", () => {

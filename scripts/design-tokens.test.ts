@@ -55,6 +55,28 @@ const PAIRS: [string, string, number][] = [
   ["ring", "card", 3],
 ];
 
+// Every colour utility in `@theme inline` maps to a theme variable: `--color-win: var(--win)`.
+const THEME_INLINE = css.slice(css.indexOf("@theme inline {"));
+const MAPPED = [
+  ...THEME_INLINE.slice(0, THEME_INLINE.indexOf("}")).matchAll(
+    /--color-[\w-]+:\s*var\(--([\w-]+)\)/g,
+  ),
+].map(([, name = ""]) => name);
+
+it("defines the same tokens in both themes, radius aside", () => {
+  const light = [...THEMES.light.keys()].filter((name) => name !== "radius").sort();
+  expect([...THEMES.dark.keys()].sort()).toEqual(light);
+  expect(THEMES.light.has("radius")).toBe(true);
+});
+
+it("defines every token that @theme inline maps", () => {
+  expect(MAPPED.length).toBeGreaterThan(0);
+  for (const name of MAPPED) {
+    expect(THEMES.light.has(name), `light --${name}`).toBe(true);
+    expect(THEMES.dark.has(name), `dark --${name}`).toBe(true);
+  }
+});
+
 it("computes WCAG contrast ratios", () => {
   expect(contrast("#000000", "#ffffff")).toBeCloseTo(21, 5);
   expect(contrast("#777777", "#ffffff")).toBeCloseTo(4.48, 2);

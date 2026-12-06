@@ -30,6 +30,49 @@ const RULES = [
   },
 ];
 
+// CSS named colours, checked only in values of colour-bearing properties (CSS declarations and JS
+// object keys such as style={{ color: "red" }}). Keywords like transparent or currentColor pass.
+const NAMED = new Set(
+  (
+    "aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue " +
+    "blueviolet brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk " +
+    "crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki " +
+    "darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen " +
+    "darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue " +
+    "dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite " +
+    "gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki " +
+    "lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan " +
+    "lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen " +
+    "lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen " +
+    "magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen " +
+    "mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream " +
+    "mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid " +
+    "palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum " +
+    "powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown " +
+    "seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen " +
+    "steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen"
+  ).split(" "),
+);
+const COLOR_PROPERTY = "color|background|border|outline|fill|stroke|shadow|caret|accent|decoration";
+const CSS_DECLARATION = new RegExp(
+  `(?:^|[;{\\s])([a-z-]*(?:${COLOR_PROPERTY})[a-z-]*)\\s*:\\s*([^;{}]+)`,
+  "gi",
+);
+const JS_PROPERTY = new RegExp(
+  `\\b(\\w*(?:${COLOR_PROPERTY})\\w*)\\s*:\\s*(["'\`])([^"'\`]*)\\2`,
+  "gi",
+);
+const WORD = /(?<![\w#./-])[a-z]+(?![\w./(-])/gi;
+
+function namedColours(line, isCss) {
+  const values = isCss
+    ? [...line.matchAll(CSS_DECLARATION)].map((match) => match[2])
+    : [...line.matchAll(JS_PROPERTY)].map((match) => match[3]);
+  return values.flatMap((value) =>
+    [...value.matchAll(WORD)].map(([word]) => word).filter((word) => NAMED.has(word.toLowerCase())),
+  );
+}
+
 function* walk(dir) {
   for (const entry of readdirSync(dir)) {
     if (entry === "node_modules" || entry === ".next") continue;
@@ -46,6 +89,7 @@ for (const dir of SCANNED) {
   for (const file of walk(abs)) {
     const rel = relative(root, file).split("\\").join("/");
     if (rel === TOKENS) continue;
+    const isCss = file.endsWith(".css");
     readFileSync(file, "utf8")
       .split("\n")
       .forEach((line, i) => {
@@ -53,6 +97,9 @@ for (const dir of SCANNED) {
           for (const match of line.matchAll(pattern)) {
             errors.push(`${rel}:${i + 1}: ${name} "${match[0]}"`);
           }
+        }
+        for (const word of namedColours(line, isCss)) {
+          errors.push(`${rel}:${i + 1}: named colour "${word}"`);
         }
       });
   }

@@ -3,33 +3,13 @@
 import { useSyncExternalStore } from "react";
 import { cn } from "../lib/utils.ts";
 import {
-  applyStoredTheme,
+  chooseTheme,
   readThemePreference,
+  subscribeToTheme,
   THEME_PREFERENCES,
-  THEME_STORAGE_KEY,
   type ThemePreference,
 } from "../theme/theme.ts";
-
-const CHANGE_EVENT = "smart-bet-theme-change";
-
-function subscribe(onChange: () => void): () => void {
-  window.addEventListener(CHANGE_EVENT, onChange);
-  window.addEventListener("storage", onChange);
-  return () => {
-    window.removeEventListener(CHANGE_EVENT, onChange);
-    window.removeEventListener("storage", onChange);
-  };
-}
-
-function choose(preference: ThemePreference): void {
-  try {
-    window.localStorage.setItem(THEME_STORAGE_KEY, preference);
-  } catch {
-    // Without storage the choice still applies until the page reloads.
-  }
-  applyStoredTheme(THEME_STORAGE_KEY);
-  window.dispatchEvent(new Event(CHANGE_EVENT));
-}
+import { buttonVariants } from "./button.tsx";
 
 export type ThemeToggleProps = {
   /** Accessible name of the control group. */
@@ -41,7 +21,7 @@ export type ThemeToggleProps = {
 
 export function ThemeToggle({ label, optionLabels, className }: ThemeToggleProps) {
   // The server cannot know the stored preference; no option is pressed until hydration.
-  const current = useSyncExternalStore(subscribe, readThemePreference, () => null);
+  const current = useSyncExternalStore(subscribeToTheme, readThemePreference, () => null);
   return (
     <fieldset
       aria-label={label}
@@ -52,12 +32,11 @@ export function ThemeToggle({ label, optionLabels, className }: ThemeToggleProps
           key={preference}
           type="button"
           aria-pressed={current === preference}
-          onClick={() => choose(preference)}
+          onClick={() => chooseTheme(preference)}
           className={cn(
-            "h-7 rounded-sm px-2.5 font-medium text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-            current === preference
-              ? "bg-primary text-primary-foreground"
-              : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+            buttonVariants({ variant: current === preference ? "default" : "ghost", size: "sm" }),
+            "rounded-sm text-sm",
+            current !== preference && "text-muted-foreground",
           )}
         >
           {optionLabels[preference]}
