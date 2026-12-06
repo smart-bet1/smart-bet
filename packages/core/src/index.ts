@@ -1,3 +1,5 @@
-// Business modules live in ./modules/<module>/ (ADR-003, "Modules and Boundaries").
-// Each module's public surface is its index.ts; re-export it here when a module is added.
+// Business modules live in ./modules/<module>/ (ADR-003, "Modules and Boundaries"); each module's
+// public surface is its index.ts, re-exported here when the module is added. Cross-cutting
+// infrastructure lives in ./platform/<concern>/ and is imported as
+// "@smart-bet/core/platform/<concern>" (docs/adr/004-platform-code-and-flag-delivery.md).
 export {};
