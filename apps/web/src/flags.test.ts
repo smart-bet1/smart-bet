@@ -52,6 +52,19 @@ describe("createFlagReader", () => {
     );
   });
 
+  it("sends a fresh x-request-id with each call, so the API logs can be matched", async () => {
+    const fetch = respond({});
+    await createFlagReader({ apiUrl: api, fetch, now: () => 0 }).isOn("newBacktestEngine");
+    await createFlagReader({ apiUrl: api, fetch, now: () => 0 }).isOn("newBacktestEngine");
+
+    const ids = fetch.mock.calls.map((call) =>
+      new Headers((call as unknown as [URL, RequestInit])[1].headers).get("x-request-id"),
+    );
+    expect(ids[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(ids[1]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(ids[0]).not.toBe(ids[1]);
+  });
+
   it("caches values for 30 seconds", async () => {
     let clock = 0;
     const fetch = respond({ newBacktestEngine: true });

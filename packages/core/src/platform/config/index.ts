@@ -1,1 +1,1 @@
-export { type Config, loadConfigOrExit } from "./config.ts";
+export { type Config, type LogLevel, loadConfigOrExit, logLevels } from "./config.ts";

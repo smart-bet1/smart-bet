@@ -1,5 +1,6 @@
 import { webFlagsSchema } from "@smart-bet/contracts";
 import { createFlags } from "@smart-bet/core/platform/flags";
+import { createLogger } from "@smart-bet/core/platform/logger";
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
 
@@ -8,7 +9,10 @@ const list = {
   newProvider: { webVisible: false, removeWith: "https://linear.app/smart-bet/issue/SMA-0" },
 } as const;
 
-const app = createApp({ flags: createFlags(list, { newBacktestEngine: true, newProvider: true }) });
+const app = createApp({
+  flags: createFlags(list, { newBacktestEngine: true, newProvider: true }),
+  log: createLogger({ service: "api", level: "silent" }),
+});
 
 describe("GET /health", () => {
   it("reports that the API is up", async () => {

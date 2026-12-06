@@ -6,6 +6,10 @@ import { z } from "zod";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
+/** pino's levels, most severe first; "silent" turns logging off. */
+export const logLevels = ["fatal", "error", "warn", "info", "debug", "trace", "silent"] as const;
+export type LogLevel = (typeof logLevels)[number];
+
 const positiveInt = (max = Number.MAX_SAFE_INTEGER) =>
   z
     .string()
@@ -25,6 +29,7 @@ const baseSchema = z.object({
   // Below this many bets or matches a rate is flagged as a small sample (GLOSSARY, "Small sample").
   // Default 10 is the v1 decision in https://linear.app/smart-bet/issue/SMA-27.
   SMALL_SAMPLE_THRESHOLD: positiveInt().default(10),
+  LOG_LEVEL: z.enum(logLevels, `expected one of ${logLevels.join(", ")}`).default("info"),
 });
 
 const flagValue = z
@@ -36,6 +41,7 @@ export type Config<N extends string = FlagName> = {
   apiPort: number;
   databaseUrl: string;
   smallSampleThreshold: number;
+  logLevel: LogLevel;
   /** Flag values from env; platform/flags resolves them. */
   flags: Readonly<Record<N, boolean>>;
 };
@@ -59,11 +65,12 @@ export function parseConfig<L extends FlagList>(env: Env, list: L): Config<keyof
     throw new ConfigError(`Invalid configuration:\n${lines.join("\n")}`);
   }
 
-  const { API_PORT, DATABASE_URL, SMALL_SAMPLE_THRESHOLD } = base.data;
+  const { API_PORT, DATABASE_URL, SMALL_SAMPLE_THRESHOLD, LOG_LEVEL } = base.data;
   return {
     apiPort: API_PORT,
     databaseUrl: DATABASE_URL,
     smallSampleThreshold: SMALL_SAMPLE_THRESHOLD,
+    logLevel: LOG_LEVEL,
     flags: Object.fromEntries(
       Object.keys(list).map((name) => [name, flagValues.data[flagEnvName(name)] === true]),
     ) as Record<keyof L & string, boolean>,

@@ -124,6 +124,10 @@ upgrade makes it wrong. Until scoped files exist, rules go here:
 - Prisma 7 config: set `datasource.url` in `prisma.config.ts` only when `DATABASE_URL` is set,
   not with `env("DATABASE_URL")` — `env()` throws when the variable is missing, which breaks
   `prisma generate` on a fresh install.
+- pino 10 `formatters.bindings`: redact child bindings in a `child()` wrapper, not in
+  `formatters.bindings` — pino applies that formatter to the root logger's `base` only.
+- pino 10 `redact`: walk the value yourself (`platform/logger`) for keys at any depth, not
+  `redact` paths — paths are fixed-depth and case-sensitive, so `user.Email` slips through.
 
 ## Domain Principles
 

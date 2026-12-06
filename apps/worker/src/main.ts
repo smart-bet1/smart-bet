@@ -1,16 +1,18 @@
 import { loadConfigOrExit } from "@smart-bet/core/platform/config";
-import { createBoss } from "./boss.ts";
+import { createBoss } from "@smart-bet/core/platform/jobs";
+import { createLogger } from "@smart-bet/core/platform/logger";
 
-const { databaseUrl } = loadConfigOrExit();
+const { databaseUrl, logLevel } = loadConfigOrExit();
+const log = createLogger({ service: "worker", level: logLevel });
 
-const boss = createBoss(databaseUrl);
+const boss = createBoss(databaseUrl, log);
 try {
   await boss.start();
-} catch (error) {
-  console.error("worker could not connect to PostgreSQL (is `pnpm db:up` running?)", error);
+} catch (err) {
+  log.fatal({ err }, "worker could not connect to PostgreSQL (is `pnpm db:up` running?)");
   process.exit(1);
 }
-console.log("worker started");
+log.info("worker started");
 
 let stopping = false;
 const shutdown = () => {
@@ -18,8 +20,8 @@ const shutdown = () => {
   stopping = true;
   boss.stop().then(
     () => process.exit(0),
-    (error: unknown) => {
-      console.error("worker failed to stop cleanly", error);
+    (err: unknown) => {
+      log.fatal({ err }, "worker failed to stop cleanly");
       process.exit(1);
     },
   );
