@@ -32,8 +32,11 @@ The language is fixed: TypeScript on Node.js, pnpm workspaces.
 | AI | Vercel AI SDK, provider SDKs directly, LangChain | **Vercel AI SDK** with Anthropic Claude — tool calling, streaming, provider-agnostic |
 | Lint / format | Biome, ESLint + Prettier | **Biome** — one fast tool |
 
-Turborepo, Tailwind CSS, shadcn/ui, TanStack Query and Table, grammY, Vitest, Playwright, Lefthook
-and dependency-cruiser are uncontested defaults for this stack; they were not compared in depth.
+Turborepo, Tailwind CSS, shadcn/ui, TanStack Query and Table, grammY, Vitest, Playwright,
+Lefthook and dependency-cruiser are uncontested defaults for this stack; they were not compared
+in depth. decimal.js is what Prisma 7's `Decimal` type is built on, and it stays usable when
+Prisma 8 returns `numeric` columns as strings; big.js is smaller but lacks some math, and
+Dinero.js models currency amounts, which v1 does not handle.
 
 ## Decision
 
@@ -55,6 +58,7 @@ and dependency-cruiser are uncontested defaults for this stack; they were not co
 | API client | Hono RPC client (`hc`) for internal frontends; OpenAPI for anything external | — |
 | Database | PostgreSQL; TimescaleDB extension optional, not used in v1 | PG 17+ |
 | ORM and migrations | Prisma ORM + Prisma Migrate, `@prisma/adapter-pg` driver adapter | prisma 7.x |
+| Decimal arithmetic (odds, stakes, profit, rates) | decimal.js, in backend and frontend | 10.x |
 | Background jobs and schedules | pg-boss | 12.x |
 | Auth | Better Auth | 1.x |
 | Telegram | grammY | 1.x |

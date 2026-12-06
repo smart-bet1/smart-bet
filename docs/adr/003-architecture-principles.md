@@ -74,6 +74,13 @@ own ADR later; until then, these principles govern it.
   a new row. This keeps every past state reproducible.
 - **Every external record keeps its source:** provider, external ID, time received. Our IDs are
   internal; provider IDs are mapped, never used as primary keys.
+- **Odds are exact decimals:** `numeric(9,4)` in PostgreSQL, never `float` or `real`. Up to four
+  decimal places are kept as the provider sent them, and the UI shows them without truncation
+  (at least two decimals, trailing zeros beyond that dropped). Prefix filters and exact twins
+  depend on exact values.
+- **Arithmetic on odds, stakes, profit and rates never uses JS `number`.** Values cross the API as
+  strings and are computed with `decimal.js` (ADR-002). Rounding happens only for display, by
+  rules defined once in `packages/analytics` (e.g. ROI to two decimals).
 
 ### 4. Analytics Correctness
 
