@@ -16,7 +16,8 @@
     "boundaries": "depcruise apps packages --config .dependency-cruiser.cjs",
     "check:agents": "node scripts/check-agents.mjs",
     "check:docs": "node scripts/check-docs.mjs",
-    "check": "pnpm check:agents && pnpm check:docs"
+    "check:colors": "node scripts/check-colors.mjs",
+    "check": "pnpm check:agents && pnpm check:docs && pnpm check:colors"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",

@@ -1,0 +1,59 @@
+// Proves scripts/check-colors.mjs fails on each kind of raw colour and passes on token classes.
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it } from "vitest";
+
+const script = join(dirname(fileURLToPath(import.meta.url)), "check-colors.mjs");
+let root: string | undefined;
+
+function check(files: Record<string, string>) {
+  root = mkdtempSync(join(tmpdir(), "check-colors-"));
+  for (const [path, source] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), source);
+  }
+  const result = spawnSync(process.execPath, [script, root], { encoding: "utf8" });
+  return { status: result.status, output: result.stdout + result.stderr };
+}
+
+afterEach(() => {
+  if (root) rmSync(root, { recursive: true, force: true });
+  root = undefined;
+});
+
+describe("check-colors", () => {
+  it.each([
+    ["hex in a class", 'export const A = () => <div className="bg-[#16a34a]" />;', "hex colour"],
+    ["hex in a style", 'export const s = { color: "#fff" };', "hex colour"],
+    ["colour function", 'export const s = { color: "rgb(0 0 0)" };', "colour function"],
+    ["oklch", 'export const s = "oklch(0.5 0.1 120)";', "colour function"],
+    ["palette class", 'export const c = "bg-green-600 text-white";', "Tailwind palette colour"],
+    ["palette with variant", 'export const c = "hover:border-zinc-200";', "Tailwind palette"],
+  ])("fails on a %s", (_case, source, rule) => {
+    const { status, output } = check({ "packages/ui/src/bad.tsx": source });
+    expect(status).toBe(1);
+    expect(output).toContain(rule);
+    expect(output).toContain("packages/ui/src/bad.tsx:1");
+  });
+
+  it("scans apps/web CSS too", () => {
+    const { status } = check({ "apps/web/src/app/page.css": ".x { color: #000; }" });
+    expect(status).toBe(1);
+  });
+
+  it("passes on token classes and allows colour values in the token stylesheet", () => {
+    const { status, output } = check({
+      "packages/ui/src/styles/globals.css": ":root { --win: #15803d; }",
+      "packages/ui/src/ok.tsx": [
+        'export const c = "bg-win text-win-foreground border-border-strong bg-row-current";',
+        'export const d = "text-muted-foreground hover:bg-accent focus-visible:ring-ring";',
+        'export const href = "#results"; // an anchor, not a colour',
+      ].join("\n"),
+    });
+    expect(output).toContain("no raw colour values");
+    expect(status).toBe(0);
+  });
+});

@@ -110,6 +110,11 @@ upgrade makes it wrong. Until scoped files exist, rules go here:
   `register()` — Next logs the error and keeps serving 500s.
 - Zod 4 `z.url()`: pass `protocol` (e.g. `/^https?$/`), not a bare `z.url()` — it accepts any
   scheme, so `api:3001` passes.
+- Tailwind CSS 4 in this workspace: keep `@source "../"` in `packages/ui/src/styles/globals.css`,
+  not automatic detection alone — Tailwind skips `node_modules`, where `@smart-bet/ui` is linked.
+- shadcn CLI: run it in `packages/ui` and keep every `components.json` alias (including `hooks`)
+  exported from `packages/ui/package.json`, not only the ones in use — the CLI refuses to add
+  anything while any alias is unresolvable.
 
 ## Domain Principles
 
