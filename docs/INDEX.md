@@ -15,8 +15,7 @@ taken. Plans and specs live in Linear, not here (see [AGENTS.md](AGENTS.md)).
 | Path | Owns |
 |---|---|
 | [product/vision.md](product/vision.md) | Vision, users, scope phases, domain principles |
-| [product/competitor-landscape.md](product/competitor-landscape.md) | Russian-language competitor workflows and overlap with Smart Bet |
-| [product/competitor-bet-baza.md](product/competitor-bet-baza.md) | What Bet Baza does and where we differ |
+| [product/competitor-landscape.md](product/competitor-landscape.md) | Competitor comparison and product research |
 | [GLOSSARY.md](GLOSSARY.md) | Canonical terms and metric formulas |
 | [AGENTS.md](AGENTS.md) | Rules for writing docs |
 | [adr/](adr/) | Architecture Decision Records; new ones from [adr/TEMPLATE.md](adr/TEMPLATE.md) |

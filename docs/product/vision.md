@@ -19,7 +19,7 @@ Competitive context: [Competitor Landscape](competitor-landscape.md).
 Users need to tell whether a historical pattern is a repeatable signal or noise. That requires
 knowing which odds were available at bet time, which matches qualified, and how much uncertainty
 comes with the sample. In Bet Baza, users also face manual onboarding and a workflow taught
-through courses. See the [Bet Baza profile](competitor-bet-baza.md#weaknesses-we-target).
+through courses. See the [Bet Baza profile](competitor-landscape.md#weaknesses-we-target).
 
 ## Value Proposition
 
