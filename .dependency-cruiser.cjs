@@ -1,5 +1,8 @@
 // Import rules from docs/adr/003-architecture-principles.md, sections 1, 2 and 10.
+// scripts/boundaries.test.ts proves every rule fires on a deliberate violation.
 const MODULES = "^packages/core/src/modules/([^/]+)/";
+// Prisma 7 generates its client into the repo, not into node_modules.
+const DB_LIBS = ["node_modules/(@prisma|prisma|pg|pg-boss)/", "/generated/prisma/"];
 
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
@@ -25,59 +28,68 @@ module.exports = {
       to: { path: "^apps/" },
     },
     {
-      name: "web-not-importing-backend",
+      name: "web-not-importing-core",
       severity: "error",
-      comment: "The web app reaches data only through the API, never through core or the database.",
+      comment:
+        "The web app reaches data only through the API. Type-only imports stay allowed for the " +
+        "Hono RPC client types each module exports (ADR-003, API Conventions).",
       from: { path: "^apps/web/" },
-      to: {
-        path: ["^packages/core/", "^packages/analytics/"],
-        dependencyTypesNot: ["type-only"],
-      },
+      to: { path: "^packages/core/", dependencyTypesNot: ["type-only"] },
     },
     {
-      name: "web-not-importing-db-libs",
+      name: "frontend-not-importing-db",
       severity: "error",
-      from: { path: "^apps/web/" },
-      to: { path: "node_modules/(@prisma|prisma|pg|pg-boss)/" },
+      comment: "Code that runs in the browser never touches the database.",
+      from: { path: ["^apps/web/", "^packages/(ui|contracts)/"] },
+      to: { path: DB_LIBS },
     },
     {
       name: "analytics-is-pure",
       severity: "error",
-      comment: "packages/analytics holds pure functions: no I/O, database or framework imports.",
+      comment:
+        "packages/analytics holds pure functions: it imports only packages/contracts and " +
+        "decimal.js. No I/O, database or framework.",
       from: { path: "^packages/analytics/" },
       to: {
-        path: [
-          "^packages/(core|ui)/",
-          "node_modules/(@prisma|prisma|pg|pg-boss|hono|@hono|next|react|react-dom)/",
-        ],
+        path: ["^packages/(core|ui)/", "/generated/", "node_modules/"],
+        pathNot: "node_modules/decimal\\.js/",
       },
     },
     {
-      name: "analytics-no-node-io",
+      name: "analytics-no-node-builtins",
       severity: "error",
       from: { path: "^packages/analytics/" },
       to: { dependencyTypes: ["core"] },
     },
     {
-      name: "contracts-only-shared",
+      name: "contracts-only-zod",
       severity: "error",
-      comment: "packages/contracts is shared by server and web, so it imports no other package.",
+      comment: "packages/contracts is shared by server and web: Zod schemas and types only.",
       from: { path: "^packages/contracts/" },
-      to: { path: "^packages/(core|analytics|ui)/" },
+      to: {
+        path: ["^packages/(core|analytics|ui)/", "/generated/", "node_modules/"],
+        pathNot: "node_modules/zod/",
+      },
+    },
+    {
+      name: "contracts-no-node-builtins",
+      severity: "error",
+      from: { path: "^packages/contracts/" },
+      to: { dependencyTypes: ["core"] },
     },
     {
       name: "ui-not-importing-backend",
       severity: "error",
       from: { path: "^packages/ui/" },
-      to: { path: "^packages/(core|analytics)/" },
+      to: { path: "^packages/core/" },
     },
     {
       name: "module-public-surface-only",
       severity: "error",
       comment: "A module uses another module only through its public index.ts.",
-      from: { path: `${MODULES}` },
+      from: { path: MODULES },
       to: {
-        path: "^packages/core/src/modules/([^/]+)/.+",
+        path: "^packages/core/src/modules/[^/]+/.+",
         pathNot: ["^packages/core/src/modules/$1/", "^packages/core/src/modules/[^/]+/index\\.ts$"],
       },
     },
@@ -96,21 +108,36 @@ module.exports = {
       comment: "domain/ imports nothing but its own module's domain, analytics and contracts.",
       from: { path: `${MODULES}domain/` },
       to: {
-        path: "^packages/(core|ui)/",
+        path: ["^packages/(core|ui)/", "^apps/", "/generated/"],
         pathNot: "^packages/core/src/modules/$1/domain/",
       },
     },
     {
       name: "domain-no-libraries",
       severity: "error",
+      comment: "domain/ uses libraries only through packages/analytics and packages/contracts.",
       from: { path: `${MODULES}domain/` },
-      to: { dependencyTypes: ["npm", "npm-dev", "npm-peer", "npm-optional", "core"] },
+      to: { path: "node_modules/" },
+    },
+    {
+      name: "domain-no-node-builtins",
+      severity: "error",
+      from: { path: `${MODULES}domain/` },
+      to: { dependencyTypes: ["core"] },
     },
     {
       name: "application-not-importing-outer-layers",
       severity: "error",
       from: { path: `${MODULES}application/` },
       to: { path: "^packages/core/src/modules/[^/]+/(infrastructure|http)/" },
+    },
+    {
+      name: "db-only-in-infrastructure",
+      severity: "error",
+      comment:
+        "Prisma, SQL and pg-boss live in infrastructure/ only (ADR-003, Modules and Boundaries).",
+      from: { path: `${MODULES}(application|http)/` },
+      to: { path: DB_LIBS },
     },
     {
       name: "infrastructure-not-importing-http",
@@ -143,8 +170,9 @@ module.exports = {
     },
   ],
   options: {
-    doNotFollow: { path: "node_modules" },
-    exclude: { path: ["\\.next/", "/generated/"] },
+    // Generated code is reached and checked as a target, but its own imports are not followed.
+    doNotFollow: { path: ["node_modules", "/generated/"] },
+    exclude: { path: "\\.next/" },
     tsPreCompilationDeps: true,
     tsConfig: { fileName: "tsconfig.base.json" },
     enhancedResolveOptions: {

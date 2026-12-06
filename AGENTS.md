@@ -104,8 +104,6 @@ upgrade makes it wrong. Until scoped files exist, rules go here:
 - Node type stripping (api, worker, packages): import relative files with the `.ts` extension
   and use only erasable syntax (no `enum`, `namespace`, parameter properties), not `.js`
   specifiers — Node runs the source directly and `erasableSyntaxOnly` enforces it.
-- Prisma 7: generate the client with `importFileExtension = "ts"`, not the default — the
-  generated client then runs under Node type stripping without a build step.
 
 ## Domain Principles
 
