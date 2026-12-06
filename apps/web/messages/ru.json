@@ -1,0 +1,25 @@
+{
+  "Metadata": {
+    "title": "Smart Bet"
+  },
+  "HomePage": {
+    "title": "Smart Bet"
+  },
+  "devUi": {
+    "title": "Дизайн-токены",
+    "themeLabel": "Тема",
+    "themes": {
+      "system": "Системная",
+      "light": "Светлая",
+      "dark": "Тёмная"
+    },
+    "light": "Светлая тема (B1)",
+    "dark": "Тёмная тема (B3)",
+    "smallSample": "Малая выборка",
+    "match": "Матч",
+    "home": "П1",
+    "draw": "X",
+    "away": "П2",
+    "roi": "ROI"
+  }
+}

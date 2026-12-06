@@ -11,23 +11,10 @@ import {
 } from "@smart-bet/ui";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import { getTranslations } from "next-intl/server";
 import { webConfig } from "../../../config.ts";
 
 // Development-only showcase of every design token and base component in both themes.
-// Visible copy is kept here in one place until it moves to the i18n catalogue.
-const COPY = {
-  title: "Дизайн-токены",
-  themeLabel: "Тема",
-  themes: { system: "Системная", light: "Светлая", dark: "Тёмная" },
-  light: "Светлая тема (B1)",
-  dark: "Тёмная тема (B3)",
-  smallSample: "Малая выборка",
-  match: "Матч",
-  home: "П1",
-  draw: "X",
-  away: "П2",
-  roi: "ROI",
-} as const;
 
 const SURFACES = [
   ["background", "bg-background text-foreground"],
@@ -76,7 +63,17 @@ const ROWS: { id: string; odds: [string, string, string]; won: Outcome; roi: str
 const OUTCOMES: Outcome[] = ["home", "draw", "away"];
 const CURRENT_ROW = "3";
 
-function ThemePanel({ theme, title }: { theme: "light" | "dark"; title: string }) {
+type TableCopy = Record<"smallSample" | "match" | "home" | "draw" | "away" | "roi", string>;
+
+function ThemePanel({
+  theme,
+  title,
+  copy,
+}: {
+  theme: "light" | "dark";
+  title: string;
+  copy: TableCopy;
+}) {
   return (
     <section
       className={`${theme} flex flex-col gap-6 rounded-lg border border-border bg-background p-4 text-foreground`}
@@ -126,17 +123,17 @@ function ThemePanel({ theme, title }: { theme: "light" | "dark"; title: string }
             {variant}
           </Badge>
         ))}
-        <Badge variant="warning">{COPY.smallSample}</Badge>
+        <Badge variant="warning">{copy.smallSample}</Badge>
       </div>
 
       <Table className="border border-border">
         <TableHeader>
           <TableRow>
-            <TableHead>{COPY.match}</TableHead>
-            <TableHead className="text-right">{COPY.home}</TableHead>
-            <TableHead className="text-right">{COPY.draw}</TableHead>
-            <TableHead className="text-right">{COPY.away}</TableHead>
-            <TableHead className="text-right">{COPY.roi}</TableHead>
+            <TableHead>{copy.match}</TableHead>
+            <TableHead className="text-right">{copy.home}</TableHead>
+            <TableHead className="text-right">{copy.draw}</TableHead>
+            <TableHead className="text-right">{copy.away}</TableHead>
+            <TableHead className="text-right">{copy.roi}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -163,16 +160,32 @@ export default async function DevUiPage() {
   // Read config per request: at build time NODE_ENV is production and API_URL may be unset.
   await connection();
   if (!webConfig().isDevelopment) notFound();
+  const t = await getTranslations("devUi");
+  const copy: TableCopy = {
+    smallSample: t("smallSample"),
+    match: t("match"),
+    home: t("home"),
+    draw: t("draw"),
+    away: t("away"),
+    roi: t("roi"),
+  };
 
   return (
     <main className="mx-auto flex max-w-7xl flex-col gap-6 p-6">
       <header className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="font-semibold text-2xl">{COPY.title}</h1>
-        <ThemeToggle label={COPY.themeLabel} optionLabels={COPY.themes} />
+        <h1 className="font-semibold text-2xl">{t("title")}</h1>
+        <ThemeToggle
+          label={t("themeLabel")}
+          optionLabels={{
+            system: t("themes.system"),
+            light: t("themes.light"),
+            dark: t("themes.dark"),
+          }}
+        />
       </header>
       <div className="grid gap-6 lg:grid-cols-2">
-        <ThemePanel theme="light" title={COPY.light} />
-        <ThemePanel theme="dark" title={COPY.dark} />
+        <ThemePanel theme="light" title={t("light")} copy={copy} />
+        <ThemePanel theme="dark" title={t("dark")} copy={copy} />
       </div>
     </main>
   );
