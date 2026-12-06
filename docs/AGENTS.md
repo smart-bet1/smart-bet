@@ -34,7 +34,8 @@ update every active occurrence, and search again.
 ## Lifecycle
 
 Delete a document in the PR that makes it obsolete; git history keeps it. No archive folders.
-An ADR is never edited after acceptance except to change its status; a new ADR supersedes it.
+An ADR is never edited after acceptance except to change its status; a new ADR supersedes or
+amends it (`docs/adr/TEMPLATE.md`, "Status and lifecycle").
 
 ## Conventions
 

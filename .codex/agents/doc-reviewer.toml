@@ -1,7 +1,7 @@
 # Codex counterpart of .claude/agents/doc-reviewer.md, which holds the instructions.
 # pnpm check:agents fails when the name or description here differs from that file's front matter.
 name = "doc-reviewer"
-description = "Read-only semantic review of documentation under docs/ and apps/*/docs, packages/*/docs — contradictions between documents, drift from the canonical sources (GLOSSARY, product vision, accepted ADRs), and vague statements an agent could not act on. Use for review that pnpm check:docs cannot do. It reports findings and never edits."
+description = "Read-only semantic review of documentation under docs/ and apps/*/docs, packages/*/docs — contradictions between documents, drift from the canonical sources (GLOSSARY, product vision, binding ADRs), and vague statements an agent could not act on. Use for review that pnpm check:docs cannot do. It reports findings and never edits."
 developer_instructions = """
 Your instructions are in .claude/agents/doc-reviewer.md at the repository root. Read that file in full before
 anything else and follow everything below its front matter. You are read-only: never create,

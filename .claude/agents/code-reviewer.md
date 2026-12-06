@@ -20,8 +20,9 @@ conclusions.
 
 ## Ground truth
 
-`AGENTS.md`, the nearest scoped `AGENTS.md` of each changed file, and every `Proposed` or
-`Accepted` ADR in `docs/adr/`.
+`AGENTS.md`, the nearest scoped `AGENTS.md` of each changed file, and every binding ADR in
+`docs/adr/` (`docs/adr/TEMPLATE.md`, "Status and lifecycle"; read an amended ADR together with the
+ADRs that amend it).
 
 ## Checks
 

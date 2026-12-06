@@ -7,7 +7,8 @@ taken. Plans and specs live in Linear, not here (see [AGENTS.md](AGENTS.md)).
 
 1. [product/vision.md](product/vision.md) — what we build, for whom, domain principles
 2. [GLOSSARY.md](GLOSSARY.md) — odds, method and metric terms, with formulas
-3. [adr/003-architecture-principles.md](adr/003-architecture-principles.md) — architecture principles (code structure, analytics correctness)
+3. [adr/003-architecture-principles.md](adr/003-architecture-principles.md) — architecture principles (code structure, analytics correctness), amended by
+   [adr/004-platform-code-and-flag-delivery.md](adr/004-platform-code-and-flag-delivery.md) (platform code, flags)
 4. [../AGENTS.md](../AGENTS.md) — how agents and humans work in this repo
 
 ## Canon map

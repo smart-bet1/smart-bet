@@ -82,12 +82,13 @@ scripts and checkers rather than in prose.
 
 ## Architecture
 
-`docs/adr/003-architecture-principles.md` governs code structure: where modules live, layers,
-analytics correctness (`asOf`), jobs, API, AI, frontend. Read it before adding a module, a job, an
-endpoint or analytics code.
+`docs/adr/003-architecture-principles.md`, as amended by
+`docs/adr/004-platform-code-and-flag-delivery.md`, governs code structure: where modules and
+platform code live, layers, analytics correctness (`asOf`), jobs, API, AI, frontend, feature
+flags. Read both before adding a module, a job, an endpoint, a flag or analytics code.
 
-ADRs with status `Proposed` or `Accepted` are both binding for new code; `docs/adr/TEMPLATE.md`
-explains the difference.
+An ADR is binding for new code unless it is Deprecated or Superseded; read an amended ADR with
+the ADRs that amend it (`docs/adr/TEMPLATE.md`, "Status and lifecycle").
 
 ## Library Rules
 
@@ -124,7 +125,8 @@ Source of truth: `docs/product/vision.md`.
   releasable.
 - Ship behind a feature flag, initially off: changes to how statistics or backtests are computed,
   a new or switched data provider, billing and plan changes, AI features, and any user-visible
-  feature that takes more than one PR. Flags use the in-house flags module (ADR-002, "Backend").
+  feature that takes more than one PR. Flags follow
+  `docs/adr/004-platform-code-and-flag-delivery.md`, "Feature flags end to end".
 - Do not bundle unrelated changes, refactors or cleanup into one PR.
 
 ## Git Conventions

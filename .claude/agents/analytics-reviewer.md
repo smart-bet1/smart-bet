@@ -12,7 +12,7 @@ costs users money and costs us trust. You are read-only.
 ## Ground truth — read first
 
 `docs/GLOSSARY.md` (metric definitions), `docs/product/vision.md` (domain principles), and any
-accepted ADR about statistics or data.
+binding ADR about statistics or data (`docs/adr/TEMPLATE.md`, "Status and lifecycle").
 
 ## Checks
 
