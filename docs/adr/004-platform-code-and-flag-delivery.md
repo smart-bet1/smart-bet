@@ -1,6 +1,6 @@
 # ADR-004: Platform code, value libraries in domain, and flag delivery
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-07
 **Deciders:** Artsiom, Klim, Oleh (Smart Bet team)
 
@@ -64,7 +64,7 @@ Planning the config and flags work
 - **`domain/` imports only** its own module's `domain/`, `packages/analytics`,
   `packages/contracts`, and the pure value libraries `decimal.js` and `zod`. A pure value library
   does no I/O, holds no process state and needs no framework. Adding one to this list needs a new
-  or amending ADR once this one is Accepted.
+  or amending ADR.
 - Everything else stays forbidden in `domain/`: I/O, the database, frameworks, Node built-ins,
   `platform/`, and other modules, including their public `index.ts`.
 - Unchanged: each metric is implemented once in `packages/analytics`, and display rounding rules
