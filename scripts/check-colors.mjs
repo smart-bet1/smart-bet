@@ -2,6 +2,8 @@
 // Fails on raw colour values in frontend code: components use design tokens only (ADR-003,
 // "Frontend"). The tokens themselves live in TOKENS, the one file allowed to hold colour values.
 // Usage: node scripts/check-colors.mjs [repo root]; scripts/check-colors.test.ts proves it fires.
+// Known gaps: it checks line by line, so a value split over lines is missed, and CSS system
+// colours (Canvas, ButtonText, ...) are not flagged.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
@@ -58,19 +60,32 @@ const CSS_DECLARATION = new RegExp(
   `(?:^|[;{\\s])([a-z-]*(?:${COLOR_PROPERTY})[a-z-]*)\\s*:\\s*([^;{}]+)`,
   "gi",
 );
+// CSS-in-JS keys that take a colour, such as style={{ color: "red" }}; colorLabel and the like pass.
+const JS_COLOR_KEYS =
+  "color|background|backgroundColor|border|border(?:Top|Right|Bottom|Left|Block|Inline)?Color|" +
+  "outline|outlineColor|fill|stroke|caretColor|accentColor|textDecorationColor|columnRuleColor|" +
+  "stopColor|floodColor|lightingColor|boxShadow|textShadow";
 const JS_PROPERTY = new RegExp(
-  `\\b(\\w*(?:${COLOR_PROPERTY})\\w*)\\s*:\\s*(["'\`])([^"'\`]*)\\2`,
-  "gi",
+  `(?<![\\w$-])["']?(?:${JS_COLOR_KEYS})["']?\\s*:\\s*(["'\`])([^"'\`]*)\\1`,
+  "g",
 );
+// JSX and SVG attributes that take a colour: <svg fill="red">.
+const JSX_ATTRIBUTE =
+  /\b(?:fill|stroke|color|stopColor|floodColor|lightingColor)=(["'])([^"']*)\1/g;
 const WORD = /(?<![\w#./-])[a-z]+(?![\w./(-])/gi;
 
 function namedColours(line, isCss) {
   const values = isCss
     ? [...line.matchAll(CSS_DECLARATION)].map((match) => match[2])
-    : [...line.matchAll(JS_PROPERTY)].map((match) => match[3]);
+    : [...line.matchAll(JS_PROPERTY), ...line.matchAll(JSX_ATTRIBUTE)].map((match) => match[2]);
   return values.flatMap((value) =>
     [...value.matchAll(WORD)].map(([word]) => word).filter((word) => NAMED.has(word.toLowerCase())),
   );
+}
+
+// Blanks /* ... */ comments in CSS but keeps their newlines, so reported line numbers stay right.
+function stripCssComments(source) {
+  return source.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "));
 }
 
 function* walk(dir) {
@@ -90,18 +105,17 @@ for (const dir of SCANNED) {
     const rel = relative(root, file).split("\\").join("/");
     if (rel === TOKENS) continue;
     const isCss = file.endsWith(".css");
-    readFileSync(file, "utf8")
-      .split("\n")
-      .forEach((line, i) => {
-        for (const { name, pattern } of RULES) {
-          for (const match of line.matchAll(pattern)) {
-            errors.push(`${rel}:${i + 1}: ${name} "${match[0]}"`);
-          }
+    const source = readFileSync(file, "utf8");
+    (isCss ? stripCssComments(source) : source).split("\n").forEach((line, i) => {
+      for (const { name, pattern } of RULES) {
+        for (const match of line.matchAll(pattern)) {
+          errors.push(`${rel}:${i + 1}: ${name} "${match[0]}"`);
         }
-        for (const word of namedColours(line, isCss)) {
-          errors.push(`${rel}:${i + 1}: named colour "${word}"`);
-        }
-      });
+      }
+      for (const word of namedColours(line, isCss)) {
+        errors.push(`${rel}:${i + 1}: named colour "${word}"`);
+      }
+    });
   }
 }
 

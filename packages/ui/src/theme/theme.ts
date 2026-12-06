@@ -8,6 +8,9 @@ export type ThemePreference = (typeof THEME_PREFERENCES)[number];
 const SYSTEM_DARK_QUERY = "(prefers-color-scheme: dark)";
 const CHANGE_EVENT = "smart-bet-theme-change";
 
+// A choice made on this page is also kept on <html> (data-theme-preference). When localStorage is
+// blocked (privacy mode), that is the one place both the init script and the toggle read it from.
+
 /**
  * Inline it in <head>: applies the stored theme now, then follows system changes and other tabs.
  * Plain ES5 written by hand, so what runs in the browser is exactly what theme.test.ts runs.
@@ -15,16 +18,20 @@ const CHANGE_EVENT = "smart-bet-theme-change";
 export const themeInitScript = `(function () {
   var key = ${JSON.stringify(THEME_STORAGE_KEY)};
   var media = window.matchMedia(${JSON.stringify(SYSTEM_DARK_QUERY)});
+  var root = document.documentElement;
+  function valid(value) {
+    return value === "light" || value === "dark" || value === "system" ? value : null;
+  }
   function stored() {
+    var value = null;
     try {
-      return window.localStorage.getItem(key);
-    } catch (e) {
-      return null;
-    }
+      value = valid(window.localStorage.getItem(key));
+    } catch (e) {}
+    return value || valid(root.dataset.themePreference);
   }
   function apply(preference) {
     var dark = preference === "dark" || (preference !== "light" && media.matches);
-    document.documentElement.classList.toggle("dark", dark);
+    root.classList.toggle("dark", dark);
   }
   apply(stored());
   media.addEventListener("change", function () {
@@ -35,24 +42,22 @@ export const themeInitScript = `(function () {
   });
 })();`;
 
-function parsePreference(value: string | null): ThemePreference {
-  return THEME_PREFERENCES.find((preference) => preference === value) ?? "system";
+function parsePreference(value: string | null | undefined): ThemePreference | undefined {
+  return THEME_PREFERENCES.find((preference) => preference === value);
 }
 
-// The last choice made on this page. It outlives a blocked localStorage (privacy mode), so the
-// toggle still shows and applies the choice until the page reloads.
-let chosen: ThemePreference | null = null;
-
+/** Same lookup as the init script's stored(): localStorage, then this page's last choice. */
 export function readThemePreference(): ThemePreference {
-  if (chosen) return chosen;
+  let stored: ThemePreference | undefined;
   try {
-    return parsePreference(window.localStorage.getItem(THEME_STORAGE_KEY));
+    stored = parsePreference(window.localStorage.getItem(THEME_STORAGE_KEY));
   } catch {
-    return "system";
+    // Storage is blocked; fall through to the choice kept on <html>.
   }
+  return stored ?? parsePreference(document.documentElement.dataset.themePreference) ?? "system";
 }
 
-/** Same rule as the init script's apply(); keep the two in step. */
+/** Same rule as the init script's apply(); theme.test.ts proves the two agree. */
 function applyTheme(preference: ThemePreference): void {
   const dark =
     preference === "dark" ||
@@ -61,11 +66,11 @@ function applyTheme(preference: ThemePreference): void {
 }
 
 export function chooseTheme(preference: ThemePreference): void {
-  chosen = preference;
+  document.documentElement.dataset.themePreference = preference;
   try {
     window.localStorage.setItem(THEME_STORAGE_KEY, preference);
   } catch {
-    // Storage is blocked: the in-memory choice above still applies.
+    // Storage is blocked: the choice kept on <html> still applies until the page reloads.
   }
   applyTheme(preference);
   window.dispatchEvent(new Event(CHANGE_EVENT));
@@ -73,10 +78,7 @@ export function chooseTheme(preference: ThemePreference): void {
 
 export function subscribeToTheme(onChange: () => void): () => void {
   const onStorage = (event: StorageEvent) => {
-    if (event.key !== THEME_STORAGE_KEY) return;
-    // Another tab chose; its value wins over this page's last choice.
-    chosen = null;
-    onChange();
+    if (event.key === THEME_STORAGE_KEY) onChange();
   };
   window.addEventListener(CHANGE_EVENT, onChange);
   window.addEventListener("storage", onStorage);

@@ -51,10 +51,25 @@ describe("check-colors", () => {
     ["packages/ui/src/bad.css", ".x { border: 1px solid Black; }", "Black"],
     ["packages/ui/src/bad.tsx", 'export const A = () => <p style={{ color: "red" }} />;', "red"],
     ["packages/ui/src/bad.tsx", "const s = { backgroundColor: 'rebeccapurple' };", "rebeccapurple"],
+    ["packages/ui/src/bad.tsx", 'export const A = () => <svg fill="red" stroke="white" />;', "red"],
+    [
+      "packages/ui/src/bad.tsx",
+      'export const A = () => <svg fill="red" stroke="white" />;',
+      "white",
+    ],
+    ["packages/ui/src/bad.tsx", '<stop stopColor="navy" />', "navy"],
   ])("fails on a named colour in %s: %s", (path, source, word) => {
     const { status, output } = check({ [path]: source });
     expect(status).toBe(1);
     expect(output).toContain(`${path}:1: named colour "${word}"`);
+  });
+
+  it("keeps line numbers right after a multi-line CSS comment", () => {
+    const { status, output } = check({
+      "packages/ui/src/bad.css": "/*\n * notes\n */\n.x { color: red; }",
+    });
+    expect(status).toBe(1);
+    expect(output).toContain('packages/ui/src/bad.css:4: named colour "red"');
   });
 
   it("allows colour keywords and names that are not colour values", () => {
@@ -64,10 +79,16 @@ describe("check-colors", () => {
         ".b { border-color: inherit; outline-color: initial; fill: unset; }",
         ".c { background: url(red.png); }",
         ".red { display: block; }",
+        "/* a comment that says background: white */",
+        "/*",
+        " * color: red;",
+        " */",
       ].join("\n"),
       "packages/ui/src/ok.tsx": [
         'export const A = () => <p style={{ color: "currentColor", background: "transparent" }} />;',
         'export const v = { outline: "border border-input bg-background", tone: "red" };',
+        'export const B = () => <svg fill="currentColor" stroke="none" color="inherit" />;',
+        'export const labels = { colorLabel: "Red", borderLabel: "White" };',
       ].join("\n"),
     });
     expect(output).toContain("no raw colour values");

@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { chooseTheme, readThemePreference, subscribeToTheme, themeInitScript } from "./theme.ts";
 
 // A stub browser: localStorage, the system dark setting, window events and the <html> class list.
 function stubBrowser(initial: { stored?: string | null; systemDark?: boolean; blocked?: boolean }) {
@@ -37,6 +38,7 @@ function stubBrowser(initial: { stored?: string | null; systemDark?: boolean; bl
   };
   const document = {
     documentElement: {
+      dataset: {} as Record<string, string | undefined>,
       classList: {
         toggle: (name: string, on: boolean) => (on ? classes.add(name) : classes.delete(name)),
       },
@@ -56,8 +58,7 @@ function stubBrowser(initial: { stored?: string | null; systemDark?: boolean; bl
 }
 
 // Runs the exact string that the app inlines in <head>.
-async function runInitScript(browser: ReturnType<typeof stubBrowser>) {
-  const { themeInitScript } = await import("./theme.ts");
+function runInitScript(browser: ReturnType<typeof stubBrowser>) {
   new Function("window", "document", themeInitScript)(browser.window, browser.document);
 }
 
@@ -69,21 +70,21 @@ describe("themeInitScript", () => {
     ["system", false, false],
     [null, true, true],
     ["garbage", false, false],
-  ])("stored %s, system dark %s → dark %s", async (stored, systemDark, dark) => {
+  ])("stored %s, system dark %s → dark %s", (stored, systemDark, dark) => {
     const browser = stubBrowser({ stored, systemDark });
-    await runInitScript(browser);
+    runInitScript(browser);
     expect(browser.isDark()).toBe(dark);
   });
 
   it("falls back to the system theme when storage is blocked", async () => {
     const browser = stubBrowser({ systemDark: true, blocked: true });
-    await runInitScript(browser);
+    runInitScript(browser);
     expect(browser.isDark()).toBe(true);
   });
 
   it("follows system changes while the preference is system", async () => {
     const browser = stubBrowser({ stored: "system", systemDark: false });
-    await runInitScript(browser);
+    runInitScript(browser);
     browser.state.systemDark = true;
     browser.systemChanges();
     expect(browser.isDark()).toBe(true);
@@ -91,7 +92,7 @@ describe("themeInitScript", () => {
 
   it("ignores system changes under an explicit preference", async () => {
     const browser = stubBrowser({ stored: "light", systemDark: false });
-    await runInitScript(browser);
+    runInitScript(browser);
     browser.state.systemDark = true;
     browser.systemChanges();
     expect(browser.isDark()).toBe(false);
@@ -99,7 +100,7 @@ describe("themeInitScript", () => {
 
   it("follows a choice made in another tab and ignores other keys", async () => {
     const browser = stubBrowser({ stored: "light" });
-    await runInitScript(browser);
+    runInitScript(browser);
     browser.otherTabWrites("unrelated", "dark");
     expect(browser.isDark()).toBe(false);
     browser.otherTabWrites("smart-bet-theme", "dark");
@@ -108,19 +109,13 @@ describe("themeInitScript", () => {
 });
 
 describe("chooseTheme", () => {
-  let browser: ReturnType<typeof stubBrowser>;
-
-  beforeEach(() => {
-    // theme.ts keeps the last choice in module state; start every test from a fresh module.
-    vi.resetModules();
-  });
-
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
+  // chooseTheme uses the browser globals; the init script gets the same stub as arguments.
   function stub(initial: Parameters<typeof stubBrowser>[0]) {
-    browser = stubBrowser(initial);
+    const browser = stubBrowser(initial);
     vi.stubGlobal("window", browser.window);
     vi.stubGlobal("document", browser.document);
     vi.stubGlobal(
@@ -132,11 +127,11 @@ describe("chooseTheme", () => {
         }
       },
     );
+    return browser;
   }
 
-  it("stores, applies and announces the choice", async () => {
-    stub({ stored: null, systemDark: false });
-    const { chooseTheme, readThemePreference, subscribeToTheme } = await import("./theme.ts");
+  it("stores, applies and announces the choice", () => {
+    const browser = stub({ stored: null, systemDark: false });
     const onChange = vi.fn();
     subscribeToTheme(onChange);
     chooseTheme("dark");
@@ -146,9 +141,8 @@ describe("chooseTheme", () => {
     expect(onChange).toHaveBeenCalledOnce();
   });
 
-  it("still applies and reports the choice when storage is blocked", async () => {
-    stub({ systemDark: false, blocked: true });
-    const { chooseTheme, readThemePreference } = await import("./theme.ts");
+  it("still applies and reports the choice when storage is blocked", () => {
+    const browser = stub({ systemDark: false, blocked: true });
     expect(readThemePreference()).toBe("system");
     chooseTheme("dark");
     expect(browser.isDark()).toBe(true);
@@ -158,15 +152,39 @@ describe("chooseTheme", () => {
     expect(readThemePreference()).toBe("light");
   });
 
-  it("lets another tab's choice replace this page's", async () => {
-    stub({ stored: null });
-    const { chooseTheme, readThemePreference, subscribeToTheme } = await import("./theme.ts");
+  it("keeps a choice made without storage when the system theme changes", () => {
+    const browser = stub({ systemDark: false, blocked: true });
+    runInitScript(browser);
+    chooseTheme("light");
+    browser.state.systemDark = true;
+    browser.systemChanges();
+    expect(browser.isDark()).toBe(false);
+    expect(readThemePreference()).toBe("light");
+  });
+
+  it.each([
+    ["light", false],
+    ["light", true],
+    ["dark", false],
+    ["dark", true],
+    ["system", false],
+    ["system", true],
+  ] as const)("agrees with the init script for %s, system dark %s", (preference, systemDark) => {
+    const fromScript = stubBrowser({ stored: preference, systemDark });
+    runInitScript(fromScript);
+    const fromToggle = stub({ systemDark });
+    chooseTheme(preference);
+    expect(fromToggle.isDark()).toBe(fromScript.isDark());
+  });
+
+  it("follows a choice made in another tab and ignores other keys", () => {
+    const browser = stub({ stored: null });
     const onChange = vi.fn();
     const unsubscribe = subscribeToTheme(onChange);
     chooseTheme("dark");
-    browser.state.stored = "light";
     browser.otherTabWrites("unrelated", "x");
-    expect(readThemePreference()).toBe("dark");
+    expect(onChange).toHaveBeenCalledOnce();
+    browser.state.stored = "light";
     browser.otherTabWrites("smart-bet-theme", "light");
     expect(readThemePreference()).toBe("light");
     expect(onChange).toHaveBeenCalledTimes(2);
