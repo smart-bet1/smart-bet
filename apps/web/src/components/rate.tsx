@@ -1,6 +1,12 @@
+import type { DisplaySign } from "@smart-bet/analytics";
 import { type RateTone, Rate as RateView, type RateProps as RateViewProps } from "@smart-bet/ui";
 import { useLocale, useTranslations } from "next-intl";
-import { formatDateTime, formatPercent, formatProfit } from "../i18n/format.ts";
+import {
+  formatDateTimeWithZone,
+  formatRate,
+  formatSignedProfit,
+  formatSignedRoi,
+} from "../i18n/format.ts";
 
 type RateCommon = {
   /** Settled bets or matches behind the value (docs/GLOSSARY.md, "Sample size"). */
@@ -9,37 +15,50 @@ type RateCommon = {
   smallSampleThreshold: number;
   /** ISO 8601 instant with an offset: the moment the rate was computed for. */
   asOf: string;
-  /** IANA zone the user sees, e.g. "Europe/Moscow"; shown next to `asOf`. */
+  /** IANA zone the user sees, e.g. "Europe/Moscow"; its short name is shown next to `asOf`. */
   timeZone: string;
-  className?: string;
+  className?: string | undefined;
 };
 
+/** What the sample counts. */
+type SampleOf = "matches" | "bets";
+
+// Values are decimal strings, never JS numbers (ADR-003, "Data"). `null` means not computed; an
+// empty sample requires it.
 export type RateProps = RateCommon &
   (
-    | {
-        /** Stake units (flat profit) or percent (e.g. ROI already in percent). */
-        unit: "units" | "percent";
-        /** Decimal string in that unit, never a JS number (ADR-003, "Data"). */
-        value: string;
-        /** What the sample counts. */
-        sample: "matches" | "bets";
-      }
-    | {
-        /** A matches count: the sample size is the value. */
-        unit: "matches";
-        value?: never;
-        sample?: never;
-      }
+    | { kind: "units"; profitUnits: string | null; sample: SampleOf }
+    | { kind: "roi"; roiFraction: string | null; sample: SampleOf }
+    | { kind: "rate"; rateFraction: string | null; sample: SampleOf }
+    | { kind: "matches" }
   );
 
-const FORMAT = { units: formatProfit, percent: formatPercent } as const;
+const TONE: Record<DisplaySign, RateTone> = {
+  positive: "positive",
+  negative: "negative",
+  zero: "neutral",
+};
 
-// The sign decides the colour, read from the display string so a value that rounds to zero is
-// neutral, as it is shown.
-function toneOf(display: string): RateTone {
-  if (display.startsWith("+")) return "positive";
-  if (display.startsWith("-")) return "negative";
-  return "neutral";
+type Shown = { value: string; tone: RateTone };
+
+function shownValue(props: RateProps): Shown | null | undefined {
+  switch (props.kind) {
+    case "units": {
+      if (props.profitUnits === null) return null;
+      const { text, sign } = formatSignedProfit(props.profitUnits);
+      return { value: text, tone: TONE[sign] };
+    }
+    case "roi": {
+      if (props.roiFraction === null) return null;
+      const { text, sign } = formatSignedRoi(props.roiFraction);
+      return { value: text, tone: TONE[sign] };
+    }
+    case "rate":
+      if (props.rateFraction === null) return null;
+      return { value: formatRate(props.rateFraction), tone: "neutral" };
+    case "matches":
+      return undefined;
+  }
 }
 
 /**
@@ -51,27 +70,30 @@ export function useRateView(): (props: RateProps) => RateViewProps {
   const locale = useLocale();
   return (props) => {
     const { sampleSize, smallSampleThreshold, asOf, timeZone, className } = props;
-    const sample = t(`sample.${props.sample ?? "matches"}`, { count: sampleSize });
-    let shown: { value: string; unit: string; tone: RateTone } | undefined;
-    if (props.unit !== "matches") {
-      const value = FORMAT[props.unit](props.value);
-      shown = { value, unit: t(`unit.${props.unit}`), tone: toneOf(value) };
-    }
+    const sample = t(`sample.${props.kind === "matches" ? "matches" : props.sample}`, {
+      count: sampleSize,
+    });
+    const shown = shownValue(props);
     return {
-      ...shown,
+      ...(shown === undefined
+        ? {}
+        : shown === null
+          ? { value: null }
+          : { value: shown.value, tone: shown.tone }),
+      ...(props.kind === "matches" ? {} : { unit: t(`unit.${props.kind}`) }),
       sampleSize,
       smallSampleThreshold,
       labels: {
         sample,
-        asOf: t("asOf", { dateTime: formatDateTime(asOf, { locale, timeZone }), timeZone }),
+        asOf: t("asOf", { dateTime: formatDateTimeWithZone(asOf, { locale, timeZone }) }),
         smallSample: t("smallSample"),
         smallSampleHint:
-          sampleSize === 0
+          shown === null && sampleSize === 0
             ? t("emptyHint")
             : t("smallSampleHint", { sample, threshold: smallSampleThreshold }),
         noValue: t("noValue"),
       },
-      ...(className === undefined ? {} : { className }),
+      className,
     };
   };
 }

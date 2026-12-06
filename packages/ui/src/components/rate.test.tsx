@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Rate, type RateProps } from "./rate.tsx";
+import { openOnClick } from "./small-sample-flag.tsx";
 
 const THRESHOLD = 30;
 
@@ -12,29 +13,31 @@ const LABELS: RateProps["labels"] = {
   noValue: "no-value",
 };
 
-function render(props: Partial<RateProps> & Pick<RateProps, "sampleSize">): string {
-  return renderToStaticMarkup(
-    <Rate
-      value="+12.40"
-      unit="u"
-      tone="positive"
-      smallSampleThreshold={THRESHOLD}
-      labels={LABELS}
-      {...props}
-    />,
-  );
+const VALID: RateProps = {
+  value: "+12.40",
+  unit: "u",
+  tone: "positive",
+  sampleSize: THRESHOLD,
+  smallSampleThreshold: THRESHOLD,
+  labels: LABELS,
+};
+
+function render(props: Partial<RateProps>): string {
+  return renderToStaticMarkup(<Rate {...VALID} {...props} />);
 }
 
 describe("Rate", () => {
   it("requires a sample size at the type level", () => {
+    const { sampleSize: _omitted, ...withoutSample } = VALID;
     // @ts-expect-error: a rate without its sample size must not compile.
-    const element = <Rate value="+1.00" smallSampleThreshold={THRESHOLD} labels={LABELS} />;
+    const element = <Rate {...withoutSample} />;
     expect(element).toBeDefined();
   });
 
   it("requires a threshold at the type level", () => {
+    const { smallSampleThreshold: _omitted, ...withoutThreshold } = VALID;
     // @ts-expect-error: the threshold comes from configuration and has no default.
-    const element = <Rate value="+1.00" sampleSize={50} labels={LABELS} />;
+    const element = <Rate {...withoutThreshold} />;
     expect(element).toBeDefined();
   });
 
@@ -61,21 +64,31 @@ describe("Rate", () => {
     expect(html).toContain("as-of-label");
   });
 
-  it("shows no value for n = 0, flagged, with sample and asOf", () => {
-    const html = render({ sampleSize: 0 });
+  it("shows no value for n = 0 with a null value, flagged, with sample and asOf", () => {
+    const html = render({ sampleSize: 0, value: null });
     expect(html).toContain('data-small-sample="true"');
-    expect(html).toContain('data-empty="true"');
-    expect(html).not.toContain("+12.40");
+    expect(html).toContain('data-no-value="true"');
     expect(html).toContain("no-value");
+    expect(html).not.toContain(">u<");
     expect(html).toContain("small-hint");
     expect(html).toContain("n-label");
     expect(html).toContain("as-of-label");
   });
 
+  it("rejects a value over an empty sample", () => {
+    expect(() => render({ sampleSize: 0, value: "0.00" })).toThrow(RangeError);
+  });
+
+  it("shows the placeholder, neutral, for a value not computed over a large sample", () => {
+    const html = render({ sampleSize: 100, value: null });
+    expect(html).toContain("no-value");
+    expect(html).not.toContain("data-small-sample");
+    expect(html).not.toContain("text-positive");
+  });
+
   it("shows the sample label as the value of a count rate", () => {
-    const html = renderToStaticMarkup(
-      <Rate sampleSize={0} smallSampleThreshold={THRESHOLD} labels={LABELS} />,
-    );
+    const { value: _value, unit: _unit, tone: _tone, ...count } = VALID;
+    const html = renderToStaticMarkup(<Rate {...count} sampleSize={0} />);
     expect(html.match(/n-label/g)).toHaveLength(1);
     expect(html).not.toContain("no-value");
     expect(html).toContain("small-hint");
@@ -89,5 +102,18 @@ describe("Rate", () => {
 
   it.each([-1, 2.5])("rejects sample size %s", (sampleSize) => {
     expect(() => render({ sampleSize })).toThrow(RangeError);
+  });
+});
+
+describe("SmallSampleFlag click", () => {
+  it.each([false, true])("opens the hint (was open: %s) and keeps Radix from closing it", (was) => {
+    const preventDefault = vi.fn();
+    let open = was;
+    const setOpen = (next: boolean | ((previous: boolean) => boolean)) => {
+      open = typeof next === "function" ? next(open) : next;
+    };
+    openOnClick({ preventDefault }, setOpen);
+    expect(open).toBe(true);
+    expect(preventDefault).toHaveBeenCalledOnce();
   });
 });

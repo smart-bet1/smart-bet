@@ -13,26 +13,27 @@ export type RateLabels = {
   smallSample: string;
   /** Why this sample is flagged: shown in the flag's tooltip. */
   smallSampleHint: string;
-  /** Shown instead of the value when the sample is empty, e.g. "—". */
+  /** Shown instead of a value that was not computed, e.g. "—". */
   noValue: string;
 };
 
 export type RateProps = {
   /**
-   * The value, already formatted for display ("+12.40"). Omit it when the rate is the sample size
-   * itself (a matches count): the sample label is then the value.
+   * The value, already formatted for display ("+12.40"). `null` when it was not computed, which
+   * an empty sample requires. Omit it when the rate is the sample size itself (a matches count):
+   * the sample label is then the value.
    */
-  value?: string;
+  value?: string | null | undefined;
   /** Unit shown after the value, e.g. "ед." or "%". */
-  unit?: string;
+  unit?: string | undefined;
   /** Green or red by sign. A small sample overrides it with the muted tone. */
-  tone?: RateTone;
+  tone?: RateTone | undefined;
   /** Settled bets or matches behind the value (docs/GLOSSARY.md, "Sample size"). Required. */
   sampleSize: number;
   /** Below this sample size the value is flagged; from server configuration, never a literal. */
   smallSampleThreshold: number;
   labels: RateLabels;
-  className?: string;
+  className?: string | undefined;
 };
 
 const TONE_CLASS: Record<RateTone, string> = {
@@ -43,8 +44,8 @@ const TONE_CLASS: Record<RateTone, string> = {
 
 /**
  * A rate with its sample size and `asOf` time: no screen can show one without the others. A
- * sample below the threshold mutes the value and adds a warning flag; an empty sample shows no
- * value at all, since nothing was computed from it.
+ * sample below the threshold mutes the value and adds a warning flag. A value that was not
+ * computed shows a placeholder; an empty sample cannot have a value. Throws if it has one.
  */
 export function Rate({
   value,
@@ -56,14 +57,17 @@ export function Rate({
   className,
 }: RateProps) {
   const small = isSmallSample(sampleSize, smallSampleThreshold);
-  const empty = sampleSize === 0;
+  if (sampleSize === 0 && typeof value === "string") {
+    throw new RangeError("A rate over an empty sample has no value: pass null");
+  }
   const isCount = value === undefined;
-  const shown = isCount ? labels.sample : empty ? labels.noValue : value;
+  const noValue = value === null;
+  const shown = isCount ? labels.sample : (value ?? labels.noValue);
   return (
     <div
       data-slot="rate"
       data-small-sample={small || undefined}
-      data-empty={empty || undefined}
+      data-no-value={noValue || undefined}
       className={cn("flex flex-col gap-0.5", className)}
     >
       <div className="flex items-center gap-1">
@@ -71,11 +75,11 @@ export function Rate({
           data-slot="rate-value"
           className={cn(
             "whitespace-nowrap font-semibold text-xl tabular-nums",
-            small ? "text-muted-foreground" : TONE_CLASS[isCount ? "neutral" : tone],
+            small ? "text-muted-foreground" : TONE_CLASS[isCount || noValue ? "neutral" : tone],
           )}
         >
           {shown}
-          {!isCount && !empty && unit !== undefined && (
+          {!isCount && !noValue && unit !== undefined && (
             <span className="ml-1 font-normal text-sm">{unit}</span>
           )}
         </span>

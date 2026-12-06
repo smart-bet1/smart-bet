@@ -1,4 +1,11 @@
-import { displayOdds, displayPercent, displayProfit } from "@smart-bet/analytics";
+import {
+  displayOdds,
+  displayProfit,
+  displayRate,
+  type SignedDisplay,
+  signedProfit,
+  signedRoi,
+} from "@smart-bet/analytics";
 import { createFormatter } from "next-intl";
 import type { AppLocale } from "./locale.ts";
 
@@ -20,9 +27,21 @@ export function formatProfit(value: string): string {
   return localizeSeparator(displayProfit(value));
 }
 
-/** A percent rate from a decimal string in percent, e.g. "12.345" → "+12.35". No "%" sign. */
-export function formatPercent(value: string): string {
-  return localizeSeparator(displayPercent(value));
+/** Profit with its sign, for colouring by sign. Throws on invalid input. */
+export function formatSignedProfit(value: string): SignedDisplay {
+  const { text, sign } = signedProfit(value);
+  return { text: localizeSeparator(text), sign };
+}
+
+/** ROI from a fraction, in percent with its sign: "0.0412" → "+4.12". No "%" sign. */
+export function formatSignedRoi(fraction: string): SignedDisplay {
+  const { text, sign } = signedRoi(fraction);
+  return { text: localizeSeparator(text), sign };
+}
+
+/** A frequency such as hit rate, from a fraction in [0, 1]: "0.45" → "45.00". No "%" sign. */
+export function formatRate(fraction: string): string {
+  return localizeSeparator(displayRate(fraction));
 }
 
 // An instant with an explicit offset (Z or ±hh:mm); without one, Date would read it as
@@ -87,6 +106,22 @@ function formatter(locale: AppLocale) {
 export function formatDateTime(instant: string, { locale, timeZone }: DateFormatOptions): string {
   return formatter(locale).dateTime(parseInstant(instant), {
     timeZone,
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+/** Date and time with the zone's short name, e.g. "07.12.2026, 15:30 MSK" for ru. */
+export function formatDateTimeWithZone(
+  instant: string,
+  { locale, timeZone }: DateFormatOptions,
+): string {
+  return formatter(locale).dateTime(parseInstant(instant), {
+    timeZone,
+    timeZoneName: "short",
     day: "2-digit",
     month: "2-digit",
     year: "numeric",

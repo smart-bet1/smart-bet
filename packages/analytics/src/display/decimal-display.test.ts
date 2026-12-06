@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { displayOdds, displayPercent, displayProfit } from "./decimal-display.ts";
+import {
+  displayOdds,
+  displayProfit,
+  displayRate,
+  signedProfit,
+  signedRoi,
+} from "./decimal-display.ts";
 
 describe("displayOdds", () => {
   it.each([
@@ -59,19 +65,52 @@ describe("displayProfit", () => {
   );
 });
 
-describe("displayPercent", () => {
+describe("signedProfit", () => {
   it.each([
-    ["12.345", "+12.35"],
-    ["-3.1", "-3.10"],
-    ["0.12", "+0.12"],
-    ["0", "0.00"],
-    ["-0.004", "0.00"],
-    ["100", "+100.00"],
-  ])("shows %s as %s", (input, expected) => {
-    expect(displayPercent(input)).toBe(expected);
+    ["2.4", { text: "+2.40", sign: "positive" }],
+    ["-1", { text: "-1.00", sign: "negative" }],
+    ["-0.004", { text: "0.00", sign: "zero" }],
+  ])("shows %s as %o", (input, expected) => {
+    expect(signedProfit(input)).toEqual(expected);
+  });
+});
+
+describe("signedRoi", () => {
+  it.each([
+    ["0.0412", { text: "+4.12", sign: "positive" }],
+    ["-0.031", { text: "-3.10", sign: "negative" }],
+    ["0.00005", { text: "+0.01", sign: "positive" }],
+    ["-0.00005", { text: "-0.01", sign: "negative" }],
+    ["0.00004", { text: "0.00", sign: "zero" }],
+    ["-0.00004", { text: "0.00", sign: "zero" }],
+    ["0", { text: "0.00", sign: "zero" }],
+    ["1.5", { text: "+150.00", sign: "positive" }],
+  ])("shows the fraction %s as %o", (input, expected) => {
+    expect(signedRoi(input)).toEqual(expected);
   });
 
-  it.each(["", "12%", "1e2", "+5"])("rejects malformed input %j", (input) => {
-    expect(() => displayPercent(input)).toThrow(TypeError);
+  it.each(["", "4.12%", "1e-2", "+0.1"])("rejects malformed input %j", (input) => {
+    expect(() => signedRoi(input)).toThrow(TypeError);
+  });
+});
+
+describe("displayRate", () => {
+  it.each([
+    ["0.45", "45.00"],
+    ["0.00005", "0.01"],
+    ["0.12345", "12.35"],
+    ["0.00004", "0.00"],
+    ["0", "0.00"],
+    ["1", "100.00"],
+  ])("shows the fraction %s as %s", (input, expected) => {
+    expect(displayRate(input)).toBe(expected);
+  });
+
+  it.each(["-0.01", "1.0001"])("rejects %s outside [0, 1]", (input) => {
+    expect(() => displayRate(input)).toThrow(RangeError);
+  });
+
+  it.each(["", "45%", ".5"])("rejects malformed input %j", (input) => {
+    expect(() => displayRate(input)).toThrow(TypeError);
   });
 });

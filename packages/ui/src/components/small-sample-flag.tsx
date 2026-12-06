@@ -1,35 +1,51 @@
 "use client";
 
 import { TriangleAlert } from "lucide-react";
-import { useId } from "react";
+import { type Dispatch, type MouseEvent, type SetStateAction, useId, useState } from "react";
 import { cn } from "../lib/utils.ts";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./tooltip.tsx";
 
 export type SmallSampleFlagProps = {
   /** Accessible name of the flag, e.g. "Малая выборка". */
   label: string;
-  /** Why the value is unreliable; shown on hover and focus, always announced as a description. */
+  /** Why the value is unreliable; shown on hover, focus and tap, always announced. */
   hint: string;
-  className?: string;
+  className?: string | undefined;
 };
 
 /**
- * The warning icon of a small sample. It is a focusable button so keyboard users reach the hint;
- * the hint is also an always-present description, so screen readers get it without the tooltip.
+ * A tap opens the hint: Radix tooltips open only on hover and focus, and close on click, so the
+ * default is prevented. It opens rather than toggles because a first tap also focuses the button,
+ * which already opened it. A tap elsewhere, Escape or blur closes it.
+ */
+export function openOnClick(
+  event: Pick<MouseEvent, "preventDefault">,
+  setOpen: Dispatch<SetStateAction<boolean>>,
+): void {
+  event.preventDefault();
+  setOpen(true);
+}
+
+/**
+ * The warning icon of a small sample. It is a focusable button so keyboard and touch users reach
+ * the hint; the hint is also an always-present description, so screen readers get it without the
+ * tooltip.
  */
 export function SmallSampleFlag({ label, hint, className }: SmallSampleFlagProps) {
   const hintId = useId();
+  const [open, setOpen] = useState(false);
   return (
     <TooltipProvider>
-      <Tooltip>
+      <Tooltip open={open} onOpenChange={setOpen}>
         <TooltipTrigger asChild>
           <button
             type="button"
             aria-label={label}
             aria-describedby={hintId}
             data-slot="small-sample-flag"
+            onClick={(event) => openOnClick(event, setOpen)}
             className={cn(
-              "inline-flex size-5 shrink-0 items-center justify-center rounded-sm text-warning-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "inline-flex size-5 shrink-0 items-center justify-center rounded-sm text-warning-icon outline-none focus-visible:ring-2 focus-visible:ring-ring",
               className,
             )}
           >

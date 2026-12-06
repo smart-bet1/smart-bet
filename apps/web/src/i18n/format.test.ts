@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { formatDate, formatDateTime, formatOdds, formatPercent, formatProfit } from "./format.ts";
+import {
+  formatDate,
+  formatDateTime,
+  formatDateTimeWithZone,
+  formatOdds,
+  formatProfit,
+  formatRate,
+  formatSignedProfit,
+  formatSignedRoi,
+} from "./format.ts";
 
 describe("formatOdds", () => {
   it.each([
@@ -15,17 +24,25 @@ describe("formatOdds", () => {
   });
 });
 
-describe("formatPercent", () => {
+describe("formatSignedRoi", () => {
   it.each([
-    ["12.345", "+12.35"],
-    ["-3.1", "-3.10"],
-    ["0", "0.00"],
-  ])("shows %s as %s", (input, expected) => {
-    expect(formatPercent(input)).toBe(expected);
+    ["0.0412", { text: "+4.12", sign: "positive" }],
+    ["-0.00005", { text: "-0.01", sign: "negative" }],
+    ["0", { text: "0.00", sign: "zero" }],
+  ])("shows %s as %o", (input, expected) => {
+    expect(formatSignedRoi(input)).toEqual(expected);
   });
+});
 
-  it("throws on invalid input", () => {
-    expect(() => formatPercent("12%")).toThrow();
+describe("formatRate", () => {
+  it("shows a fraction as an unsigned percent", () => {
+    expect(formatRate("0.45")).toBe("45.00");
+  });
+});
+
+describe("formatSignedProfit", () => {
+  it("returns the text and its sign", () => {
+    expect(formatSignedProfit("-1")).toEqual({ text: "-1.00", sign: "negative" });
   });
 });
 
@@ -40,6 +57,18 @@ describe("formatProfit", () => {
 
   it("throws on invalid input", () => {
     expect(() => formatProfit("abc")).toThrow();
+  });
+});
+
+describe("formatDateTimeWithZone", () => {
+  it("names the zone it shows the time in", () => {
+    const instant = "2026-12-07T12:30:00Z";
+    expect(formatDateTimeWithZone(instant, { locale: "ru", timeZone: "Europe/Moscow" })).toBe(
+      "07.12.2026, 15:30 GMT+3",
+    );
+    expect(formatDateTimeWithZone(instant, { locale: "ru", timeZone: "UTC" })).toBe(
+      "07.12.2026, 12:30 UTC",
+    );
   });
 });
 

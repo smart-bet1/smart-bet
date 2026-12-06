@@ -24,26 +24,30 @@ type CaseKey =
   | "atThreshold"
   | "empty"
   | "negative"
-  | "percent"
-  | "bets"
-  | "matches";
+  | "roi"
+  | "roiSmall"
+  | "hitRate"
+  | "matches"
+  | "matchesEmpty";
 
-const common = { smallSampleThreshold: DEMO_THRESHOLD, asOf: DEMO_AS_OF, timeZone: DEMO_TIME_ZONE };
+const common = {
+  smallSampleThreshold: DEMO_THRESHOLD,
+  asOf: DEMO_AS_OF,
+  timeZone: DEMO_TIME_ZONE,
+};
+
+const units = { ...common, kind: "units", sample: "matches" } as const;
 
 const CASES: [CaseKey, RateProps][] = [
-  [
-    "belowThreshold",
-    { ...common, unit: "units", value: "12.4", sample: "matches", sampleSize: DEMO_THRESHOLD - 1 },
-  ],
-  [
-    "atThreshold",
-    { ...common, unit: "units", value: "12.4", sample: "matches", sampleSize: DEMO_THRESHOLD },
-  ],
-  ["empty", { ...common, unit: "units", value: "0", sample: "matches", sampleSize: 0 }],
-  ["negative", { ...common, unit: "units", value: "-7.255", sample: "matches", sampleSize: 142 }],
-  ["percent", { ...common, unit: "percent", value: "4.125", sample: "bets", sampleSize: 1234 }],
-  ["bets", { ...common, unit: "percent", value: "-2.5", sample: "bets", sampleSize: 21 }],
-  ["matches", { ...common, unit: "matches", sampleSize: 142 }],
+  ["belowThreshold", { ...units, profitUnits: "12.4", sampleSize: DEMO_THRESHOLD - 1 }],
+  ["atThreshold", { ...units, profitUnits: "12.4", sampleSize: DEMO_THRESHOLD }],
+  ["empty", { ...units, profitUnits: null, sampleSize: 0 }],
+  ["negative", { ...units, profitUnits: "-7.255", sampleSize: 142 }],
+  ["roi", { ...common, kind: "roi", roiFraction: "0.0412", sample: "bets", sampleSize: 1234 }],
+  ["roiSmall", { ...common, kind: "roi", roiFraction: "-0.025", sample: "bets", sampleSize: 21 }],
+  ["hitRate", { ...common, kind: "rate", rateFraction: "0.45", sample: "bets", sampleSize: 1234 }],
+  ["matches", { ...common, kind: "matches", sampleSize: 142 }],
+  ["matchesEmpty", { ...common, kind: "matches", sampleSize: 0 }],
 ];
 
 const OUTCOMES: CorridorOutcomeResult[] = [

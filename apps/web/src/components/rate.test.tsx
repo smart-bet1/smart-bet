@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import messages from "../../messages/ru.json" with { type: "json" };
 import { CorridorSummary } from "./corridor-summary.tsx";
 import { HistoryNote } from "./history-note.tsx";
-import { Rate } from "./rate.tsx";
+import { Rate, type RateProps } from "./rate.tsx";
 
 const THRESHOLD = 30;
 const common = {
@@ -22,23 +22,31 @@ function render(node: ReactNode): string {
   );
 }
 
+const UNITS: RateProps = {
+  ...common,
+  kind: "units",
+  profitUnits: "12.4",
+  sample: "matches",
+  sampleSize: 30,
+};
+
 describe("Rate", () => {
   it("requires a sample size at the type level", () => {
+    const { sampleSize: _omitted, ...withoutSample } = UNITS;
     // @ts-expect-error: a rate without its sample size must not compile.
-    const element = <Rate {...common} unit="units" value="1" sample="matches" />;
+    const element = <Rate {...withoutSample} />;
     expect(element).toBeDefined();
   });
 
-  it("does not take a separate value for a matches count", () => {
-    // @ts-expect-error: the count is the sample size.
-    const element = <Rate {...common} unit="matches" value="5" sampleSize={5} />;
+  it("requires the value of a value-bearing kind, even if null", () => {
+    const { profitUnits: _omitted, ...withoutValue } = UNITS;
+    // @ts-expect-error: a not-computed value is an explicit null, never a missing prop.
+    const element = <Rate {...withoutValue} />;
     expect(element).toBeDefined();
   });
 
   it("flags n = threshold − 1 with the catalogue hint", () => {
-    const html = render(
-      <Rate {...common} unit="units" value="12.4" sample="matches" sampleSize={29} />,
-    );
+    const html = render(<Rate {...UNITS} sampleSize={29} />);
     expect(html).toContain('data-small-sample="true"');
     expect(html).toContain("+12.40");
     expect(html).toContain("29 матчей");
@@ -47,9 +55,7 @@ describe("Rate", () => {
   });
 
   it("does not flag n = threshold and shows the profit in units, green", () => {
-    const html = render(
-      <Rate {...common} unit="units" value="12.4" sample="matches" sampleSize={30} />,
-    );
+    const html = render(<Rate {...UNITS} />);
     expect(html).not.toContain("data-small-sample");
     expect(html).toContain("text-positive");
     expect(html).toContain("+12.40");
@@ -57,31 +63,52 @@ describe("Rate", () => {
     expect(html).toContain("30 матчей");
   });
 
-  it("shows no value for n = 0 and explains why", () => {
-    const html = render(
-      <Rate {...common} unit="units" value="0" sample="matches" sampleSize={0} />,
-    );
-    expect(html).toContain('data-empty="true"');
-    expect(html).not.toContain("0.00");
+  it("shows no value for n = 0 with a null value, and explains why", () => {
+    const html = render(<Rate {...UNITS} profitUnits={null} sampleSize={0} />);
+    expect(html).toContain('data-no-value="true"');
     expect(html).toContain("—");
+    expect(html).not.toContain("ед.");
     expect(html).toContain("0 матчей");
     expect(html).toContain("Выборка пуста: значение не рассчитано.");
   });
 
-  it("shows asOf as date and time in the given zone, naming the zone", () => {
+  it("rejects a value over an empty sample instead of formatting it", () => {
+    expect(() => render(<Rate {...UNITS} profitUnits="0" sampleSize={0} />)).toThrow(RangeError);
+  });
+
+  it("uses the small-sample hint for a matches count of 0", () => {
+    const html = render(<Rate {...common} kind="matches" sampleSize={0} />);
+    expect(html).toContain("0 матчей");
+    expect(html).toContain("Малая выборка: 0 матчей при пороге 30. Значение ненадёжно.");
+    expect(html).not.toContain("Выборка пуста");
+  });
+
+  it("shows ROI from a fraction as a signed percent, coloured by sign", () => {
     const html = render(
-      <Rate {...common} unit="percent" value="-2.5" sample="bets" sampleSize={1234} />,
+      <Rate {...common} kind="roi" roiFraction="0.0412" sample="bets" sampleSize={1234} />,
     );
-    expect(html).toContain("на 07.12.2026, 15:30 (Europe/Moscow)");
-    expect(html).toContain("-2.50");
-    expect(html).toContain("text-negative");
+    expect(html).toContain("+4.12");
+    expect(html).toContain("%");
+    expect(html).toContain("text-positive");
     expect(html).toMatch(/1\s234 ставки/);
   });
 
-  it("is neutral when the value rounds to zero", () => {
+  it("shows hit rate as an unsigned percent in the neutral tone", () => {
     const html = render(
-      <Rate {...common} unit="units" value="0.004" sample="matches" sampleSize={100} />,
+      <Rate {...common} kind="rate" rateFraction="0.45" sample="bets" sampleSize={100} />,
     );
+    expect(html).toContain("45.00");
+    expect(html).not.toContain("+45.00");
+    expect(html).not.toMatch(/text-(?:positive|negative)/);
+  });
+
+  it("shows asOf as date and time in the given zone, with the zone's short name", () => {
+    const html = render(<Rate {...UNITS} />);
+    expect(html).toContain("на 07.12.2026, 15:30 GMT+3");
+  });
+
+  it("is neutral when the value rounds to zero", () => {
+    const html = render(<Rate {...UNITS} profitUnits="0.004" sampleSize={100} />);
     expect(html).toContain("0.00");
     expect(html).not.toMatch(/text-(?:positive|negative)/);
   });

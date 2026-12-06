@@ -4,7 +4,7 @@ import { cn } from "../lib/utils.ts";
 export type HistoryNoteProps = {
   /** The note, e.g. "История, не прогноз". */
   label: string;
-  className?: string;
+  className?: string | undefined;
 };
 
 /** Marks a running-profit chart as past results, not a forecast. */

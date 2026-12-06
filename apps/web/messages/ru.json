@@ -34,11 +34,13 @@
     "cases": {
       "belowThreshold": "n = порог − 1",
       "atThreshold": "n = порог",
-      "empty": "n = 0",
+      "empty": "n = 0, значение не рассчитано",
       "negative": "Отрицательная прибыль",
-      "percent": "ROI, %",
-      "bets": "Выборка в ставках",
-      "matches": "Количество матчей"
+      "roi": "ROI",
+      "roiSmall": "ROI, выборка в ставках",
+      "hitRate": "Процент попаданий",
+      "matches": "Количество матчей",
+      "matchesEmpty": "Количество матчей, n = 0"
     },
     "corridor": "CorridorSummary",
     "history": "HistoryNote"
@@ -46,13 +48,14 @@
   "Rate": {
     "unit": {
       "units": "ед.",
-      "percent": "%"
+      "roi": "%",
+      "rate": "%"
     },
     "sample": {
       "matches": "{count, plural, one {# матч} few {# матча} many {# матчей} other {# матча}}",
       "bets": "{count, plural, one {# ставка} few {# ставки} many {# ставок} other {# ставки}}"
     },
-    "asOf": "на {dateTime} ({timeZone})",
+    "asOf": "на {dateTime}",
     "smallSample": "Малая выборка",
     "smallSampleHint": "Малая выборка: {sample} при пороге {threshold}. Значение ненадёжно.",
     "emptyHint": "Выборка пуста: значение не рассчитано.",
