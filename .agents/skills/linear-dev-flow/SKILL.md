@@ -47,7 +47,14 @@ Run the smallest checks that prove each criterion, then the full gate (`pnpm che
 they exist, typecheck/test/build). Record exactly what ran and its result. Failing or skipped
 checks are reported as such.
 
-Required reviews before the PR is marked ready:
+Independent review, before every PR that changes code or configuration:
+
+- Run the `code-reviewer` subagent on the whole diff. Give it the issue's goal and acceptance
+  criteria, not your own reasoning or conclusions.
+- Fix every `blocker` and `should-fix` finding, or state in the PR why one is not fixed. Re-run
+  the checks, and the reviewer, until no `blocker` is left.
+
+Further required reviews before the PR is marked ready:
 
 - Changes to `packages/analytics`, ingestion or provider adapters, or AI tools and prompts: run the
   `analytics-reviewer` subagent and fix its blockers.
