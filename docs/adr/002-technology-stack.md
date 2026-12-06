@@ -1,8 +1,8 @@
 # ADR-002: Technology stack
 
-**Status:** Proposed
-**Date:** 2026-12-05
-**Deciders:** Smart Bet team
+**Status:** Accepted
+**Date:** 2026-12-06 (proposed 2026-12-05)
+**Deciders:** Artsiom, Klim, Oleh (Smart Bet team)
 
 ## Context
 
@@ -96,8 +96,7 @@ deliberate change in its own PR (`dependency-upgrade` skill) and updates this ta
 
 - Hosting, deployment, observability, payments — separate ADRs.
 - Any further tool a later issue needs (e.g. a general API rate limiter, an email provider) is
-  chosen in that issue and recorded by editing this ADR in that PR (while Proposed) or by a new
-  ADR (once Accepted). Until recorded, that concern is not "covered".
+  chosen in that issue and recorded by a new ADR. Until recorded, that concern is not "covered".
 - Sports-data and odds provider — decided after a spike, in its own ADR.
 - Module structure, boundaries and cross-cutting patterns — [ADR-003](003-architecture-principles.md).
 

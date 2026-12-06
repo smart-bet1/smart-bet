@@ -1,8 +1,8 @@
 # ADR-003: Architecture principles
 
-**Status:** Proposed
-**Date:** 2026-12-05
-**Deciders:** Smart Bet team
+**Status:** Accepted
+**Date:** 2026-12-06 (proposed 2026-12-05)
+**Deciders:** Artsiom, Klim, Oleh (Smart Bet team)
 
 ## Context
 
