@@ -1,0 +1,13 @@
+// Source of truth for tables (docs/adr/003-architecture-principles.md, section 3 "Data").
+// Every change ships as a migration: `pnpm db:migrate:new <name>`.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}

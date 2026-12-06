@@ -5,28 +5,38 @@ const list = {
   newBacktestEngine: { webVisible: true, removeWith: "https://linear.app/smart-bet/issue/SMA-0" },
 } as const;
 
-const parse = (env: Record<string, string>) => parseConfig(env, list);
+const databaseUrl = "postgres://u:p@localhost:5432/db";
+// DATABASE_URL is required, so every case sets it unless it tests that variable.
+const parse = (env: Record<string, string>) =>
+  parseConfig({ DATABASE_URL: databaseUrl, ...env }, list);
 
 describe("parseConfig", () => {
-  it("applies defaults when nothing is set", () => {
+  it("applies defaults when only the required variable is set", () => {
     expect(parse({})).toEqual({
       apiPort: 3001,
+      databaseUrl,
       smallSampleThreshold: 10,
       flags: { newBacktestEngine: false },
     });
+  });
+
+  it.each([{}, { DATABASE_URL: "" }])("requires DATABASE_URL (%j)", (env) => {
+    expect(() => parseConfig(env, list)).toThrow(
+      /DATABASE_URL: required; expected a postgres:\/\/ URL/,
+    );
   });
 
   it("reads every variable", () => {
     expect(
       parse({
         API_PORT: "4000",
-        DATABASE_URL: "postgres://u:p@localhost:5432/db",
+        DATABASE_URL: "postgresql://other:secret@db.internal:6543/smartbet",
         SMALL_SAMPLE_THRESHOLD: "30",
         FLAG_NEW_BACKTEST_ENGINE: "true",
       }),
     ).toEqual({
       apiPort: 4000,
-      databaseUrl: "postgres://u:p@localhost:5432/db",
+      databaseUrl: "postgresql://other:secret@db.internal:6543/smartbet",
       smallSampleThreshold: 30,
       flags: { newBacktestEngine: true },
     });
@@ -86,6 +96,7 @@ describe("loadConfigOrExit", () => {
   });
 
   it("prints the invalid variable and exits with code 1", () => {
+    vi.stubEnv("DATABASE_URL", databaseUrl);
     vi.stubEnv("SMALL_SAMPLE_THRESHOLD", "abc");
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const exit = vi.spyOn(process, "exit").mockImplementation((code) => {

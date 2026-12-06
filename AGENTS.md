@@ -123,6 +123,12 @@ upgrade makes it wrong. Until scoped files exist, rules go here:
   falls back to the server's time zone.
 - Biome GritQL plugins: use non-capturing groups `(?:…)` in regex patterns, not `(…)` — a
   capturing group binds a Grit variable and the plugin errors on every file.
+- Prisma 7: use the `prisma-client` generator with `moduleFormat = "esm"` and
+  `importFileExtension = "ts"`, not `prisma-client-js` — its generated `.ts` client then runs
+  under Node 24 type stripping with no build step.
+- Prisma 7 config: set `datasource.url` in `prisma.config.ts` only when `DATABASE_URL` is set,
+  not with `env("DATABASE_URL")` — `env()` throws when the variable is missing, which breaks
+  `prisma generate` on a fresh install.
 
 ## Domain Principles
 
