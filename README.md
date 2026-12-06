@@ -17,17 +17,24 @@ AI assistant. A modern, transparent alternative to tools like Bet Baza.
 
 ```bash
 pnpm install
-pnpm dev         # api :3001, worker, web :3000 (watch mode)
+pnpm db:up       # start local PostgreSQL 17 (Docker Compose) and wait until it is healthy
+pnpm db:migrate  # apply Prisma migrations to DATABASE_URL
+pnpm dev         # api :3001, worker, web :3000 (watch mode); needs pnpm db:up
 pnpm typecheck   # TypeScript 7 in every package
 pnpm lint        # Biome: format, lint, import order (`pnpm format` fixes)
 pnpm boundaries  # dependency-cruiser: ADR-003 import rules
 pnpm test        # Vitest across apps and packages
+pnpm test:integration  # *.int.test.ts against the smartbet_test database; needs pnpm db:up
 pnpm build       # production build of the web app
 pnpm check       # agent layout + docs checks
+pnpm db:migrate:new <name>  # create a migration from schema changes, without applying it
+pnpm db:down     # stop PostgreSQL; data stays in the Docker volume
 ```
 
-CI runs all of these except `dev`. The worker starts its job queue only when `DATABASE_URL` is
-set. api and worker run TypeScript directly on Node 24, with no build step.
+CI runs `check`, `lint`, `typecheck`, `boundaries`, `test`, `test:integration` and `build`, with
+PostgreSQL as a service container. api and worker require `DATABASE_URL` (see `.env.example`). The
+Prisma schema and migrations live in `packages/core/prisma/`; `pnpm install` generates the client.
+api and worker run TypeScript directly on Node 24, with no build step.
 
 ## Working with agents
 

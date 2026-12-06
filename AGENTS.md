@@ -110,6 +110,12 @@ upgrade makes it wrong. Until scoped files exist, rules go here:
   `register()` — Next logs the error and keeps serving 500s.
 - Zod 4 `z.url()`: pass `protocol` (e.g. `/^https?$/`), not a bare `z.url()` — it accepts any
   scheme, so `api:3001` passes.
+- Prisma 7: use the `prisma-client` generator with `moduleFormat = "esm"` and
+  `importFileExtension = "ts"`, not `prisma-client-js` — its generated `.ts` client then runs
+  under Node 24 type stripping with no build step.
+- Prisma 7 config: set `datasource.url` in `prisma.config.ts` only when `DATABASE_URL` is set,
+  not with `env("DATABASE_URL")` — `env()` throws when the variable is missing, which breaks
+  `prisma generate` on a fresh install; Prisma 7 no longer reads `.env` itself.
 
 ## Domain Principles
 

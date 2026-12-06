@@ -11,6 +11,8 @@ out/
 coverage/
 *.tsbuildinfo
 next-env.d.ts
+# Prisma client, generated on install
+packages/core/src/generated/
 
 # Environment
 .env

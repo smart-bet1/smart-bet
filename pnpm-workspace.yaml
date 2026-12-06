@@ -10,3 +10,8 @@ packageExtensions:
   dependency-cruiser:
     dependencies:
       typescript: 6.0.3
+
+# Prisma's install scripts fetch its engines; pnpm blocks dependency build scripts by default.
+allowBuilds:
+  "@prisma/engines": true
+  prisma: true
