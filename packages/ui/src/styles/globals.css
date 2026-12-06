@@ -1,0 +1,144 @@
+/*
+ * Design tokens: the only place in the code base that holds colour values
+ * (scripts/check-colors.mjs). Light is B1, dark is B3. Values are hex so
+ * scripts/design-tokens.test.ts can check WCAG AA contrast for every text pair.
+ */
+@import "tailwindcss";
+
+/* Workspace packages sit in node_modules, which Tailwind does not scan on its own. */
+@source "../";
+
+/* `dark:` utilities still apply inside a nested `.light` subtree; tokens are what switch there. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* No Tailwind palette: a colour exists only as a token below, so `bg-green-600` builds nothing. */
+@theme {
+  --color-*: initial;
+}
+
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-header: var(--header);
+  --color-header-foreground: var(--header-foreground);
+  --color-row-alt: var(--row-alt);
+  --color-row-current: var(--row-current);
+  --color-row-current-foreground: var(--row-current-foreground);
+  --color-win: var(--win);
+  --color-win-foreground: var(--win-foreground);
+  --color-positive: var(--positive);
+  --color-negative: var(--negative);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
+}
+
+/*
+ * `.light` lets a subtree show the light theme inside a dark page (the /dev/ui side-by-side view).
+ * primary is the blue accent (active tab, primary action); accent stays shadcn's neutral hover.
+ */
+:root,
+.light {
+  color-scheme: light;
+  --radius: 0.375rem;
+  --background: #ffffff;
+  --foreground: #09090b;
+  --card: #ffffff;
+  --card-foreground: #09090b;
+  --popover: #ffffff;
+  --popover-foreground: #09090b;
+  --muted: #f4f4f5;
+  --muted-foreground: #52525b;
+  --border: #e4e4e7;
+  --border-strong: #d4d4d8;
+  --input: #d4d4d8;
+  --ring: #2563eb;
+  --primary: #2563eb;
+  --primary-foreground: #ffffff;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #09090b;
+  --accent: #f4f4f5;
+  --accent-foreground: #09090b;
+  --destructive: #b91c1c;
+  --destructive-foreground: #ffffff;
+  --header: #f4f4f5;
+  --header-foreground: #09090b;
+  --row-alt: #fafafa;
+  --row-current: #eff6ff;
+  --row-current-foreground: #09090b;
+  --win: #15803d;
+  --win-foreground: #ffffff;
+  --positive: #15803d;
+  --negative: #b91c1c;
+  --warning: #fef3c7;
+  --warning-foreground: #92400e;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #0a0a0a;
+  --foreground: #fafafa;
+  --card: #171717;
+  --card-foreground: #fafafa;
+  --popover: #171717;
+  --popover-foreground: #fafafa;
+  --muted: #262626;
+  --muted-foreground: #a1a1aa;
+  --border: #27272a;
+  --border-strong: #3f3f46;
+  --input: #3f3f46;
+  --ring: #3b82f6;
+  --primary: #2563eb;
+  --primary-foreground: #ffffff;
+  --secondary: #262626;
+  --secondary-foreground: #fafafa;
+  --accent: #262626;
+  --accent-foreground: #fafafa;
+  --destructive: #b91c1c;
+  --destructive-foreground: #ffffff;
+  --header: #262626;
+  --header-foreground: #fafafa;
+  --row-alt: #141414;
+  --row-current: #172554;
+  --row-current-foreground: #fafafa;
+  --win: #15803d;
+  --win-foreground: #ffffff;
+  --positive: #4ade80;
+  --negative: #f87171;
+  --warning: #451a03;
+  --warning-foreground: #fcd34d;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  body {
+    /* Tabular numerals everywhere: odds, ROI and counts line up in columns. */
+    @apply bg-background font-sans text-foreground tabular-nums antialiased;
+  }
+}
