@@ -47,12 +47,14 @@ Run the smallest checks that prove each criterion, then the full gate (`pnpm che
 they exist, typecheck/test/build). Record exactly what ran and its result. Failing or skipped
 checks are reported as such.
 
-Independent review, before every PR that changes code or configuration:
+Independent review, before opening a PR and before pushing a non-trivial update to it, for any
+change outside `docs/` (agent instructions and skills count):
 
-- Run the `code-reviewer` subagent on the whole diff. Give it the issue's goal and acceptance
-  criteria, not your own reasoning or conclusions.
-- Fix every `blocker` and `should-fix` finding, or state in the PR why one is not fixed. Re-run
-  the checks, and the reviewer, until no `blocker` is left.
+- Run the `code-reviewer` subagent on the whole diff as a new subagent, not a fork, so it starts
+  without your context. Give it the issue's goal and acceptance criteria, not your own reasoning.
+- Fix every `blocker`. Fix every `should-fix`, or say in the PR why it is not fixed. Re-run the
+  checks, then the reviewer once more. If blockers remain after the second round, stop and ask
+  the user.
 
 Further required reviews before the PR is marked ready:
 

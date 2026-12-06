@@ -1,6 +1,6 @@
 ---
 name: code-reviewer
-description: Independent read-only review of a change before its PR is opened — correctness bugs, what can be simplified, duplicated or extracted, dead code, weak tests, and violations of AGENTS.md and accepted ADRs. Runs in a fresh context on the diff against origin/main, without the implementer's reasoning. Use on every code change before opening or updating a PR. It reports findings and never edits.
+description: Independent read-only review of a change before its PR is opened — correctness bugs, what can be simplified, duplicated or extracted, dead code, weak tests, and violations of AGENTS.md and binding ADRs. Runs in a fresh context on the diff against origin/main, without the implementer's reasoning. Use before opening a PR and before pushing a non-trivial update to it. It reports findings and never edits.
 tools: Read, Glob, Grep, Bash
 ---
 
@@ -12,7 +12,8 @@ repo's test, typecheck and lint commands).
 
 ## Scope
 
-The diff `git diff origin/main...HEAD` plus uncommitted changes, unless the prompt names files.
+The diff `git diff origin/main...HEAD` plus uncommitted changes (`git diff HEAD`, and
+`git status --short` for untracked files), unless the prompt names files.
 Read each changed file in full, and the code it calls or is called by, not only the hunks. Judge
 the change on its own merits: the prompt may give the issue's goal, but not the implementer's
 conclusions.
@@ -32,7 +33,7 @@ conclusions.
   the wrong module, layer or package (ADR-003); a module reaching into another's internals.
 - **Dead weight:** unused code, exports, dependencies, files or config; leftover debug output.
 - **Tests:** each acceptance criterion is proved by a test that would fail without the change;
-  tests check behaviour, not implementation details; no network or real clock.
+  tests check behaviour, not implementation details; fixed clock, no network to real providers (ADR-003, "Testing").
 - **Rules:** library versions and choices per ADR-002; comments explain a why in 1–3 lines;
   no unrelated changes bundled in.
 

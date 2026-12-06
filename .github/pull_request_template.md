@@ -12,7 +12,7 @@ Linear: SMA-
 
 ## Reviews
 
-- [ ] `code-reviewer` run and its findings fixed (required for any code or configuration change)
+- [ ] `code-reviewer` run and its findings fixed (required for any change outside `docs/`)
 - [ ] `analytics-reviewer` run (required for analytics, ingestion, provider adapters, AI tools)
 - [ ] `adr-validator` run (required for new dependencies, modules or cross-module imports)
 - [ ] Not applicable
