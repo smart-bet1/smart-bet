@@ -9,7 +9,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@smart-bet/core": "workspace:*",
-    "pg-boss": "12.40.0"
+    "@smart-bet/core": "workspace:*"
   }
 }

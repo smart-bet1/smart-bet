@@ -16,6 +16,7 @@ describe("parseConfig", () => {
       apiPort: 3001,
       databaseUrl,
       smallSampleThreshold: 10,
+      logLevel: "info",
       flags: { newBacktestEngine: false },
     });
   });
@@ -32,12 +33,14 @@ describe("parseConfig", () => {
         API_PORT: "4000",
         DATABASE_URL: "postgresql://other:secret@db.internal:6543/smartbet",
         SMALL_SAMPLE_THRESHOLD: "30",
+        LOG_LEVEL: "debug",
         FLAG_NEW_BACKTEST_ENGINE: "true",
       }),
     ).toEqual({
       apiPort: 4000,
       databaseUrl: "postgresql://other:secret@db.internal:6543/smartbet",
       smallSampleThreshold: 30,
+      logLevel: "debug",
       flags: { newBacktestEngine: true },
     });
   });
@@ -66,6 +69,10 @@ describe("parseConfig", () => {
     expect(() => parse({ DATABASE_URL: "mysql://localhost/db" })).toThrow(
       /DATABASE_URL: expected a postgres:\/\/ URL/,
     );
+  });
+
+  it.each(["verbose", "INFO", "30"])("rejects LOG_LEVEL=%j and names the variable", (value) => {
+    expect(() => parse({ LOG_LEVEL: value })).toThrow(/LOG_LEVEL: expected one of fatal, error/);
   });
 
   it("rejects a flag value other than true or false", () => {

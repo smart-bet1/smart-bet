@@ -19,15 +19,19 @@ export function createFlagReader({ apiUrl, fetch: get = fetch, now = Date.now }:
   let pending: Promise<WebFlags | undefined> | undefined;
 
   const load = async (): Promise<WebFlags | undefined> => {
+    // One ID per API call, not per page: the answer is cached and shared between pages. The API
+    // logs it, so a failure printed here can be matched with the API's log lines.
+    const requestId = crypto.randomUUID();
     try {
       const res = await get(new URL("/flags", apiUrl), {
         cache: "no-store",
+        headers: { "x-request-id": requestId },
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       if (!res.ok) throw new Error(`GET /flags answered ${res.status}`);
       return webFlagsSchema.parse(await res.json());
     } catch (error) {
-      console.error("flags unavailable; every flag counts as off", error);
+      console.error(`flags unavailable (requestId ${requestId}); every flag counts as off`, error);
       return undefined;
     }
   };
