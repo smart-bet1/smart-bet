@@ -1,11 +1,14 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { gotoHydrated, ru } from "./support.ts";
 
-// The data grid on /dev/ui/grid. ?perf=plain renders only the 1,000-row grid with every row in
-// the DOM, ?perf=virtual the same grid with row windowing. The demo rows are seeded, but the
-// tests assert properties (every row matches, the order holds), not particular values.
+// The 1,000-row data grid on /dev/ui/grid?perf=virtual, with row windowing: only the rows in
+// view are in the DOM, which keeps each test fast in every engine. The demo rows are seeded, but
+// the tests assert properties (every row matches, the order holds), not particular values.
 
+const PAGE = "/dev/ui/grid?perf=virtual";
 const ROW_COUNT = 1000;
+// The header row and the filter row; aria-rowcount and aria-rowindex count them.
+const HEADER_ROWS = 2;
 const t = ru.DevUiGridPage;
 
 function grid(page: Page): Locator {
@@ -16,7 +19,7 @@ function dataRows(table: Locator): Locator {
   return table.locator("tbody tr[data-row]");
 }
 
-/** Raw cell values of a column: a numeric cell's title holds its value, others their text. */
+/** Raw values of a column in the rendered rows: a numeric cell's title holds its value. */
 async function columnValues(table: Locator, header: string): Promise<string[]> {
   const index = await table
     .getByRole("columnheader", { name: header, exact: true })
@@ -31,29 +34,57 @@ async function columnValues(table: Locator, header: string): Promise<string[]> {
   );
 }
 
+/** Waits until the grid holds `count` rows in all and every one of them is rendered. */
+async function expectAllRowsRendered(table: Locator, count: number): Promise<void> {
+  await expect(table).toHaveAttribute("aria-rowcount", String(count + HEADER_ROWS));
+  await expect(dataRows(table)).toHaveCount(count);
+}
+
+async function scrollTo(table: Locator, where: "top" | "bottom"): Promise<void> {
+  await table
+    .locator("xpath=..")
+    .evaluate(
+      (element, to) => element.scrollTo({ top: to === "top" ? 0 : element.scrollHeight }),
+      where,
+    );
+  const edge = where === "top" ? dataRows(table).first() : dataRows(table).last();
+  const index = where === "top" ? HEADER_ROWS + 1 : HEADER_ROWS + ROW_COUNT;
+  await expect(edge).toHaveAttribute("aria-rowindex", String(index));
+}
+
+const inOrder = (values: number[], dir: 1 | -1) =>
+  values.slice(1).every((value, i) => ((values[i] ?? value) - value) * dir <= 0);
+
 test.describe("filters, sorting and density", () => {
   test.beforeEach(async ({ page }) => {
-    await gotoHydrated(page, "/dev/ui/grid?perf=plain");
-    await expect(dataRows(grid(page))).toHaveCount(ROW_COUNT);
+    await gotoHydrated(page, PAGE);
+    await expect(grid(page)).toHaveAttribute("aria-rowcount", String(ROW_COUNT + HEADER_ROWS));
   });
 
   test("an odds prefix filter and a select filter keep only matching rows", async ({ page }) => {
     const table = grid(page);
     const win1 = table.getByRole("textbox", { name: t.columns.win1, exact: true });
+    const total = async () => Number(await table.getAttribute("aria-rowcount")) - HEADER_ROWS;
 
-    // "2.1" keeps odds from 2.1 up to, not including, 2.2.
+    // "2.1" keeps odds from 2.1 up to, not including, 2.2. So few rows match that all render.
     await win1.fill("2.1");
-    await expect(dataRows(table)).not.toHaveCount(ROW_COUNT);
-    const odds = await columnValues(table, t.columns.win1);
-    expect(odds.length).toBeGreaterThan(0);
-    for (const value of odds) expect(value).toMatch(/^2\.1\d*$/);
+    await expect(table).not.toHaveAttribute("aria-rowcount", String(ROW_COUNT + HEADER_ROWS));
+    const matching = await total();
+    expect(matching).toBeGreaterThan(0);
+    await expectAllRowsRendered(table, matching);
+    for (const value of await columnValues(table, t.columns.win1)) {
+      expect(value).toMatch(/^2\.1\d*$/);
+    }
 
     const league = table.getByRole("combobox", { name: t.columns.league });
     await league.selectOption("eng");
-    await expect(dataRows(table)).not.toHaveCount(odds.length);
-    const leagues = await columnValues(table, t.columns.league);
-    expect(leagues.length).toBeGreaterThan(0);
-    for (const value of leagues) expect(value).toBe(t.leagues.eng);
+    await expect(table).not.toHaveAttribute("aria-rowcount", String(matching + HEADER_ROWS));
+    const inLeague = await total();
+    expect(inLeague).toBeGreaterThan(0);
+    await expectAllRowsRendered(table, inLeague);
+    for (const value of await columnValues(table, t.columns.league)) {
+      expect(value).toBe(t.leagues.eng);
+    }
     for (const value of await columnValues(table, t.columns.win1)) {
       expect(value).toMatch(/^2\.1\d*$/);
     }
@@ -61,31 +92,39 @@ test.describe("filters, sorting and density", () => {
     // Escape clears a filter.
     await league.press("Escape");
     await expect(league).toHaveValue("");
-    await expect(dataRows(table)).toHaveCount(odds.length);
+    await expectAllRowsRendered(table, matching);
 
     // An unreadable prefix is marked and not applied.
     await win1.fill("2..1");
     await expect(win1).toHaveAttribute("aria-invalid", "true");
-    await expect(dataRows(table)).toHaveCount(ROW_COUNT);
+    await expect(table).toHaveAttribute("aria-rowcount", String(ROW_COUNT + HEADER_ROWS));
   });
 
   test("a column sorts ascending, then descending", async ({ page }) => {
     const table = grid(page);
     const header = table.getByRole("columnheader", { name: t.columns.win1, exact: true });
-    const asNumbers = async () => (await columnValues(table, t.columns.win1)).map(Number);
+    const shown = async () => (await columnValues(table, t.columns.win1)).map(Number);
 
+    // The rows at the top and at the bottom of the list are each in order, and the top ones
+    // come first. Unsorted, the seeded odds fail all three.
     await header.getByRole("button").click();
     await expect(header).toHaveAttribute("aria-sort", "ascending");
-    const ascending = await asNumbers();
-    expect(ascending).toHaveLength(ROW_COUNT);
-    expect(ascending).toEqual([...ascending].sort((a, b) => a - b));
-    expect(ascending[0]).toBeLessThan(ascending.at(-1) ?? 0);
+    const top = await shown();
+    await scrollTo(table, "bottom");
+    const bottom = await shown();
+    expect(inOrder(top, 1), `top rows ${top}`).toBe(true);
+    expect(inOrder(bottom, 1), `bottom rows ${bottom}`).toBe(true);
+    expect(top.at(-1)).toBeLessThanOrEqual(bottom[0] ?? Number.NaN);
+    expect(top[0]).toBeLessThan(bottom.at(-1) ?? Number.NaN);
 
+    await scrollTo(table, "top");
     await header.getByRole("button").click();
     await expect(header).toHaveAttribute("aria-sort", "descending");
-    const descending = await asNumbers();
-    expect(descending).toEqual([...ascending].sort((a, b) => b - a));
-    expect(descending[0]).toBeGreaterThan(descending.at(-1) ?? 0);
+    await expect.poll(async () => (await shown())[0]).toBe(bottom.at(-1));
+    const first = await shown();
+    expect(inOrder(first, -1), `top rows ${first}`).toBe(true);
+    await scrollTo(table, "bottom");
+    expect((await shown()).at(-1)).toBe(top[0]);
   });
 
   test("the density toggle switches row height and is remembered", async ({ page }) => {
@@ -106,7 +145,7 @@ test.describe("filters, sorting and density", () => {
     await expect(page.locator("html")).toHaveAttribute("data-grid-density", "comfortable");
     await expect.poll(rowHeight).toBeGreaterThan(compactHeight);
 
-    await gotoHydrated(page, "/dev/ui/grid?perf=plain");
+    await gotoHydrated(page, PAGE);
     await expect(comfortable).toHaveAttribute("aria-pressed", "true");
     await expect.poll(rowHeight).toBeGreaterThan(compactHeight);
   });
@@ -167,12 +206,12 @@ function layoutFaults(table: Locator): Promise<string[]> {
 test("virtualised rows keep the scroll height and stay aligned with the header", async ({
   page,
 }) => {
-  await gotoHydrated(page, "/dev/ui/grid?perf=virtual");
+  await gotoHydrated(page, PAGE);
   await expect(page.getByRole("checkbox", { name: t.virtualize })).toBeChecked();
   const table = grid(page);
   const scroll = table.locator("xpath=..");
   // Header row, filter row and every data row, though only a window of them is rendered.
-  await expect(table).toHaveAttribute("aria-rowcount", String(ROW_COUNT + 2));
+  await expect(table).toHaveAttribute("aria-rowcount", String(ROW_COUNT + HEADER_ROWS));
   await expect.poll(() => dataRows(table).count()).toBeLessThan(ROW_COUNT / 4);
   await expect.poll(() => layoutFaults(table)).toEqual([]);
 

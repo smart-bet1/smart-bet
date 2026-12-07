@@ -1,8 +1,9 @@
 import type { FullConfig } from "@playwright/test";
 
 // Global setup: `next dev` compiles a route on its first request, which can take longer than a
-// test's budget on a CI runner. Requesting each tested page once moves that wait here.
-const PAGES = ["/dev/ui/grid", "/dev/ui/rates"];
+// test's budget on a CI runner. Requesting the grid page once moves that wait here; the web
+// server's readiness URL already compiled /dev/ui/rates.
+const PAGES = ["/dev/ui/grid"];
 
 export default async function warmUp(config: FullConfig): Promise<void> {
   const baseURL = config.projects[0]?.use.baseURL;

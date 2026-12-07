@@ -6,6 +6,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 // Not 3000: a `pnpm dev` there may serve another checkout. A taken port fails the run. An IPv4
 // address, not localhost: browsers resolve localhost differently and could reach another server.
+// Next allows one dev server per directory, so stop a `pnpm dev` in this checkout first.
 const HOST = "127.0.0.1";
 const PORT = 3100;
 const BASE_URL = `http://${HOST}:${PORT}`;
