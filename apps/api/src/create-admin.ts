@@ -1,4 +1,4 @@
-// Operator command that creates an admin account: `pnpm --filter @smart-bet/api create-admin
+// Operator command that creates an admin account: `pnpm --filter @smart-bet/api run create-admin
 // --email admin@example.com`, then type the password (or pipe it on stdin). Admins are never
 // created over HTTP. Needs only the database; works while the accounts flag is off.
 import { createInterface } from "node:readline/promises";

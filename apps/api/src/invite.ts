@@ -1,5 +1,5 @@
 // Operator command that emails an invite to register as a user: `pnpm --filter @smart-bet/api
-// invite --email someone@example.com --access-until 2027-01-31`. The account's access lasts
+// run invite --email someone@example.com --access-until 2027-01-31`. The account's access lasts
 // through the end of that day in UTC. Same path as the admin route, audited with no actor; the
 // token is never printed, it only travels in the mail. Refuses without a mail transport, while the
 // accounts flag is off, or with a past date, before anything is written.
