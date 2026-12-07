@@ -73,5 +73,6 @@ These are binding for product and code; `AGENTS.md` repeats them for agents.
   processing options.
 - Pricing and the free-tier boundary.
 - Final product name.
-- Small-sample threshold: below how many bets or matches a rate is flagged.
+- Small-sample threshold: whether the v1 value (the `SMALL_SAMPLE_THRESHOLD` default) changes after
+  the beta. One threshold covers bets and matches alike.
 - Confidence intervals: whether to show them, which method and level.
