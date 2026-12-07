@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dateRangeValue, isEmptyFilterValue, withFilterValue } from "./filters.ts";
+import { dateRangeValue, withFilterValue } from "./filters.ts";
 
 describe("withFilterValue", () => {
   it("adds and replaces a column's value, leaving the others", () => {
@@ -24,22 +24,19 @@ describe("withFilterValue", () => {
     });
   });
 
+  it("keeps whitespace and a range with only a start: they are not empty", () => {
+    expect(withFilterValue({}, "home", " ")).toEqual({ home: " " });
+    expect(withFilterValue({}, "date", { from: "2026-01-01", to: "" })).toEqual({
+      date: { from: "2026-01-01", to: "" },
+    });
+  });
+
   it("does not keep a column whose filter was never set", () => {
     expect(withFilterValue({}, "home", "")).toEqual({});
   });
 });
 
-describe("isEmptyFilterValue and dateRangeValue", () => {
-  it.each([
-    [undefined, true],
-    ["", true],
-    [" ", false],
-    [{ from: "", to: "" }, true],
-    [{ from: "2026-01-01", to: "" }, false],
-  ])("%j is empty: %s", (value, empty) => {
-    expect(isEmptyFilterValue(value)).toBe(empty);
-  });
-
+describe("dateRangeValue", () => {
   it("reads a missing or text value as an empty range", () => {
     expect(dateRangeValue(undefined)).toEqual({ from: "", to: "" });
     expect(dateRangeValue("2")).toEqual({ from: "", to: "" });

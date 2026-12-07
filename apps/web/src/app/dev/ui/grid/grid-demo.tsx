@@ -1,6 +1,6 @@
 "use client";
 
-import { isOddsInPrefixRange, parseOddsPrefix } from "@smart-bet/analytics";
+import { compareDecimal, isOddsInPrefixRange, parseOddsPrefix } from "@smart-bet/analytics";
 import {
   DataGrid,
   type DataGridColumn,
@@ -120,8 +120,14 @@ function matches(
   });
 }
 
-// Odds here always have two decimals, so numeric collation orders them like decimals.
+// Odds sort by exact decimal value; text (teams, scores, ISO dates) by numeric-aware collation.
 const collator = new Intl.Collator("ru", { numeric: true });
+
+function compareValues(column: DataGridColumn<DemoMatch>, a: DemoMatch, b: DemoMatch): number {
+  return column.filter?.type === "oddsPrefix"
+    ? compareDecimal(column.value(a), column.value(b))
+    : collator.compare(column.value(a), column.value(b));
+}
 
 function applyView(
   rows: readonly DemoMatch[],
@@ -133,9 +139,7 @@ function applyView(
   const sort = sorting[0];
   const column = columns.find((c) => c.id === sort?.id);
   if (sort === undefined || column === undefined) return filtered;
-  return filtered.sort(
-    (a, b) => collator.compare(column.value(a), column.value(b)) * (sort.desc ? -1 : 1),
-  );
+  return filtered.sort((a, b) => compareValues(column, a, b) * (sort.desc ? -1 : 1));
 }
 
 function DemoGrid({

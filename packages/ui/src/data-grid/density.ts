@@ -22,7 +22,8 @@ export const densityInitScript = `(function () {
     try {
       value = window.localStorage.getItem(key);
     } catch (e) {}
-    if (value === "compact" || value === "comfortable") root.dataset.gridDensity = value;
+    root.dataset.gridDensity =
+      value === "compact" || value === "comfortable" ? value : ${JSON.stringify(DEFAULT_DENSITY)};
   }
   apply();
   window.addEventListener("storage", function (event) {
@@ -30,43 +31,33 @@ export const densityInitScript = `(function () {
   });
 })();`;
 
-// The choice made on this page. When localStorage is blocked it is the only record of the
-// choice; otherwise it matches storage until another tab writes, which clears it.
-let pageChoice: Density | undefined;
-
 function parseDensity(value: string | null | undefined): Density | undefined {
   return DENSITIES.find((density) => density === value);
 }
 
-/** This page's choice, then localStorage, then what the init script applied, then the default. */
+/**
+ * The density on <html>: set by the init script from storage, then by each choice. It is also
+ * the only record of a choice when localStorage is blocked.
+ */
 export function readDensity(): Density {
-  if (pageChoice !== undefined) return pageChoice;
-  let stored: Density | undefined;
-  try {
-    stored = parseDensity(window.localStorage.getItem(DENSITY_STORAGE_KEY));
-  } catch {
-    // Storage is blocked; fall through to the attribute on <html>.
-  }
-  return stored ?? parseDensity(document.documentElement.dataset.gridDensity) ?? DEFAULT_DENSITY;
+  return parseDensity(document.documentElement.dataset.gridDensity) ?? DEFAULT_DENSITY;
 }
 
 export function chooseDensity(density: Density): void {
-  pageChoice = density;
   document.documentElement.dataset.gridDensity = density;
   try {
     window.localStorage.setItem(DENSITY_STORAGE_KEY, density);
   } catch {
-    // Storage is blocked: the page choice above still applies until the page reloads.
+    // Storage is blocked: the attribute still holds the choice until the page reloads.
   }
   window.dispatchEvent(new Event(CHANGE_EVENT));
 }
 
 /** Calls onChange when this page or another tab changes the density. */
 export function subscribeToDensity(onChange: () => void): () => void {
+  // The init script has already copied another tab's write to <html>: it listened first.
   const onStorage = (event: StorageEvent) => {
-    if (event.key !== DENSITY_STORAGE_KEY) return;
-    pageChoice = undefined;
-    onChange();
+    if (event.key === DENSITY_STORAGE_KEY) onChange();
   };
   window.addEventListener(CHANGE_EVENT, onChange);
   window.addEventListener("storage", onStorage);

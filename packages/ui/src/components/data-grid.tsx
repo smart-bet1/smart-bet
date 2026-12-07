@@ -113,6 +113,7 @@ type BaseProps<TRow> = {
   onSortingChange?: (sorting: DataGridSorting) => void;
   /** The filter row is shown only when the caller handles it. */
   filters?: DataGridFilterValues;
+  /** Keep it stable (useCallback) like labels: a new function re-renders the filter row. */
   onFiltersChange?: (filters: DataGridFilterValues) => void;
   /** Overrides the density chosen on this device. */
   density?: Density;
@@ -165,6 +166,8 @@ const CONTROL_SIZE = "h-(--grid-control-height) text-(length:--grid-font-size)";
 // Rows rendered before the first measurement and beyond each edge of the viewport.
 const FIRST_RENDER_ROWS = 60;
 const OVERSCAN_ROWS = 10;
+// Compact row height in px, until a real row is measured.
+const ESTIMATED_ROW_HEIGHT = 28;
 
 export function DataGrid<TRow extends RowData>(props: DataGridProps<TRow>) {
   const {
@@ -512,15 +515,19 @@ function useRowWindow({
     paddingBottom: 0,
   }));
 
+  const rowHeightRef = useRef(ESTIMATED_ROW_HEIGHT);
+
   const update = useCallback(() => {
     const scroll = scrollRef.current;
     const body = bodyRef.current;
     if (!enabled || scroll === null || body === null) return;
-    // Measured, not assumed: the row height follows the density CSS.
-    const rowHeight = body.querySelector("tr[data-row]")?.getBoundingClientRect().height ?? 0;
+    // Measured, not assumed: the row height follows the density CSS. With no row on screen
+    // (an empty grid), the last height measured still stands.
+    const measured = body.querySelector("tr[data-row]")?.getBoundingClientRect().height ?? 0;
+    if (measured > 0) rowHeightRef.current = measured;
     const next = visibleRows({
       rowCount,
-      rowHeight: rowHeight > 0 ? rowHeight : 1,
+      rowHeight: rowHeightRef.current,
       scrollTop: scroll.scrollTop,
       viewportHeight: scroll.clientHeight,
       bodyOffset: body.offsetTop,
@@ -581,7 +588,8 @@ type FilterRowProps<TRow> = {
   labels: DataGridLabels;
 };
 
-// Memoised: scrolling re-renders the grid, but the filter row only changes with its values.
+// Memoised: scrolling re-renders the grid, but the filter row only changes with its values,
+// labels or the caller's onFiltersChange, so callers keep the latter two stable.
 const FilterRow = memo(function FilterRow<TRow>({
   ariaRowIndex,
   columns,

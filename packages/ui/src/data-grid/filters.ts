@@ -19,7 +19,7 @@ export type DataGridFilterValues = Readonly<Record<string, DataGridFilterValue>>
 
 export const EMPTY_DATE_RANGE: DateRangeFilterValue = { from: "", to: "" };
 
-export function isEmptyFilterValue(value: DataGridFilterValue | undefined): boolean {
+function isEmptyFilterValue(value: DataGridFilterValue | undefined): boolean {
   if (value === undefined) return true;
   return typeof value === "string" ? value === "" : value.from === "" && value.to === "";
 }
