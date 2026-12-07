@@ -18,8 +18,10 @@ drafting.
 3. **Pick the level.**
    - *Feature* — a user-visible outcome (e.g. "Strategy backtest page"). Parent issue; no code
      starts from it directly.
-   - *Task* — one atomic, independently mergeable slice: one branch, one PR, ideally under a day of
-     agent work. Child of a Feature unless it is genuinely standalone (infra, chore, bug).
+   - *Task* — one atomic, independently mergeable slice: one branch, one PR of at most 40 changed
+     files (AGENTS.md, "Safe Delivery"), ideally under a day of agent work. If a task would touch
+     more, split it before it starts (e.g. API and contracts first, UI next). Child of a Feature
+     unless it is genuinely standalone (infra, chore, bug).
    - *Bug* — observed vs expected behavior with reproduction.
    - *Spike* — time-boxed research whose output is a decision, an ADR draft or follow-up issues,
      not production code.
