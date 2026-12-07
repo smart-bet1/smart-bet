@@ -106,6 +106,7 @@ describe("createFlagReader", () => {
 
     await vi.advanceTimersByTimeAsync(2_000);
     expect(await answer).toBe(false);
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("(TimeoutError, requestId "));
   });
 
   it("with the API down, asks it and warns once per 30 seconds, in one line", async () => {
@@ -162,7 +163,13 @@ describe("createFlagReader", () => {
   });
 
   it("treats a malformed answer as every flag off", async () => {
-    const reader = createFlagReader({ apiUrl: api, fetch: respond({ newBacktestEngine: "yes" }) });
+    const fetch = respond({ newBacktestEngine: "yes" });
+    const reader = createFlagReader({ apiUrl: api, fetch, now: () => 0 });
     expect(await reader.isOn("newBacktestEngine")).toBe(false);
+    expect(await reader.isOn("newBacktestEngine")).toBe(false);
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining("(malformed answer, requestId "),
+    );
   });
 });
