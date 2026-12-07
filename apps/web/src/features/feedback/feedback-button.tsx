@@ -40,7 +40,9 @@ export function FeedbackButton() {
   const [status, setStatus] = useState<Status>(EDITING);
   // Read when a send completes, which may be after the dialog was closed.
   const openRef = useRef(false);
-  // Always mounted, so a screen reader hears "sent" even when the dialog is already closed.
+  // Live regions stay mounted and are filled, so screen readers announce the change: one in the
+  // dialog, and one outside it for a send that completes after the dialog was closed (an open
+  // dialog hides the rest of the page from assistive technology).
   const [announcement, setAnnouncement] = useState("");
 
   const reset = () => {
@@ -72,9 +74,9 @@ export function FeedbackButton() {
       }),
     }).catch((): { ok: false; error: SendError } => ({ ok: false, error: "unexpected" }));
     if (!result.ok) return setStatus({ kind: "editing", error: result.error });
+    if (openRef.current) return setStatus({ kind: "sent" });
     setAnnouncement(t("sent"));
-    if (openRef.current) setStatus({ kind: "sent" });
-    else reset();
+    reset();
   };
 
   return (
@@ -93,15 +95,15 @@ export function FeedbackButton() {
             <DialogTitle>{t("title")}</DialogTitle>
             <DialogDescription>{t("description")}</DialogDescription>
           </DialogHeader>
+          <p role="status" className="text-sm empty:sr-only">
+            {status.kind === "sent" ? t("sent") : ""}
+          </p>
           {status.kind === "sent" ? (
-            <>
-              <p className="text-sm">{t("sent")}</p>
-              <DialogFooter>
-                <DialogClose asChild>
-                  <Button>{t("close")}</Button>
-                </DialogClose>
-              </DialogFooter>
-            </>
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button>{t("close")}</Button>
+              </DialogClose>
+            </DialogFooter>
           ) : (
             <form onSubmit={submit} className="flex flex-col gap-4">
               <div className="flex flex-col gap-1.5">
