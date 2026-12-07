@@ -6,7 +6,7 @@ import {
 } from "@smart-bet/contracts";
 import { loadConfigOrExit } from "@smart-bet/core/platform/config";
 import { afterAll, describe, expect, it } from "vitest";
-import { ACCESS_UNTIL, createTestApp, WEB_ORIGIN } from "./test-access.ts";
+import { ACCESS_UNTIL, createTestApp, NOW, WEB_ORIGIN } from "./test-access.ts";
 
 const databaseUrl = loadConfigOrExit().databaseUrl;
 const { app, db, access } = createTestApp({ databaseUrl });
@@ -133,6 +133,17 @@ describe("POST /api/feedback", () => {
     expect(row.url).toHaveLength(FEEDBACK_URL_MAX_LENGTH);
     expect(row.filters).toEqual({ sport: "football" });
     expect(row.truncated).toBe(true);
+  });
+
+  it("accepts feedback from a user whose access has ended", async () => {
+    const expired = await signedIn("user");
+    // The test app's clock is fixed at NOW: access ending then has ended.
+    await db.user.update({ where: { id: expired.id }, data: { accessUntil: NOW } });
+    const me = await call("/api/me/entitlements", { method: "GET", cookie: expired.cookie });
+    expect(await me.json()).toEqual({ features: { data: false } });
+
+    const res = await call("/api/feedback", { cookie: expired.cookie, body: feedback() });
+    expect(res.status).toBe(201);
   });
 
   it("answers 401 without a session", async () => {

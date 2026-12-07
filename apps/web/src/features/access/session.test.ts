@@ -61,8 +61,12 @@ describe("requireActiveAccount", () => {
     vi.stubGlobal("fetch", get);
     expect(await requireActiveAccount()).toEqual(session);
     expect(redirect).not.toHaveBeenCalled();
-    const [, init] = get.mock.calls[1] as unknown as [URL, RequestInit];
-    expect(new Headers(init.headers).get("cookie")).toBe("session=abc");
+    // Both calls go out with the browser's cookie, though a page render has no Origin.
+    expect(get).toHaveBeenCalledTimes(2);
+    for (const [url, init] of get.mock.calls as unknown as [URL | string, RequestInit][]) {
+      expect(new Headers(init.headers).get("cookie"), String(url)).toBe("session=abc");
+      expect(new Headers(init.headers).get("origin")).toBeNull();
+    }
   });
 
   it("fails rather than guess when the API cannot answer", async () => {
