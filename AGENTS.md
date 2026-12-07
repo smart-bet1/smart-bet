@@ -202,7 +202,7 @@ Source of truth: `docs/product/vision.md`.
 - Do not bundle unrelated changes, refactors or cleanup into one PR.
 - A PR changes at most 40 files (`pnpm check:pr-size`; `pnpm-lock.yaml` is not counted): larger
   PRs are too hard to review well. Split bigger work into issues whose PRs each build and pass on
-  their own. Only a person may approve an exception, with the GitHub label `pr-size:approved`.
+  their own. Only a person may approve an exception.
 
 ## Git Conventions
 

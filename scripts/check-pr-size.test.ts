@@ -33,9 +33,9 @@ function branch(count: number, extra: string[] = []) {
   git("commit", "--quiet", "-m", "change");
 }
 
-function check(approved = "false") {
+function check() {
   if (!root) throw new Error("call branch() first");
-  const args = [script, "--base", "main", "--cwd", root, "--approved", approved];
+  const args = [script, "--base", "main", "--cwd", root];
   const result = spawnSync(process.execPath, args, { encoding: "utf8" });
   return { status: result.status, output: result.stdout + result.stderr };
 }
@@ -92,10 +92,4 @@ describe("check-pr-size", () => {
     expect(result.stderr).toContain("cannot diff against nope");
   });
 
-  it("passes over the limit when a person approved it", () => {
-    branch(41);
-    const { status, output } = check("true");
-    expect(status).toBe(0);
-    expect(output).toContain("approved by label");
-  });
 });
