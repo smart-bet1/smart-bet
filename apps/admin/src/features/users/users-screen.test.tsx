@@ -20,7 +20,12 @@ vi.mock("next-intl", async (original) => ({
   useTranslations: lookup,
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
-vi.mock("./actions.ts", () => ({}));
+vi.mock("./actions.ts", () => ({
+  inviteUser: vi.fn(),
+  resendUserInvite: vi.fn(),
+  setLastDay: vi.fn(),
+  endAccess: vi.fn(),
+}));
 
 const { UsersScreen } = await import("./users-screen.tsx");
 

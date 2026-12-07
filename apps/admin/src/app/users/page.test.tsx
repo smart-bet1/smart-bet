@@ -56,11 +56,14 @@ describe("the users page", () => {
   });
 
   it("gives the screen today's UTC day, the earliest last day it offers", async () => {
-    listUsers.mockResolvedValue(page(null));
-    await render({});
-    expect(UsersScreen.mock.calls[0]?.[0]).toMatchObject({
-      today: new Date().toISOString().slice(0, 10),
-    });
+    vi.useFakeTimers({ now: new Date("2026-12-08T23:59:59Z") });
+    try {
+      listUsers.mockResolvedValue(page(null));
+      await render({});
+      expect(UsersScreen.mock.calls[0]?.[0]).toMatchObject({ today: "2026-12-08" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("shows the first page, with a link to the next one", async () => {

@@ -1,17 +1,22 @@
 import type { AdminUser } from "@smart-bet/contracts";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import messages from "../../../messages/ru.json" with { type: "json" };
 import { formatDay } from "../../i18n/format.ts";
+import { usersErrorKeys } from "./errors.ts";
 import {
+  errorMessageKey,
   initialScreen,
   type Notice,
   noticeMessage,
   type Outcome,
   outcomeOf,
+  prefilledDay,
+  refreshesAfter,
   type ScreenEvent,
   type ScreenState,
   screenReducer,
   type WriteAction,
+  writeFor,
 } from "./flow.ts";
 
 const row: AdminUser = {
@@ -91,6 +96,7 @@ describe("screenReducer", () => {
     );
     expect(state).toEqual({
       ...initialScreen,
+      invitesSent: 1,
       notice: { action: "invite", email: "ann@example.com", day: null },
     });
   });
@@ -179,5 +185,115 @@ describe("screenReducer", () => {
       { type: "submitted", target: "dialog" },
     );
     expect(state.dialog?.error).toBeNull();
+  });
+});
+
+describe("the invite form after a result", () => {
+  it("is drawn anew, empty, after each sent invite only", () => {
+    const sent = run(
+      { type: "submitted", target: "invite" },
+      { type: "settled", target: "invite", outcome: ok("invite") },
+    );
+    expect(sent.invitesSent).toBe(1);
+    const refusedAfter = run(
+      { type: "submitted", target: "invite" },
+      { type: "settled", target: "invite", outcome: refused },
+    );
+    expect(refusedAfter.invitesSent).toBe(0);
+    const dialogDone = run(
+      { type: "open", action: "endAccess", row },
+      { type: "settled", target: "dialog", outcome: ok("endAccess") },
+    );
+    expect(dialogDone.invitesSent).toBe(0);
+  });
+});
+
+describe("refreshesAfter", () => {
+  const stale = [
+    "accessAlreadyEnded",
+    "accessChangeConflict",
+    "inviteUsed",
+    "inviteReplaced",
+    "inviteNotFound",
+    "userNotFound",
+    "accountExists",
+  ];
+
+  it("reads the list again after a success", () => {
+    expect(refreshesAfter(ok("invite"))).toBe(true);
+  });
+
+  it.each(usersErrorKeys)("after %s: only when the list is out of date", (error) => {
+    expect(refreshesAfter({ ok: false, error })).toBe(stale.includes(error));
+  });
+
+  it("keeps the open dialog and its error, which a refresh does not touch", () => {
+    const state = run(
+      { type: "open", action: "endAccess", row },
+      { type: "submitted", target: "dialog" },
+      { type: "settled", target: "dialog", outcome: { ok: false, error: "accessAlreadyEnded" } },
+    );
+    expect(state.dialog?.error).toBe("accessAlreadyEnded");
+  });
+});
+
+describe("writeFor", () => {
+  const actions = () => ({
+    resendUserInvite: vi.fn(async () => ok("resend")),
+    setLastDay: vi.fn(async () => ok("setLastDay")),
+    endAccess: vi.fn(async () => ok("endAccess")),
+  });
+
+  it("sends a resend with the invite's ID and the typed day", async () => {
+    const calls = actions();
+    await writeFor({ action: "resend", row }, "2027-02-28", calls)();
+    expect(calls.resendUserInvite).toHaveBeenCalledWith("u1", "ann@example.com", "2027-02-28");
+    expect(calls.setLastDay).not.toHaveBeenCalled();
+    expect(calls.endAccess).not.toHaveBeenCalled();
+  });
+
+  it("sends a new last day with the account's ID and the typed day", async () => {
+    const calls = actions();
+    await writeFor({ action: "setLastDay", row }, "2027-03-31", calls)();
+    expect(calls.setLastDay).toHaveBeenCalledWith("u1", "ann@example.com", "2027-03-31");
+    expect(calls.resendUserInvite).not.toHaveBeenCalled();
+    expect(calls.endAccess).not.toHaveBeenCalled();
+  });
+
+  it("sends the end of access on confirmation, with no day", async () => {
+    const calls = actions();
+    await writeFor({ action: "endAccess", row }, "", calls)();
+    expect(calls.endAccess).toHaveBeenCalledWith("u1", "ann@example.com");
+    expect(calls.setLastDay).not.toHaveBeenCalled();
+  });
+
+  it("sends nothing until the returned write is run", () => {
+    const calls = actions();
+    writeFor({ action: "endAccess", row }, "", calls);
+    expect(calls.endAccess).not.toHaveBeenCalled();
+  });
+});
+
+describe("prefilledDay", () => {
+  it.each([
+    ["2027-01-31", "2027-01-31"],
+    ["2026-12-08", "2026-12-08"],
+    ["2026-12-07", undefined],
+    ["permanent", undefined],
+    ["none", undefined],
+  ])("%s with today 2026-12-08 → %s", (lastDay, expected) => {
+    expect(prefilledDay(lastDay, "2026-12-08")).toBe(expected);
+  });
+});
+
+describe("errorMessageKey", () => {
+  it("names the day as the invalid input in a dialog, which asks only for a day", () => {
+    expect(errorMessageKey("invalid", "dialog")).toBe("invalidDay");
+    expect(messages.Users.invalidDay).not.toMatch(/почт/i);
+  });
+
+  it("keeps every other error, and the invite form's invalid, as it is", () => {
+    expect(errorMessageKey("invalid", "invite")).toBe("errors.invalid");
+    expect(errorMessageKey("dayPassed", "dialog")).toBe("errors.dayPassed");
   });
 });

@@ -34,6 +34,8 @@ export type Dialog = {
 
 export type ScreenState = {
   notice: Notice | null;
+  /** Counts sent invites: the form is drawn anew, empty, after each one. */
+  invitesSent: number;
   invitePending: boolean;
   inviteError: UsersErrorKey | null;
   dialog: Dialog | null;
@@ -48,6 +50,7 @@ export type ScreenEvent =
 
 export const initialScreen: ScreenState = {
   notice: null,
+  invitesSent: 0,
   invitePending: false,
   inviteError: null,
   dialog: null,
@@ -82,6 +85,7 @@ export function screenReducer(state: ScreenState, event: ScreenEvent): ScreenSta
         return {
           ...state,
           notice: outcome.notice,
+          invitesSent: state.invitesSent + (event.target === "invite" ? 1 : 0),
           inviteError: null,
           invitePending: event.target === "invite" ? false : state.invitePending,
           dialog: event.target === "dialog" ? null : state.dialog,
@@ -106,4 +110,66 @@ export function noticeMessage(
       ? { key: "setLastDay.doneUnread", values: { email } }
       : { key: "setLastDay.done", values: { email, day: formatDay(day) } };
   return { key: `${action}.done`, values: { email } };
+}
+
+// Refusals that mean the list is out of date (someone else changed the row): the grid is read
+// again. A refusal of what the admin typed, or no answer at all, leaves it as it is.
+const STALE_LIST: ReadonlySet<UsersErrorKey> = new Set([
+  "accessAlreadyEnded",
+  "accessChangeConflict",
+  "inviteUsed",
+  "inviteReplaced",
+  "inviteNotFound",
+  "userNotFound",
+  "accountExists",
+]);
+
+/** Whether the grid should be read again after this outcome. */
+export const refreshesAfter = (outcome: Outcome): boolean =>
+  outcome.ok || STALE_LIST.has(outcome.error);
+
+/** The server actions a dialog can call. */
+export type DialogActions = {
+  resendUserInvite: (id: string, email: string, lastDay: string) => Promise<Outcome>;
+  setLastDay: (id: string, email: string, lastDay: string) => Promise<Outcome>;
+  endAccess: (id: string, email: string) => Promise<Outcome>;
+};
+
+/**
+ * The write a dialog sends when it is submitted: the day typed for resend and set-day; for end
+ * access, which is confirmed rather than filled in, none.
+ */
+export function writeFor(
+  dialog: Pick<Dialog, "action" | "row">,
+  day: string,
+  actions: DialogActions,
+): () => Promise<Outcome> {
+  const { id, email } = dialog.row;
+  switch (dialog.action) {
+    case "resend":
+      return () => actions.resendUserInvite(id, email, day);
+    case "setLastDay":
+      return () => actions.setLastDay(id, email, day);
+    case "endAccess":
+      return () => actions.endAccess(id, email);
+  }
+}
+
+/**
+ * The day a dialog's date input starts with: the row's last day (`YYYY-MM-DD`, or "permanent" or
+ * "none"), unless it is before `today`, which the input would refuse.
+ */
+export function prefilledDay(lastDay: string, today: string): string | undefined {
+  return /^\d{4}-\d{2}-\d{2}$/.test(lastDay) && lastDay >= today ? lastDay : undefined;
+}
+
+/**
+ * The message key under "Users" of an error where it is shown: a dialog asks only for a day, so
+ * its invalid input is the day.
+ */
+export function errorMessageKey(
+  error: UsersErrorKey,
+  where: "invite" | "dialog",
+): `errors.${UsersErrorKey}` | "invalidDay" {
+  return error === "invalid" && where === "dialog" ? "invalidDay" : `errors.${error}`;
 }

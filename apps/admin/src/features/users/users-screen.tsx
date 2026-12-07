@@ -24,16 +24,22 @@ import { formatDay, formatInstant } from "../../i18n/format.ts";
 import { endAccess, inviteUser, resendUserInvite, setLastDay } from "./actions.ts";
 import {
   type Dialog as DialogState,
+  errorMessageKey,
   initialScreen,
   noticeMessage,
   type Outcome,
+  prefilledDay,
+  refreshesAfter,
   type ScreenEvent,
   type ScreenState,
   screenReducer,
+  writeFor,
 } from "./flow.ts";
 import { actionsFor, lastDayOf, rowKey } from "./view.ts";
 
 type Send = Dispatch<ScreenEvent>;
+
+const DIALOG_ACTIONS = { resendUserInvite, setLastDay, endAccess };
 
 /** Runs a server action and reports it; a thrown action (admin server unreachable) as failed. */
 async function perform(send: Send, target: "invite" | "dialog", write: () => Promise<Outcome>) {
@@ -131,18 +137,18 @@ function InviteForm({ state, send, today }: { state: ScreenState; send: Send; to
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const form = event.currentTarget;
-    const data = new FormData(form);
+    const data = new FormData(event.currentTarget);
     const email = String(data.get("invite-email") ?? "");
     const day = String(data.get("invite-last-day") ?? "");
-    const outcome = await perform(send, "invite", () => inviteUser(email, day));
-    if (outcome.ok) form.reset();
+    await perform(send, "invite", () => inviteUser(email, day));
   };
 
   return (
     <section className="flex flex-col gap-3 rounded-lg border border-border p-4">
       <h2 className="font-semibold text-lg">{t("invite.title")}</h2>
+      {/* A new key after each sent invite draws the form anew, empty. */}
       <form
+        key={state.invitesSent}
         onSubmit={submit}
         onChange={() => send({ type: "inviteEdited" })}
         className="flex flex-wrap items-end gap-3"
@@ -158,7 +164,7 @@ function InviteForm({ state, send, today }: { state: ScreenState; send: Send; to
         </Button>
       </form>
       {state.inviteError && (
-        <FormMessage tone="error">{t(`errors.${state.inviteError}`)}</FormMessage>
+        <FormMessage tone="error">{t(errorMessageKey(state.inviteError, "invite"))}</FormMessage>
       )}
     </section>
   );
@@ -167,15 +173,12 @@ function InviteForm({ state, send, today }: { state: ScreenState; send: Send; to
 function ActionDialog({ dialog, send, today }: { dialog: DialogState; send: Send; today: string }) {
   const t = useTranslations("Users");
   const { action, row, pending, error } = dialog;
-  const { id, email } = row;
-  const current = lastDayOf(row);
+  const { email } = row;
 
   const submitDay = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const day = String(new FormData(event.currentTarget).get("last-day") ?? "");
-    void perform(send, "dialog", () =>
-      action === "resend" ? resendUserInvite(id, email, day) : setLastDay(id, email, day),
-    );
+    void perform(send, "dialog", writeFor(dialog, day, DIALOG_ACTIONS));
   };
 
   const footer = (submit: string, destructive = false, onClick?: () => void) => (
@@ -205,9 +208,9 @@ function ActionDialog({ dialog, send, today }: { dialog: DialogState; send: Send
         </DialogHeader>
         {action === "endAccess" ? (
           <div className="flex flex-col gap-4">
-            {error && <FormMessage tone="error">{t(`errors.${error}`)}</FormMessage>}
+            {error && <FormMessage tone="error">{t(errorMessageKey(error, "dialog"))}</FormMessage>}
             {footer(t("endAccess.submit"), true, () => {
-              void perform(send, "dialog", () => endAccess(id, email));
+              void perform(send, "dialog", writeFor(dialog, "", DIALOG_ACTIONS));
             })}
           </div>
         ) : (
@@ -217,9 +220,9 @@ function ActionDialog({ dialog, send, today }: { dialog: DialogState; send: Send
               type="date"
               min={today}
               label={t("fields.lastDay")}
-              defaultValue={current === "permanent" || current === "none" ? undefined : current}
+              defaultValue={prefilledDay(lastDayOf(row), today)}
             />
-            {error && <FormMessage tone="error">{t(`errors.${error}`)}</FormMessage>}
+            {error && <FormMessage tone="error">{t(errorMessageKey(error, "dialog"))}</FormMessage>}
             {footer(t(`${action}.submit`))}
           </form>
         )}
@@ -240,8 +243,9 @@ export function UsersScreen({ rows, today }: { rows: readonly AdminUser[]; today
   const send = useMemo<Send>(
     () => (event) => {
       dispatch(event);
-      // The grid comes from the server: render the page again to show the change.
-      if (event.type === "settled" && event.outcome.ok) router.refresh();
+      // The grid comes from the server: render the page again to show the change. A refresh keeps
+      // this component's state, so an open dialog and its error stay.
+      if (event.type === "settled" && refreshesAfter(event.outcome)) router.refresh();
     },
     [router],
   );
