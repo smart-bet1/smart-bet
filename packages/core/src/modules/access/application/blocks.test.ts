@@ -84,10 +84,21 @@ describe("blockUser and unblockUser", () => {
 });
 
 describe("assertMaySignIn", () => {
-  it("lets an account that is not blocked sign in, and refuses a blocked one", async () => {
+  it("refuses a blocked account only, asking with or without the lock as told", async () => {
     const blocked = new Set(["shut"]);
-    const gate = { isBlocked: async (id: string) => blocked.has(id) };
-    await expect(assertMaySignIn({ gate }, "ann")).resolves.toBeUndefined();
-    await expect(assertMaySignIn({ gate }, "shut")).rejects.toBeInstanceOf(SignInBlocked);
+    const asked: boolean[] = [];
+    const gate = {
+      isBlocked: async (id: string, { waitForBlock }: { waitForBlock: boolean }) => {
+        asked.push(waitForBlock);
+        return blocked.has(id);
+      },
+    };
+    for (const waitForBlock of [false, true]) {
+      await expect(assertMaySignIn({ gate }, "ann", { waitForBlock })).resolves.toBeUndefined();
+      await expect(assertMaySignIn({ gate }, "shut", { waitForBlock })).rejects.toBeInstanceOf(
+        SignInBlocked,
+      );
+    }
+    expect(asked).toEqual([false, false, true, true]);
   });
 });

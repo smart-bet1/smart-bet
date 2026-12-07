@@ -91,6 +91,9 @@ implements; changing it needs an ADR (`docs/adr/TEMPLATE.md`).
   (UTC); it is stored and returned as the exclusive instant, the next day at 00:00 UTC, and shown
   as that instant minus one day. Admins have none and never expire
   ([ADR-006](adr/006-access-expiry-and-entitlements.md#access-until-dates)).
+- **Blocked account** — an account an admin has blocked: it gets no session until unblocked, and
+  its access-until date is kept. A block is not an entitlement rule; admins cannot be blocked
+  ([ADR-008](adr/008-blocked-accounts-and-last-sign-in.md#blocking)).
 - **Alert** — a notification that a signal appeared.
 - **Assistant** — the AI features: strategy building from text, explanations (including of a
   settled bet), backtest critique.

@@ -38,10 +38,7 @@ export const INVITE_INVALID = {
   message: "The invite is unknown, used, expired or meant for another address",
 };
 
-export const USER_BLOCKED = {
-  code: "USER_BLOCKED",
-  message: "This account is blocked; ask the administrator",
-};
+export const USER_BLOCKED = { code: "USER_BLOCKED", message: SignInBlocked.message };
 
 const rule = ({ windowSeconds, max }: RateLimitRule) => ({ window: windowSeconds, max });
 
@@ -105,9 +102,9 @@ const invites = ({ now, random }: Pick<AuthDeps, "now" | "random">) =>
   }) satisfies BetterAuthPlugin;
 
 /** The application's refusal, in Better Auth's error shape. */
-async function maySignIn(gate: SignInGate, userId: string) {
+async function maySignIn(gate: SignInGate, userId: string, waitForBlock: boolean) {
   try {
-    await assertMaySignIn({ gate }, userId);
+    await assertMaySignIn({ gate }, userId, { waitForBlock });
   } catch (error) {
     if (error instanceof SignInBlocked) throw new APIError("FORBIDDEN", USER_BLOCKED);
     throw error;
@@ -128,13 +125,15 @@ const signIns = ({ gate, now, log }: { gate: SignInGate } & Pick<AuthDeps, "now"
             create: {
               // Runs after the password was checked, so only the account's owner learns it is
               // blocked.
-              before: async (session) => maySignIn(gate, session.userId),
+              // A plain read: it may run inside a transaction Better Auth holds on another
+              // connection (sign-up, a password change), where a lock wait could deadlock.
+              before: async (session) => maySignIn(gate, session.userId, false),
               after: async (session, context) => {
                 // A block can commit between the check above and the insert. Checked again under a
                 // share lock that waits for a block in progress, the session is then ended and the
                 // sign-in refused (docs/adr/008-blocked-accounts-and-last-sign-in.md).
                 try {
-                  await maySignIn(gate, session.userId);
+                  await maySignIn(gate, session.userId, true);
                 } catch (error) {
                   await auth.internalAdapter.deleteSession(session.token);
                   throw error;

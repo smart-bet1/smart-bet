@@ -113,10 +113,11 @@ export type BlockStore = {
 
 export type SignInGate = {
   /**
-   * Whether the account is blocked, read under a share lock: a block that is being written is
-   * waited for, so its result is seen. False for an unknown account.
+   * Whether the account is blocked; false for an unknown account. With `waitForBlock` it reads
+   * under a share lock, so a block being written is waited for and its result seen. Only for
+   * reads outside any transaction: one Better Auth holds on another connection could deadlock.
    */
-  isBlocked: (userId: string) => Promise<boolean>;
+  isBlocked: (userId: string, options: { waitForBlock: boolean }) => Promise<boolean>;
 };
 
 /** The signed-in user as far as authorization is concerned. */

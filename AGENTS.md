@@ -84,10 +84,10 @@ scripts and checkers rather than in prose.
 
 `docs/adr/003-architecture-principles.md`, as amended by
 `docs/adr/004-platform-code-and-flag-delivery.md`, `docs/adr/005-accounts-and-sessions.md`,
-`docs/adr/006-access-expiry-and-entitlements.md`, `docs/adr/007-admin-app.md` and
-`docs/adr/008-blocked-accounts-and-last-sign-in.md`, governs code structure: where modules and
-platform code live, layers, analytics correctness (`asOf`), jobs, API, AI, frontend, the admin
-app, feature flags, accounts, access expiry, blocked accounts. Read them all before
+`docs/adr/006-access-expiry-and-entitlements.md` and `docs/adr/007-admin-app.md`, with ADR-005
+further amended by `docs/adr/008-blocked-accounts-and-last-sign-in.md`, governs code structure:
+where modules and platform code live, layers, analytics correctness (`asOf`), jobs, API, AI,
+frontend, the admin app, feature flags, accounts, access expiry, blocked accounts. Read them all before
 adding a module, a job, an endpoint, a flag, a frontend page or analytics code.
 
 An ADR is binding for new code unless it is Deprecated or Superseded; read an amended ADR with
@@ -155,6 +155,9 @@ upgrade makes it wrong. Until scoped files exist, rules go here:
 - Better Auth 1.7 Prisma adapter: declare a jsonb column written through the adapter as
   `type: "string"` in a plugin `schema`, not `"json"` — the adapter reports no JSON support and
   stores a `"json"` object as a JSON string.
+- Better Auth 1.7 `databaseHooks.*.create.after`: rely on it running after the surrounding
+  transaction commits (`queueAfterTransactionHook`), not inside it — work in it does not roll back
+  with the write, and a lock it takes cannot wait on the writer's own transaction.
 - Better Auth Prisma adapter: keep Prisma model names equal to Better Auth's (`User`,
   `RateLimit`) and rename tables with `@@map`, not the models — the adapter looks up
   `prisma.user`, `prisma.rateLimit` by Better Auth's names.

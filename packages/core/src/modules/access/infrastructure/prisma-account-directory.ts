@@ -94,9 +94,10 @@ export const createPrismaBlockStore = (db: Db): BlockStore => ({
 });
 
 export const createPrismaSignInGate = (db: Db): SignInGate => ({
-  isBlocked: async (userId) => {
+  isBlocked: async (userId, { waitForBlock }) => {
+    const lock = waitForBlock ? Prisma.sql`FOR SHARE` : Prisma.empty;
     const rows = await db.$queryRaw<{ blocked: boolean }[]>`
-      SELECT blocked_at IS NOT NULL AS blocked FROM "user" WHERE id = ${userId} FOR SHARE`;
+      SELECT blocked_at IS NOT NULL AS blocked FROM "user" WHERE id = ${userId} ${lock}`;
     return rows[0]?.blocked ?? false;
   },
 });

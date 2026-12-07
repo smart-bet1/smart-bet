@@ -550,8 +550,8 @@ describe("POST /api/admin/users/{id}/block and /unblock", () => {
   const block = (id: string, action: "block" | "unblock" = "block") =>
     call(`/api/admin/users/${id}/${action}`, { cookie: adminCookie, body: {} });
 
-  async function newUser() {
-    const email = newEmail();
+  async function newUser(prefix = "") {
+    const email = newEmail(prefix);
     const { id } = await access.createAccount({
       email,
       password: PASSWORD,
@@ -628,6 +628,14 @@ describe("POST /api/admin/users/{id}/block and /unblock", () => {
     expect((await auditOf(id)).map((r) => r.action)).toEqual(["user.blocked"]);
   });
 
+  it("unblocks once when two admins unblock at the same moment", async () => {
+    const { id } = await newUser();
+    expect((await block(id)).status).toBe(200);
+    const statuses = await Promise.all([block(id, "unblock"), block(id, "unblock")]);
+    expect(statuses.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect((await auditOf(id)).map((r) => r.action)).toEqual(["user.blocked", "user.unblocked"]);
+  });
+
   it("blocks once when two admins block at the same moment", async () => {
     const { id } = await newUser();
     const statuses = await Promise.all([block(id), block(id), block(id)]);
@@ -657,13 +665,15 @@ describe("POST /api/admin/users/{id}/block and /unblock", () => {
   });
 
   it("refuses a sign-in whose session is stored just after a block deleted the others", async () => {
-    const { id, email } = await newUser();
+    const { id, email } = await newUser("race-block-");
     // Test-only: the block lands between the sign-in's check and its session insert, as a
     // concurrent block could. Without the check after the insert, the new session would live.
     await db.$executeRawUnsafe(`
       CREATE OR REPLACE FUNCTION test_block_during_sign_in() RETURNS trigger LANGUAGE plpgsql AS $$
       BEGIN
-        IF NEW.user_id = '${id}' THEN
+        IF EXISTS (
+          SELECT 1 FROM "user" WHERE id = NEW.user_id AND email LIKE 'race-block-%'
+        ) THEN
           UPDATE "user" SET blocked_at = now() WHERE id = NEW.user_id;
           DELETE FROM session WHERE user_id = NEW.user_id;
         END IF;
@@ -682,6 +692,35 @@ describe("POST /api/admin/users/{id}/block and /unblock", () => {
       await db.$executeRawUnsafe("DROP TRIGGER IF EXISTS test_block_during_sign_in ON session");
       await db.$executeRawUnsafe("DROP FUNCTION IF EXISTS test_block_during_sign_in()");
     }
+  });
+
+  it("makes a sign-in wait for a block in progress, then refuses it", async () => {
+    const { id, email } = await newUser();
+    let signIn: ReturnType<typeof call> | undefined;
+    let waited = false;
+    // The block is held open on its own connection while the sign-in runs: the sign-in's check
+    // after storing its session must wait for the row lock, then see the committed block.
+    await db.$transaction(
+      async (tx) => {
+        await tx.user.update({ where: { id }, data: { blockedAt: NOW } });
+        signIn = call("/api/auth/sign-in/email", { body: { email, password: PASSWORD } });
+        for (let tries = 0; tries < 200; tries++) {
+          const rows = await db.$queryRaw<{ waiting: number }[]>`
+            SELECT count(*)::int AS waiting FROM pg_stat_activity
+            WHERE wait_event_type = 'Lock' AND query LIKE '%FOR SHARE%'`;
+          waited = (rows[0]?.waiting ?? 0) > 0;
+          if (waited) break;
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        await tx.session.deleteMany({ where: { userId: id } });
+      },
+      { timeout: 10_000 },
+    );
+    const res = await signIn;
+    expect(waited).toBe(true);
+    expect(res?.status).toBe(403);
+    expect(await res?.json()).toMatchObject({ code: USER_BLOCKED.code });
+    expect(await db.session.count({ where: { userId: id } })).toBe(0);
   });
 
   it("answers 404 for an unknown account and for an invite", async () => {

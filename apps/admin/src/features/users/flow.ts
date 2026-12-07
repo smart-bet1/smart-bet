@@ -58,8 +58,8 @@ export const initialScreen: ScreenState = {
 
 /**
  * Opening a dialog only asks: for end access, block and unblock it is the confirmation step,
- * and nothing is sent until it is confirmed (a "submitted" event). A success closes the dialog and replaces every
- * error and notice with its own; a failure stays where it happened.
+ * and nothing is sent until it is confirmed (a "submitted" event). A success closes the dialog
+ * and replaces every error and notice with its own; a failure stays where it happened.
  */
 export function screenReducer(state: ScreenState, event: ScreenEvent): ScreenState {
   switch (event.type) {

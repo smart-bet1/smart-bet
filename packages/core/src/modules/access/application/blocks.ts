@@ -68,16 +68,22 @@ export async function unblockUser(deps: BlockDeps, input: BlockInput) {
 }
 
 export class SignInBlocked extends Error {
+  static readonly message = "This account is blocked; ask the administrator";
   override name = "SignInBlocked";
   constructor() {
-    super("This account is blocked; ask the administrator");
+    super(SignInBlocked.message);
   }
 }
 
 /**
  * Whether the account may have a session: refused while it is blocked. Asked before a session is
- * created and again after, so a block that lands in between still ends it.
+ * created, and again after it is stored with `waitForBlock`, so a block that lands in between
+ * still ends it.
  */
-export async function assertMaySignIn(deps: { gate: SignInGate }, userId: string) {
-  if (await deps.gate.isBlocked(userId)) throw new SignInBlocked();
+export async function assertMaySignIn(
+  deps: { gate: SignInGate },
+  userId: string,
+  options: { waitForBlock: boolean },
+) {
+  if (await deps.gate.isBlocked(userId, options)) throw new SignInBlocked();
 }
