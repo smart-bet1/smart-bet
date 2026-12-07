@@ -24,7 +24,7 @@ describe("the admin home page", () => {
   });
 
   it("renders for an admin, with a way to sign out", async () => {
-    requireAdmin.mockResolvedValue({ id: "u1", role: "admin", permissions: [] });
+    requireAdmin.mockResolvedValue({ id: "u1", role: "admin" });
     getSession.mockResolvedValue({ user: { email: "ann@example.com" } });
     const html = renderToStaticMarkup(await AdminHomePage());
     for (const key of ["title", "signedInAs", "signOut"]) expect(html).toContain(key);

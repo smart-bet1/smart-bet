@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { adminMeSchema, FORWARDED_CLIENT_IP_HEADER } from "@smart-bet/contracts";
-import { permissions, routePolicy } from "@smart-bet/core";
+import { routePolicy } from "@smart-bet/core";
 import { loadConfigOrExit } from "@smart-bet/core/platform/config";
 import { afterAll, describe, expect, it } from "vitest";
 import { ACCESS_UNTIL, ADMIN_ORIGIN, createTestApp, WEB_ORIGIN } from "./test-access.ts";
@@ -58,11 +58,10 @@ const user = await signedIn("user", WEB_ORIGIN);
 const CROSS_ORIGIN = { code: "FORBIDDEN", message: "Cross-origin request refused" };
 
 describe("GET /api/admin/me", () => {
-  it("answers an admin with their ID, role and permissions", async () => {
+  it("answers an admin with their ID and role", async () => {
     const res = await call("/api/admin/me", { method: "GET", cookie: admin.cookie });
     expect(res.status).toBe(200);
-    const body = adminMeSchema.parse(await res.json());
-    expect(body).toEqual({ id: admin.id, role: "admin", permissions: [...permissions] });
+    expect(adminMeSchema.parse(await res.json())).toEqual({ id: admin.id, role: "admin" });
   });
 
   it("accepts an admin's session from the web origin too: sessions are not bound to one", async () => {
@@ -131,8 +130,18 @@ describe("writes bound to an origin", () => {
     const res = await call("/api/feedback", {
       cookie: user.cookie,
       origin: WEB_ORIGIN,
-      body: { text: "Работает", context: { url: "/" } },
+      body: {
+        text: "Работает",
+        category: "bug",
+        context: {
+          url: "/matches",
+          filters: { sport: "football" },
+          theme: "dark",
+          appVersion: "0.0.0+abc1234",
+          clientTime: "2026-12-07T15:04:05.678+03:00",
+        },
+      },
     });
-    expect(res.status).not.toBe(403);
+    expect(res.status).toBe(201);
   });
 });

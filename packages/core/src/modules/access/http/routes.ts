@@ -13,7 +13,7 @@ import {
   sameOriginJson,
 } from "../../../platform/http/index.ts";
 import { AccessUntilInvalid } from "../domain/invite.ts";
-import { type Permission, permissionsOf } from "../domain/permissions.ts";
+import type { Permission } from "../domain/permissions.ts";
 import { asMiddleware, publicRoute } from "./policy.ts";
 
 export type AccessRoutesDeps = {
@@ -85,7 +85,7 @@ export function createAccessRoutes({
   return app
     .openapi(adminMeRoute(requirePermission), (c) => {
       const { id, role } = c.get("user");
-      return c.json({ id, role, permissions: permissionsOf(role) }, 200);
+      return c.json({ id, role }, 200);
     })
     .openapi(inviteRoute(requirePermission), async (c) => {
       try {

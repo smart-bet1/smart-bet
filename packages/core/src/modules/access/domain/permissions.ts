@@ -25,9 +25,5 @@ const granted: Readonly<Record<Role, readonly Permission[]>> = {
 export const hasPermission = (role: Role, permission: Permission): boolean =>
   granted[role].includes(permission);
 
-/** Every permission the role grants, in the order of `permissions`. */
-export const permissionsOf = (role: Role): Permission[] =>
-  permissions.filter((permission) => hasPermission(role, permission));
-
 export const isRole = (value: unknown): value is Role =>
   typeof value === "string" && (roles as readonly string[]).includes(value);

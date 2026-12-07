@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasPermission, isRole, permissions, permissionsOf } from "./permissions.ts";
+import { hasPermission, isRole, permissions } from "./permissions.ts";
 
 describe("hasPermission", () => {
   it("grants an admin every permission", () => {
@@ -22,13 +22,6 @@ describe("hasPermission", () => {
   it("lets only an admin into the admin app", () => {
     expect(hasPermission("admin", "admin.access")).toBe(true);
     expect(hasPermission("user", "admin.access")).toBe(false);
-  });
-});
-
-describe("permissionsOf", () => {
-  it("lists what a role grants", () => {
-    expect(permissionsOf("user")).toEqual(["account.read", "feedback.create"]);
-    expect(permissionsOf("admin")).toEqual(permissions);
   });
 });
 

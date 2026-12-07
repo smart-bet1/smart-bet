@@ -7,7 +7,5 @@ import { z } from "zod";
 export const adminMeSchema = z.object({
   id: z.string(),
   role: z.string(),
-  /** Every permission the user's role grants; the API checks each route's own anyway. */
-  permissions: z.array(z.string()),
 });
 export type AdminMe = z.infer<typeof adminMeSchema>;

@@ -25,7 +25,7 @@ vi.mock("../../config.ts", () => ({
 
 const { checkAdmin, requireAdmin } = await import("./admin-gate.ts");
 
-const me = { id: "u1", role: "admin", permissions: ["admin.access"] };
+const me = { id: "u1", role: "admin" };
 
 const answering = (response: () => Response | Promise<Response>) =>
   vi.fn(async (_url: URL | RequestInfo, _init?: RequestInit) => response());

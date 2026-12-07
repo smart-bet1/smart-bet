@@ -24,7 +24,6 @@ export {
   hasPermission,
   type Permission,
   permissions,
-  permissionsOf,
   type Role,
   roles,
 } from "./domain/permissions.ts";
