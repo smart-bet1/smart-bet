@@ -1,9 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const KEY = "smart-bet-grid-density";
 
-// A stub window: localStorage that may be blocked, and window events.
-function stubWindow(initial: { stored?: string | null; blocked?: boolean }) {
+// A stub browser: localStorage that may be blocked, window events and the <html> dataset.
+function stubBrowser(initial: { stored?: string | null; blocked?: boolean }) {
   const state = { stored: initial.stored ?? null, blocked: initial.blocked ?? false };
   const listeners = new Map<string, ((event: unknown) => void)[]>();
   const window = {
@@ -29,9 +29,13 @@ function stubWindow(initial: { stored?: string | null; blocked?: boolean }) {
       return true;
     },
   };
-  vi.stubGlobal("window", window);
+  const document = { documentElement: { dataset: {} as Record<string, string | undefined> } };
   return {
     state,
+    window,
+    document,
+    attribute: () => document.documentElement.dataset.gridDensity,
+    // localStorage is shared between tabs: the write lands first, then this tab gets the event.
     otherTabWrites: (key: string, value: string) => {
       if (key === KEY) state.stored = value;
       window.dispatchEvent({ type: "storage", key } as { type: string });
@@ -40,18 +44,61 @@ function stubWindow(initial: { stored?: string | null; blocked?: boolean }) {
 }
 
 // The page's own choice is module state: each test gets a fresh module.
-async function load() {
+async function load(browser: ReturnType<typeof stubBrowser>) {
+  vi.stubGlobal("window", browser.window);
+  vi.stubGlobal("document", browser.document);
   vi.resetModules();
   return import("./density.ts");
 }
 
+function runInitScript(browser: ReturnType<typeof stubBrowser>, script: string) {
+  new Function("window", "document", script)(browser.window, browser.document);
+}
+
+describe("densityInitScript", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ["comfortable", "comfortable"],
+    ["compact", "compact"],
+    [null, undefined],
+    ["garbage", undefined],
+  ])("stored %s sets data-grid-density to %s", async (stored, expected) => {
+    const browser = stubBrowser({ stored });
+    const { densityInitScript } = await load(browser);
+    runInitScript(browser, densityInitScript);
+    expect(browser.attribute()).toBe(expected);
+  });
+
+  it("leaves the attribute alone when storage is blocked", async () => {
+    const browser = stubBrowser({ blocked: true });
+    const { densityInitScript } = await load(browser);
+    expect(() => runInitScript(browser, densityInitScript)).not.toThrow();
+    expect(browser.attribute()).toBeUndefined();
+  });
+
+  it("follows another tab and ignores other keys", async () => {
+    const browser = stubBrowser({ stored: "compact" });
+    const { densityInitScript } = await load(browser);
+    runInitScript(browser, densityInitScript);
+    browser.otherTabWrites("smart-bet-theme", "dark");
+    expect(browser.attribute()).toBe("compact");
+    browser.otherTabWrites(KEY, "comfortable");
+    expect(browser.attribute()).toBe("comfortable");
+  });
+
+  it("agrees with readDensity", async () => {
+    for (const stored of ["compact", "comfortable", null, "garbage"]) {
+      const browser = stubBrowser({ stored });
+      const { densityInitScript, readDensity } = await load(browser);
+      runInitScript(browser, densityInitScript);
+      expect(browser.attribute() ?? "compact").toBe(readDensity());
+    }
+  });
+});
+
 describe("grid density", () => {
-  beforeEach(() => {
-    vi.unstubAllGlobals();
-  });
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
+  afterEach(() => vi.unstubAllGlobals());
 
   it.each([
     [null, "compact"],
@@ -59,35 +106,45 @@ describe("grid density", () => {
     ["compact", "compact"],
     ["garbage", "compact"],
   ])("stored %s reads as %s", async (stored, expected) => {
-    stubWindow({ stored });
-    const { readDensity } = await load();
+    const { readDensity } = await load(stubBrowser({ stored }));
     expect(readDensity()).toBe(expected);
   });
 
-  it("stores a choice and tells subscribers", async () => {
-    const browser = stubWindow({});
-    const { chooseDensity, readDensity, subscribeToDensity } = await load();
+  it("stores a choice, sets the attribute and tells subscribers", async () => {
+    const browser = stubBrowser({});
+    const { chooseDensity, readDensity, subscribeToDensity } = await load(browser);
     const onChange = vi.fn();
     subscribeToDensity(onChange);
     chooseDensity("comfortable");
     expect(browser.state.stored).toBe("comfortable");
+    expect(browser.attribute()).toBe("comfortable");
     expect(readDensity()).toBe("comfortable");
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 
   it("keeps a choice for this page when storage is blocked", async () => {
-    stubWindow({ blocked: true });
-    const { chooseDensity, readDensity } = await load();
+    const browser = stubBrowser({ blocked: true });
+    const { chooseDensity, readDensity } = await load(browser);
     expect(readDensity()).toBe("compact");
     chooseDensity("comfortable");
     expect(readDensity()).toBe("comfortable");
+    expect(browser.attribute()).toBe("comfortable");
   });
 
-  it("follows another tab and ignores other keys", async () => {
-    const browser = stubWindow({ stored: "compact" });
-    const { readDensity, subscribeToDensity } = await load();
+  it("reads the attribute when storage is blocked and nothing was chosen here", async () => {
+    const browser = stubBrowser({ blocked: true });
+    browser.document.documentElement.dataset.gridDensity = "comfortable";
+    const { readDensity } = await load(browser);
+    expect(readDensity()).toBe("comfortable");
+  });
+
+  it("drops this page's choice when another tab writes, and ignores other keys", async () => {
+    const browser = stubBrowser({ stored: "compact" });
+    const { chooseDensity, readDensity, subscribeToDensity } = await load(browser);
     const onChange = vi.fn();
     const unsubscribe = subscribeToDensity(onChange);
+    chooseDensity("compact");
+    onChange.mockClear();
     browser.otherTabWrites("smart-bet-theme", "dark");
     expect(onChange).not.toHaveBeenCalled();
     browser.otherTabWrites(KEY, "comfortable");

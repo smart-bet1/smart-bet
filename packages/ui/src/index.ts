@@ -26,5 +26,5 @@ export {
   TableRow,
 } from "./components/table.tsx";
 export { ThemeToggle } from "./components/theme-toggle.tsx";
-export { DENSITIES, type Density } from "./data-grid/density.ts";
+export { DENSITIES, type Density, densityInitScript } from "./data-grid/density.ts";
 export { themeInitScript } from "./theme/theme.ts";

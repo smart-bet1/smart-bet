@@ -3,8 +3,6 @@
 import { parseOddsPrefix } from "@smart-bet/analytics";
 import {
   type ColumnDef,
-  type ColumnFiltersState,
-  columnFilteringFeature,
   createColumnHelper,
   flexRender,
   functionalUpdate,
@@ -24,43 +22,40 @@ import {
   type ReactNode,
   type RefObject,
   useCallback,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
+import type { Density } from "../data-grid/density.ts";
+import { subscribeToDensity } from "../data-grid/density.ts";
+import { filterArrowStep } from "../data-grid/filter-navigation.ts";
 import {
-  DEFAULT_DENSITY,
-  type Density,
-  readDensity,
-  subscribeToDensity,
-} from "../data-grid/density.ts";
-import { visibleRows } from "../data-grid/visible-rows.ts";
+  type DataGridFilter,
+  type DataGridFilterValue,
+  type DataGridFilterValues,
+  dateRangeValue,
+  EMPTY_DATE_RANGE,
+  withFilterValue,
+} from "../data-grid/filters.ts";
+import { type VisibleRows, visibleRows } from "../data-grid/visible-rows.ts";
 import { cn } from "../lib/utils.ts";
 import { buttonVariants } from "./button.tsx";
 import { tableCellVariants } from "./table.tsx";
 
+export type {
+  DataGridFilter,
+  DataGridFilterValue,
+  DataGridFilterValues,
+  DataGridSelectOption,
+  DateRangeFilterValue,
+} from "../data-grid/filters.ts";
+
 // The dense analysis grid of База, Линия дня and the admin area. It renders and reports state;
 // sorting, filtering and paging the data is the caller's job (usually the API), so every state
-// slice is controlled and the TanStack Table options are all manual.
+// slice is controlled and TanStack Table runs with manual sorting and pagination.
 
-export type DataGridSelectOption = { value: string; label: string };
-
-/** How a column is filtered. The grid only collects the input; the caller applies it. */
-export type DataGridFilter =
-  /** Odds prefix: "2.1" means odds from 2.10 up to 2.19…; read it with parseOddsPrefix. */
-  | { type: "oddsPrefix" }
-  /** Text the value contains. */
-  | { type: "text" }
-  | { type: "select"; options: readonly DataGridSelectOption[] }
-  /** Calendar dates as YYYY-MM-DD, both ends inclusive; an empty end is open. */
-  | { type: "dateRange" };
-
-export type DateRangeFilterValue = { from: string; to: string };
-export type DataGridFilterValue = string | DateRangeFilterValue;
-/** Filter values by column id. A column without a value is not filtered. */
-export type DataGridFilterValues = Readonly<Record<string, DataGridFilterValue>>;
 export type DataGridSorting = SortingState;
 export type DataGridPagination = PaginationState;
 export type DataGridCellTone = "win" | "positive" | "negative";
@@ -72,7 +67,10 @@ export type DataGridColumn<TRow> = {
   value: (row: TRow) => string;
   /** Display of the cell; defaults to the value. */
   render?: (row: TRow) => ReactNode;
-  /** Right-aligned tabular figures. */
+  /**
+   * Right-aligned tabular figures. A numeric cell is never cut with an ellipsis: if the column is
+   * too narrow it clips, and the value is in the cell's title.
+   */
   numeric?: boolean;
   sortable?: boolean;
   filter?: DataGridFilter;
@@ -87,21 +85,24 @@ export type DataGridLabels = {
   selectAll: string;
   dateFrom: string;
   dateTo: string;
-  /** Shown on a filter input that cannot be read, e.g. odds prefix "2..1". */
-  invalidFilter: string;
+  /** Said and shown on an odds prefix filter that cannot be read, e.g. "2..1". */
+  invalidOddsPrefix: string;
   /** Shown instead of rows when there are none. */
   empty: string;
+  /** Accessible name of the page buttons. */
+  pagination: string;
   firstPage: string;
   previousPage: string;
   nextPage: string;
   lastPage: string;
 };
 
-export type DataGridProps<TRow extends RowData> = {
+type BaseProps<TRow> = {
   /** Keep the array stable (module scope or useMemo): a new array rebuilds every column. */
   columns: readonly DataGridColumn<TRow>[];
   rows: readonly TRow[];
   getRowId: (row: TRow) => string;
+  /** Keep the object stable: a new one re-renders the filter row. */
   labels: DataGridLabels;
   /** Accessible name of the grid. */
   label: string;
@@ -113,91 +114,74 @@ export type DataGridProps<TRow extends RowData> = {
   /** The filter row is shown only when the caller handles it. */
   filters?: DataGridFilterValues;
   onFiltersChange?: (filters: DataGridFilterValues) => void;
-  /** Server-side pages: the caller fetches the page and passes its rows. */
-  pagination?: DataGridPagination;
-  onPaginationChange?: (pagination: DataGridPagination) => void;
-  /** Rows across all pages. */
-  rowCount?: number;
-  /** Text beside the page buttons, e.g. "Страница 2 из 40". */
-  pageStatus?: ReactNode;
-  /** Overrides the density stored on this device. */
+  /** Overrides the density chosen on this device. */
   density?: Density;
-  /** Render only the rows in view. Needs height. */
-  virtualize?: boolean;
-  /** Maximum height of the scroll area in px; the header stays in place as rows scroll. */
-  height?: number;
   className?: string;
 };
 
-const features = tableFeatures({ rowSortingFeature, columnFilteringFeature, rowPaginationFeature });
+/** Server-side pages: the caller fetches the page and passes its rows. All or nothing. */
+type PaginationProps =
+  | {
+      pagination?: never;
+      onPaginationChange?: never;
+      rowCount?: never;
+      pageStatus?: never;
+    }
+  | {
+      pagination: DataGridPagination;
+      onPaginationChange: (pagination: DataGridPagination) => void;
+      /** Rows across all pages. */
+      rowCount: number;
+      /** Text beside the page buttons, e.g. "Страница 2 из 40"; announced when it changes. */
+      pageStatus?: ReactNode;
+    };
+
+type SizeProps =
+  | {
+      virtualize?: false;
+      /**
+       * Maximum height of the scroll area in px. Without it the grid grows with its rows and the
+       * page scrolls, so the header and filter row scroll away; with it they stay in place.
+       */
+      height?: number;
+    }
+  | {
+      /** Render only the rows in view of the scroll area, which needs a height. */
+      virtualize: true;
+      height: number;
+    };
+
+export type DataGridProps<TRow extends RowData> = BaseProps<TRow> & PaginationProps & SizeProps;
+
+const features = tableFeatures({ rowSortingFeature, rowPaginationFeature });
 type Features = typeof features;
 
-// Fixed row heights per density: what windowing assumes before it measures a real row.
-const DENSITY_STYLES = {
-  compact: { cell: "h-7 px-1.5 text-xs", control: "h-6 text-xs", rowHeight: 28 },
-  comfortable: { cell: "h-9 px-2 text-sm", control: "h-7 text-sm", rowHeight: 36 },
-} as const;
+// Sizes come from CSS variables keyed on data-grid-density (globals.css), so the density applied
+// before first paint is the one rendered: React never needs to know it.
+const CELL =
+  "h-(--grid-row-height) px-(--grid-cell-padding) text-(length:--grid-font-size) leading-(--grid-line-height)";
+const CONTROL_SIZE = "h-(--grid-control-height) text-(length:--grid-font-size)";
 
+// Rows rendered before the first measurement and beyond each edge of the viewport.
+const FIRST_RENDER_ROWS = 60;
 const OVERSCAN_ROWS = 10;
 
-function useDensity(override: Density | undefined): Density {
-  // The server cannot see this device's choice; it renders the default until hydration.
-  const stored = useSyncExternalStore(subscribeToDensity, readDensity, () => DEFAULT_DENSITY);
-  return override ?? stored;
-}
-
-function isEmptyFilter(value: DataGridFilterValue | undefined): boolean {
-  if (value === undefined) return true;
-  return typeof value === "string" ? value === "" : value.from === "" && value.to === "";
-}
-
-function toColumnFilters(filters: DataGridFilterValues | undefined): ColumnFiltersState {
-  return Object.entries(filters ?? {})
-    .filter(([, value]) => !isEmptyFilter(value))
-    .map(([id, value]) => ({ id, value }));
-}
-
-function fromColumnFilters(state: ColumnFiltersState): DataGridFilterValues {
-  const values: Record<string, DataGridFilterValue> = {};
-  for (const { id, value } of state) {
-    if (typeof value === "string" || isDateRange(value)) {
-      if (!isEmptyFilter(value)) values[id] = value;
-    }
-  }
-  return values;
-}
-
-function isDateRange(value: unknown): value is DateRangeFilterValue {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    typeof (value as DateRangeFilterValue).from === "string" &&
-    typeof (value as DateRangeFilterValue).to === "string"
-  );
-}
-
-export function DataGrid<TRow extends RowData>({
-  columns,
-  rows,
-  getRowId,
-  labels,
-  label,
-  currentRowId,
-  sorting,
-  onSortingChange,
-  filters,
-  onFiltersChange,
-  pagination,
-  onPaginationChange,
-  rowCount,
-  pageStatus,
-  density: densityOverride,
-  virtualize = false,
-  height,
-  className,
-}: DataGridProps<TRow>) {
-  const density = useDensity(densityOverride);
-  const styles = DENSITY_STYLES[density];
+export function DataGrid<TRow extends RowData>(props: DataGridProps<TRow>) {
+  const {
+    columns,
+    rows,
+    getRowId,
+    labels,
+    label,
+    currentRowId,
+    sorting,
+    onSortingChange,
+    filters,
+    onFiltersChange,
+    density,
+    className,
+  } = props;
+  const paged = props.pagination !== undefined;
 
   const columnDefs = useMemo(() => {
     const helper = createColumnHelper<Features, TRow>();
@@ -206,17 +190,15 @@ export function DataGrid<TRow extends RowData>({
         helper.accessor(column.value, {
           id: column.id,
           header: column.header,
-          cell: (context) => column.render?.(context.row.original) ?? context.getValue(),
+          cell: (context) =>
+            column.render ? column.render(context.row.original) : context.getValue(),
           enableSorting: column.sortable ?? false,
           // Ascending first for every column; TanStack would guess from the first row otherwise.
           sortDescFirst: false,
-          enableColumnFilter: column.filter !== undefined,
         }),
       // accessor() types each column by its value type; the table takes them as one list.
     ) as unknown as ColumnDef<Features, TRow, unknown>[];
   }, [columns]);
-
-  const columnFilters = useMemo(() => toColumnFilters(filters), [filters]);
 
   const table = useTable({
     features,
@@ -224,25 +206,21 @@ export function DataGrid<TRow extends RowData>({
     data: rows,
     getRowId: (row) => getRowId(row),
     manualSorting: true,
-    manualFiltering: true,
     manualPagination: true,
     enableSorting: onSortingChange !== undefined,
     enableMultiSort: false,
-    ...(rowCount === undefined ? {} : { rowCount }),
+    ...(props.pagination === undefined ? {} : { rowCount: props.rowCount }),
     state: {
       sorting: sorting ?? [],
-      columnFilters,
-      ...(pagination === undefined ? {} : { pagination }),
+      ...(props.pagination === undefined ? {} : { pagination: props.pagination }),
     },
     onSortingChange: (updater: Updater<SortingState>) =>
       onSortingChange?.(functionalUpdate(updater, sorting ?? [])),
-    onColumnFiltersChange: (updater: Updater<ColumnFiltersState>) =>
-      onFiltersChange?.(fromColumnFilters(functionalUpdate(updater, columnFilters))),
-    ...(pagination === undefined
+    ...(props.pagination === undefined
       ? {}
       : {
           onPaginationChange: (updater: Updater<PaginationState>) =>
-            onPaginationChange?.(functionalUpdate(updater, pagination)),
+            props.onPaginationChange(functionalUpdate(updater, props.pagination)),
         }),
   });
 
@@ -250,35 +228,45 @@ export function DataGrid<TRow extends RowData>({
     () => new Map(columns.map((column) => [column.id, column])),
     [columns],
   );
+  const onFilterChange = useCallback(
+    (columnId: string, value: DataGridFilterValue) =>
+      onFiltersChange?.(withFilterValue(filters ?? {}, columnId, value)),
+    [filters, onFiltersChange],
+  );
   const headers = table.getHeaderGroups()[0]?.headers ?? [];
   const tableRows = table.getRowModel().rows;
   const showFilters = onFiltersChange !== undefined && columns.some((c) => c.filter);
-  // With windowing, screen readers learn the full row count and each row's place from aria-row*.
-  const headerRows = showFilters ? 2 : 1;
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLTableSectionElement>(null);
   const rowWindow = useRowWindow({
-    enabled: virtualize,
+    enabled: props.virtualize === true,
     rowCount: tableRows.length,
-    estimatedRowHeight: styles.rowHeight,
     scrollRef,
     bodyRef,
   });
-  const shownRows = virtualize ? tableRows.slice(rowWindow.start, rowWindow.end) : tableRows;
+  const virtual = props.virtualize === true;
+  const shownRows = virtual ? tableRows.slice(rowWindow.start, rowWindow.end) : tableRows;
   const totalWidth = columns.reduce((sum, column) => sum + column.width, 0);
+  // With windowing, screen readers learn the full row count and each row's place from aria-row*.
+  const headerRows = showFilters ? 2 : 1;
+  const bodyRows = Math.max(tableRows.length, 1);
 
   return (
-    <div data-slot="data-grid" data-density={density} className={cn("flex flex-col", className)}>
+    <div
+      data-slot="data-grid"
+      data-grid-density={density}
+      className={cn("flex flex-col", className)}
+    >
       <div
         ref={scrollRef}
-        onScroll={virtualize ? rowWindow.onScroll : undefined}
+        onScroll={virtual ? rowWindow.update : undefined}
         className="relative overflow-auto rounded-md border border-border"
-        style={height === undefined ? undefined : { maxHeight: height }}
+        style={props.height === undefined ? undefined : { maxHeight: props.height }}
       >
         <table
           aria-label={label}
-          aria-rowcount={virtualize ? tableRows.length + headerRows : undefined}
+          aria-rowcount={virtual ? headerRows + bodyRows : undefined}
           className="table-fixed border-separate border-spacing-0 tabular-nums"
           style={{ width: totalWidth, minWidth: "100%" }}
         >
@@ -288,11 +276,11 @@ export function DataGrid<TRow extends RowData>({
             ))}
           </colgroup>
           <thead className="sticky top-0 z-10">
-            <tr aria-rowindex={virtualize ? 1 : undefined}>
+            <tr aria-rowindex={virtual ? 1 : undefined}>
               {headers.map((header) => {
                 const column = columnsById.get(header.column.id);
                 const sorted = header.column.getIsSorted();
-                const canSort = header.column.getCanSort();
+                const title = flexRender(header.column.columnDef.header, header.getContext());
                 return (
                   <th
                     key={header.id}
@@ -301,12 +289,12 @@ export function DataGrid<TRow extends RowData>({
                       sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : undefined
                     }
                     className={cn(
-                      "truncate border-border-strong border-b bg-header font-semibold text-header-foreground",
-                      styles.cell,
+                      "overflow-hidden whitespace-nowrap border-border-strong border-b bg-header font-semibold text-header-foreground",
+                      CELL,
                       column?.numeric ? "text-right" : "text-left",
                     )}
                   >
-                    {canSort ? (
+                    {header.column.getCanSort() ? (
                       <button
                         type="button"
                         onClick={header.column.getToggleSortingHandler()}
@@ -315,13 +303,11 @@ export function DataGrid<TRow extends RowData>({
                           column?.numeric && "flex-row-reverse",
                         )}
                       >
-                        <span className="truncate">
-                          {flexRender(header.column.columnDef.header, header.getContext())}
-                        </span>
+                        <span className={column?.numeric ? undefined : "truncate"}>{title}</span>
                         <SortMark direction={sorted} />
                       </button>
                     ) : (
-                      flexRender(header.column.columnDef.header, header.getContext())
+                      title
                     )}
                   </th>
                 );
@@ -329,21 +315,17 @@ export function DataGrid<TRow extends RowData>({
             </tr>
             {showFilters && (
               <FilterRow
-                ariaRowIndex={virtualize ? 2 : undefined}
+                ariaRowIndex={virtual ? 2 : undefined}
                 columns={columns}
-                values={filters ?? {}}
-                onChange={(id, value) =>
-                  table.getColumn(id)?.setFilterValue(isEmptyFilter(value) ? undefined : value)
-                }
+                values={filters ?? EMPTY_FILTERS}
+                onChange={onFilterChange}
                 labels={labels}
-                controlClass={styles.control}
-                cellClass={styles.cell}
               />
             )}
           </thead>
           <tbody ref={bodyRef}>
-            {virtualize && rowWindow.paddingTop > 0 && (
-              <tr aria-hidden style={{ height: rowWindow.paddingTop }} />
+            {virtual && rowWindow.paddingTop > 0 && (
+              <PaddingRow height={rowWindow.paddingTop} columnCount={columns.length} />
             )}
             {shownRows.map((row) => (
               <GridRow
@@ -351,18 +333,17 @@ export function DataGrid<TRow extends RowData>({
                 row={row}
                 columnsById={columnsById}
                 current={row.id === currentRowId}
-                cellClass={styles.cell}
-                ariaRowIndex={virtualize ? row.index + headerRows + 1 : undefined}
+                ariaRowIndex={virtual ? row.index + headerRows + 1 : undefined}
               />
             ))}
-            {virtualize && rowWindow.paddingBottom > 0 && (
-              <tr aria-hidden style={{ height: rowWindow.paddingBottom }} />
+            {virtual && rowWindow.paddingBottom > 0 && (
+              <PaddingRow height={rowWindow.paddingBottom} columnCount={columns.length} />
             )}
             {tableRows.length === 0 && (
-              <tr>
+              <tr aria-rowindex={virtual ? headerRows + 1 : undefined}>
                 <td
                   colSpan={columns.length}
-                  className={cn("text-center text-muted-foreground", styles.cell)}
+                  className={cn("text-center text-muted-foreground", CELL)}
                 >
                   {labels.empty}
                 </td>
@@ -371,11 +352,14 @@ export function DataGrid<TRow extends RowData>({
           </tbody>
         </table>
       </div>
-      {pagination !== undefined && (
-        <nav className="flex items-center justify-end gap-1 pt-2 text-sm">
-          {pageStatus !== undefined && (
-            <span className="mr-2 text-muted-foreground">{pageStatus}</span>
-          )}
+      {paged && (
+        <nav
+          aria-label={labels.pagination}
+          className="flex items-center justify-end gap-1 pt-2 text-sm"
+        >
+          <span aria-live="polite" className="mr-2 text-muted-foreground">
+            {props.pageStatus}
+          </span>
           <PageButton
             label={labels.firstPage}
             mark="«"
@@ -405,6 +389,8 @@ export function DataGrid<TRow extends RowData>({
     </div>
   );
 }
+
+const EMPTY_FILTERS: DataGridFilterValues = {};
 
 function SortMark({ direction }: { direction: false | "asc" | "desc" }) {
   return (
@@ -439,25 +425,33 @@ function PageButton({
   );
 }
 
+// Stands in for the rows scrolled out of view, so the scrollbar matches the full list.
+function PaddingRow({ height, columnCount }: { height: number; columnCount: number }) {
+  return (
+    <tr aria-hidden>
+      <td colSpan={columnCount} className="p-0" style={{ height }} />
+    </tr>
+  );
+}
+
 type GridRowProps<TRow extends RowData> = {
   row: Row<Features, TRow>;
   columnsById: ReadonlyMap<string, DataGridColumn<TRow>>;
   current: boolean;
-  cellClass: string;
   ariaRowIndex: number | undefined;
 };
 
-// Memoised: typing in a filter or scrolling re-renders the grid, but a row whose data, state and
-// density did not change is skipped. TanStack keeps a row object stable while the data is.
+// Memoised: typing in a filter or scrolling re-renders the grid, but a row whose data and state
+// did not change is skipped. TanStack keeps a row object stable while the data is.
 const GridRow = memo(function GridRow<TRow extends RowData>({
   row,
   columnsById,
   current,
-  cellClass,
   ariaRowIndex,
 }: GridRowProps<TRow>) {
   return (
     <tr
+      data-row
       data-current={current || undefined}
       aria-rowindex={ariaRowIndex}
       aria-current={current || undefined}
@@ -469,14 +463,16 @@ const GridRow = memo(function GridRow<TRow extends RowData>({
     >
       {row.getAllCells().map((cell) => {
         const column = columnsById.get(cell.column.id);
-        const tone = column?.tone?.(row.original);
+        const numeric = column?.numeric ?? false;
         return (
           <td
             key={cell.id}
+            title={numeric ? column?.value(row.original) : undefined}
             className={cn(
-              tableCellVariants({ tone, numeric: column?.numeric ?? false }),
-              "truncate border-border border-b",
-              cellClass,
+              tableCellVariants({ tone: column?.tone?.(row.original), numeric }),
+              "border-border border-b",
+              numeric ? "overflow-hidden text-clip" : "truncate",
+              CELL,
             )}
           >
             {flexRender(cell.column.columnDef.cell, cell.getContext())}
@@ -487,171 +483,190 @@ const GridRow = memo(function GridRow<TRow extends RowData>({
   );
 }) as <TRow extends RowData>(props: GridRowProps<TRow>) => ReactNode;
 
+function sameRows(a: VisibleRows, b: VisibleRows): boolean {
+  return (
+    a.start === b.start &&
+    a.end === b.end &&
+    a.paddingTop === b.paddingTop &&
+    a.paddingBottom === b.paddingBottom
+  );
+}
+
+// Fixed-height row windowing. A scroll event re-renders the grid only when the rows in view
+// change, not on every pixel.
 function useRowWindow({
   enabled,
   rowCount,
-  estimatedRowHeight,
   scrollRef,
   bodyRef,
 }: {
   enabled: boolean;
   rowCount: number;
-  estimatedRowHeight: number;
   scrollRef: RefObject<HTMLDivElement | null>;
   bodyRef: RefObject<HTMLTableSectionElement | null>;
 }) {
-  const [viewport, setViewport] = useState({ scrollTop: 0, height: 0, bodyOffset: 0 });
-  const [rowHeight, setRowHeight] = useState(estimatedRowHeight);
+  const [range, setRange] = useState<VisibleRows>(() => ({
+    start: 0,
+    end: Math.min(rowCount, FIRST_RENDER_ROWS),
+    paddingTop: 0,
+    paddingBottom: 0,
+  }));
 
-  const measure = useCallback(() => {
+  const update = useCallback(() => {
     const scroll = scrollRef.current;
     const body = bodyRef.current;
-    if (scroll === null || body === null) return;
-    setViewport({
+    if (!enabled || scroll === null || body === null) return;
+    // Measured, not assumed: the row height follows the density CSS.
+    const rowHeight = body.querySelector("tr[data-row]")?.getBoundingClientRect().height ?? 0;
+    const next = visibleRows({
+      rowCount,
+      rowHeight: rowHeight > 0 ? rowHeight : 1,
       scrollTop: scroll.scrollTop,
-      height: scroll.clientHeight,
+      viewportHeight: scroll.clientHeight,
       bodyOffset: body.offsetTop,
+      overscan: OVERSCAN_ROWS,
     });
-  }, [scrollRef, bodyRef]);
+    setRange((current) => (sameRows(current, next) ? current : next));
+  }, [enabled, rowCount, scrollRef, bodyRef]);
 
-  // Re-measure when density changes the row height, or the container is resized.
+  // Recompute when the row count changes, the scroll area is resized or the density changes.
   useLayoutEffect(() => {
     if (!enabled) return;
-    setRowHeight(estimatedRowHeight);
-    const firstRow = bodyRef.current?.querySelector<HTMLElement>("tr:not([aria-hidden])");
-    const measured = firstRow?.getBoundingClientRect().height;
-    if (measured !== undefined && measured > 0) setRowHeight(measured);
-    measure();
+    update();
     const scroll = scrollRef.current;
     if (scroll === null) return;
-    const observer = new ResizeObserver(measure);
+    const observer = new ResizeObserver(update);
     observer.observe(scroll);
-    return () => observer.disconnect();
-  }, [enabled, estimatedRowHeight, measure, bodyRef, scrollRef]);
+    const unsubscribe = subscribeToDensity(update);
+    return () => {
+      observer.disconnect();
+      unsubscribe();
+    };
+  }, [enabled, update, scrollRef]);
 
-  const range = visibleRows({
-    rowCount,
-    rowHeight,
-    scrollTop: viewport.scrollTop,
-    // Before the first measurement, assume a screenful so the first paint is not empty.
-    viewportHeight: viewport.height || 1000,
-    bodyOffset: viewport.bodyOffset,
-    overscan: OVERSCAN_ROWS,
-  });
-  return { ...range, onScroll: measure };
+  return { ...range, update };
 }
 
 const FILTER_CONTROL = "[data-grid-filter]";
 
-// Arrow keys leave a text filter at its edge for the next or previous filter, like cells in a
-// spreadsheet. Date inputs keep their arrows for moving between day, month and year.
 function onFilterRowKeyDown(event: KeyboardEvent<HTMLTableRowElement>) {
-  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-  if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
   const target = event.target as HTMLElement;
   if (!target.matches(FILTER_CONTROL)) return;
-  const forward = event.key === "ArrowRight";
-  if (target instanceof HTMLInputElement) {
-    if (target.type === "date") return;
-    const { selectionStart, selectionEnd, value } = target;
-    if (selectionStart !== selectionEnd) return;
-    if (forward ? selectionEnd !== value.length : selectionStart !== 0) return;
-  }
+  const input = target instanceof HTMLInputElement ? target : null;
+  const step = filterArrowStep({
+    key: event.key,
+    modified: event.altKey || event.ctrlKey || event.metaKey || event.shiftKey,
+    controlType: input?.type ?? "select",
+    selectionStart: input === null ? null : input.selectionStart,
+    selectionEnd: input === null ? null : input.selectionEnd,
+    valueLength: input?.value.length ?? 0,
+  });
+  if (step === 0) return;
   const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(FILTER_CONTROL));
-  const next = controls[controls.indexOf(target) + (forward ? 1 : -1)];
+  const next = controls[controls.indexOf(target) + step];
   if (next === undefined) return;
   event.preventDefault();
   next.focus();
   if (next instanceof HTMLInputElement && next.type !== "date") {
-    const caret = forward ? 0 : next.value.length;
+    const caret = step === 1 ? 0 : next.value.length;
     next.setSelectionRange(caret, caret);
   }
 }
 
-type FilterRowProps<TRow extends RowData> = {
+type FilterRowProps<TRow> = {
   ariaRowIndex: number | undefined;
   columns: readonly DataGridColumn<TRow>[];
   values: DataGridFilterValues;
   onChange: (columnId: string, value: DataGridFilterValue) => void;
   labels: DataGridLabels;
-  controlClass: string;
-  cellClass: string;
 };
 
-function FilterRow<TRow extends RowData>({
+// Memoised: scrolling re-renders the grid, but the filter row only changes with its values.
+const FilterRow = memo(function FilterRow<TRow>({
   ariaRowIndex,
   columns,
   values,
   onChange,
   labels,
-  controlClass,
-  cellClass,
 }: FilterRowProps<TRow>) {
   return (
     <tr aria-rowindex={ariaRowIndex} onKeyDown={onFilterRowKeyDown}>
       {columns.map((column) => (
         <td
           key={column.id}
-          className={cn("border-border-strong border-b bg-background py-0.5", cellClass, "h-auto")}
+          className={cn(
+            "border-border-strong border-b bg-background py-0.5 px-(--grid-cell-padding)",
+          )}
         >
           {column.filter !== undefined && (
             <FilterControl
               column={column}
               filter={column.filter}
               value={values[column.id]}
-              onChange={(value) => onChange(column.id, value)}
+              onChange={onChange}
               labels={labels}
-              controlClass={controlClass}
             />
           )}
         </td>
       ))}
     </tr>
   );
-}
+}) as <TRow>(props: FilterRowProps<TRow>) => ReactNode;
 
-const CONTROL =
-  "w-full min-w-0 rounded-sm border border-input bg-background px-1 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive aria-invalid:ring-destructive";
+const CONTROL = cn(
+  "w-full min-w-0 rounded-sm border border-input bg-background px-1 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive aria-invalid:ring-destructive",
+  CONTROL_SIZE,
+);
 
-function FilterControl<TRow extends RowData>({
+function FilterControl<TRow>({
   column,
   filter,
   value,
   onChange,
   labels,
-  controlClass,
 }: {
   column: DataGridColumn<TRow>;
   filter: DataGridFilter;
   value: DataGridFilterValue | undefined;
-  onChange: (value: DataGridFilterValue) => void;
+  onChange: (columnId: string, value: DataGridFilterValue) => void;
   labels: DataGridLabels;
-  controlClass: string;
 }) {
+  const errorId = useId();
   const text = typeof value === "string" ? value : "";
+  const set = (next: DataGridFilterValue) => onChange(column.id, next);
   const clearOnEscape = (event: KeyboardEvent<HTMLElement>, empty: DataGridFilterValue) => {
-    if (event.key === "Escape") onChange(empty);
+    if (event.key === "Escape") set(empty);
   };
 
   switch (filter.type) {
     case "oddsPrefix":
     case "text": {
+      // An unreadable prefix is not applied (the caller ignores it); the field says why.
       const invalid = filter.type === "oddsPrefix" && parseOddsPrefix(text).kind === "invalid";
       return (
-        <input
-          data-grid-filter
-          type="text"
-          inputMode={filter.type === "oddsPrefix" ? "decimal" : undefined}
-          autoComplete="off"
-          spellCheck={false}
-          aria-label={column.header}
-          aria-invalid={invalid || undefined}
-          title={invalid ? labels.invalidFilter : undefined}
-          value={text}
-          onChange={(event) => onChange(event.target.value)}
-          onKeyDown={(event) => clearOnEscape(event, "")}
-          className={cn(CONTROL, controlClass, column.numeric && "text-right")}
-        />
+        <>
+          <input
+            data-grid-filter
+            type="text"
+            inputMode={filter.type === "oddsPrefix" ? "decimal" : undefined}
+            autoComplete="off"
+            spellCheck={false}
+            aria-label={column.header}
+            aria-invalid={invalid || undefined}
+            aria-describedby={invalid ? errorId : undefined}
+            aria-errormessage={invalid ? errorId : undefined}
+            title={invalid ? labels.invalidOddsPrefix : undefined}
+            value={text}
+            onChange={(event) => set(event.target.value)}
+            onKeyDown={(event) => clearOnEscape(event, "")}
+            className={cn(CONTROL, column.numeric && "text-right")}
+          />
+          {invalid && (
+            <span id={errorId} className="sr-only">
+              {labels.invalidOddsPrefix}
+            </span>
+          )}
+        </>
       );
     }
     case "select":
@@ -660,9 +675,9 @@ function FilterControl<TRow extends RowData>({
           data-grid-filter
           aria-label={column.header}
           value={text}
-          onChange={(event) => onChange(event.target.value)}
+          onChange={(event) => set(event.target.value)}
           onKeyDown={(event) => clearOnEscape(event, "")}
-          className={cn(CONTROL, controlClass)}
+          className={CONTROL}
         >
           <option value="">{labels.selectAll}</option>
           {filter.options.map((option) => (
@@ -673,8 +688,7 @@ function FilterControl<TRow extends RowData>({
         </select>
       );
     case "dateRange": {
-      const range = isDateRange(value) ? value : { from: "", to: "" };
-      const empty = { from: "", to: "" };
+      const range = dateRangeValue(value);
       return (
         <div className="flex gap-0.5">
           <input
@@ -683,9 +697,9 @@ function FilterControl<TRow extends RowData>({
             aria-label={`${column.header}: ${labels.dateFrom}`}
             value={range.from}
             max={range.to || undefined}
-            onChange={(event) => onChange({ ...range, from: event.target.value })}
-            onKeyDown={(event) => clearOnEscape(event, empty)}
-            className={cn(CONTROL, controlClass)}
+            onChange={(event) => set({ ...range, from: event.target.value })}
+            onKeyDown={(event) => clearOnEscape(event, EMPTY_DATE_RANGE)}
+            className={CONTROL}
           />
           <input
             data-grid-filter
@@ -693,9 +707,9 @@ function FilterControl<TRow extends RowData>({
             aria-label={`${column.header}: ${labels.dateTo}`}
             value={range.to}
             min={range.from || undefined}
-            onChange={(event) => onChange({ ...range, to: event.target.value })}
-            onKeyDown={(event) => clearOnEscape(event, empty)}
-            className={cn(CONTROL, controlClass)}
+            onChange={(event) => set({ ...range, to: event.target.value })}
+            onKeyDown={(event) => clearOnEscape(event, EMPTY_DATE_RANGE)}
+            className={CONTROL}
           />
         </div>
       );

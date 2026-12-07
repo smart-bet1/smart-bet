@@ -41,9 +41,15 @@ function random(seed: number): () => number {
   };
 }
 
-function odds(cents: number): string {
-  return `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`;
+/** Odds from an integer count of 1/10^decimals, e.g. odds(215, 2) = "2.15". */
+function odds(units: number, decimals = 2): string {
+  const scale = 10 ** decimals;
+  return `${Math.floor(units / scale)}.${String(units % scale).padStart(decimals, "0")}`;
 }
+
+// Odds that test column widths: four decimals, as providers may send, and long shots above 100.
+const FOUR_DECIMALS_EVERY = 25;
+const LONG_SHOT_EVERY = 40;
 
 export function demoMatches(count: number, seed = 7): DemoMatch[] {
   const next = random(seed);
@@ -62,10 +68,14 @@ export function demoMatches(count: number, seed = 7): DemoMatch[] {
       away: ((home + pick(1, 39) - 1) % 40) + 1,
       homeGoals,
       awayGoals,
-      odds: Object.fromEntries(ODDS_COLUMNS.map((column) => [column, odd()])) as Record<
-        OddsColumn,
-        string
-      >,
+      odds: {
+        ...(Object.fromEntries(ODDS_COLUMNS.map((column) => [column, odd()])) as Record<
+          OddsColumn,
+          string
+        >),
+        ...(index % FOUR_DECIMALS_EVERY === 3 ? { win1: odds(pick(10_500, 65_000), 4) } : {}),
+        ...(index % LONG_SHOT_EVERY === 7 ? { draw: odds(pick(10_000, 99_999)) } : {}),
+      },
       won: wonColumns(homeGoals, awayGoals),
     };
   });

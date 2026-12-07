@@ -5,13 +5,13 @@ import {
   DataGrid,
   type DataGridColumn,
   type DataGridFilterValues,
-  type DataGridLabels,
   type DataGridPagination,
   type DataGridSorting,
   type Density,
 } from "@smart-bet/ui";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
+import { useDataGridLabels } from "../../../../components/use-data-grid-labels.ts";
 import { formatDate, formatOdds } from "../../../../i18n/format.ts";
 import { type DemoMatch, demoMatches, LEAGUES, ODDS_COLUMNS } from "./demo-matches.ts";
 
@@ -84,26 +84,12 @@ function useColumns(): readonly DataGridColumn<DemoMatch>[] {
           sortable: true,
           filter: { type: "oddsPrefix" },
           tone: (m) => (m.won.has(column) ? "win" : undefined),
-          width: 64,
+          // Fits the longest demo odds, e.g. 2.1875 or 412.50, in the comfortable density.
+          width: 76,
         }),
       ),
     ];
   }, [t]);
-}
-
-function useGridLabels(): DataGridLabels {
-  const t = useTranslations("DataGrid");
-  return {
-    selectAll: t("selectAll"),
-    dateFrom: t("dateFrom"),
-    dateTo: t("dateTo"),
-    invalidFilter: t("invalidFilter"),
-    empty: t("empty"),
-    firstPage: t("firstPage"),
-    previousPage: t("previousPage"),
-    nextPage: t("nextPage"),
-    lastPage: t("lastPage"),
-  };
 }
 
 function matches(
@@ -168,7 +154,7 @@ function DemoGrid({
   const t = useTranslations("DevUiGridPage");
   const tGrid = useTranslations("DataGrid");
   const columns = useColumns();
-  const labels = useGridLabels();
+  const labels = useDataGridLabels();
   const [sorting, setSorting] = useState<DataGridSorting>([]);
   const [filters, setFilters] = useState<DataGridFilterValues>({});
   const [pagination, setPagination] = useState<DataGridPagination>({
@@ -187,36 +173,40 @@ function DemoGrid({
   );
   const firstPage = () => setPagination((current) => ({ ...current, pageIndex: 0 }));
 
-  return (
+  const common = {
+    label: t("gridLabel"),
+    columns,
+    rows: shown,
+    getRowId: (row: DemoMatch) => row.id,
+    labels,
+    currentRowId: CURRENT_ROW,
+    sorting,
+    onSortingChange: (next: DataGridSorting) => {
+      setSorting(next);
+      firstPage();
+    },
+    filters,
+    onFiltersChange: (next: DataGridFilterValues) => {
+      setFilters(next);
+      firstPage();
+    },
+    ...(density === undefined ? {} : { density }),
+    ...(height === undefined
+      ? {}
+      : virtualize
+        ? { virtualize: true as const, height }
+        : { height }),
+  };
+  return paged ? (
     <DataGrid
-      label={t("gridLabel")}
-      columns={columns}
-      rows={shown}
-      getRowId={(row) => row.id}
-      labels={labels}
-      currentRowId={CURRENT_ROW}
-      sorting={sorting}
-      onSortingChange={(next) => {
-        setSorting(next);
-        firstPage();
-      }}
-      filters={filters}
-      onFiltersChange={(next) => {
-        setFilters(next);
-        firstPage();
-      }}
-      {...(paged
-        ? {
-            pagination: { pageIndex, pageSize: PAGE_SIZE },
-            onPaginationChange: setPagination,
-            rowCount: view.length,
-            pageStatus: tGrid("pageStatus", { page: pageIndex + 1, count: pageCount }),
-          }
-        : {})}
-      {...(density === undefined ? {} : { density })}
-      {...(height === undefined ? {} : { height })}
-      virtualize={virtualize}
+      {...common}
+      pagination={{ pageIndex, pageSize: PAGE_SIZE }}
+      onPaginationChange={setPagination}
+      rowCount={view.length}
+      pageStatus={tGrid("pageStatus", { page: pageIndex + 1, count: pageCount })}
     />
+  ) : (
+    <DataGrid {...common} />
   );
 }
 

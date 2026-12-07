@@ -1,7 +1,8 @@
 import { Decimal } from "decimal.js";
 
-// The odds prefix filter of the data grid: what a user types is the start of the odds as
-// displayOdds shows them, so "2.1" finds 2.10, 2.15 and 2.195 (every odds in [2.1, 2.2)).
+// The odds prefix filter of the data grid: it matches odds whose integer part and first N decimals
+// (N = decimals typed) equal the input, i.e. the odds truncated to N decimals. "2.1" finds 2.10,
+// 2.15 and 2.195 (every odds in [2.1, 2.2)); "2" finds 2.00 to 2.9999 but not 20.00.
 
 /** What a prefix filter input means: no filter, unusable input, or a half-open odds range. */
 export type OddsPrefixFilter =
@@ -17,9 +18,9 @@ export type OddsPrefixFilter =
 
 export type OddsPrefixRange = Extract<OddsPrefixFilter, { kind: "range" }>;
 
-// Odds keep at most four decimals (numeric(9,4), ADR-003 "Data"): a longer prefix matches nothing.
-// The integer part has no leading zeros, as displayed odds never have one.
-const PREFIX = /^(0|[1-9]\d*)(?:[.,](\d{0,4}))?$/;
+// Odds are numeric(9,4) (ADR-003 "Data"): at most five integer digits and four decimals, so a
+// longer input matches nothing. Odds are above 1, so the integer part is never 0 or zero-padded.
+const PREFIX = /^([1-9]\d{0,4})(?:[.,](\d{0,4}))?$/;
 const ODDS = /^\d+(\.\d+)?$/;
 
 /**

@@ -54,6 +54,7 @@ export default async function DevUiGridPage({
           />
         </div>
       </header>
+      <p className="text-muted-foreground text-sm">{t("randomNote")}</p>
       <GridDemo mode={mode} />
     </main>
   );

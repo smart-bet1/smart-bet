@@ -142,3 +142,24 @@
     @apply bg-background font-sans text-foreground tabular-nums antialiased;
   }
 }
+
+/*
+ * Data-grid density (packages/ui/src/data-grid/density.ts). Custom properties inherit, so the
+ * nearest data-grid-density wins: <html> carries the device's choice, a grid may override it.
+ */
+:root,
+[data-grid-density="compact"] {
+  --grid-row-height: 1.75rem;
+  --grid-cell-padding: 0.375rem;
+  --grid-font-size: 0.75rem;
+  --grid-line-height: 1rem;
+  --grid-control-height: 1.5rem;
+}
+
+[data-grid-density="comfortable"] {
+  --grid-row-height: 2.25rem;
+  --grid-cell-padding: 0.5rem;
+  --grid-font-size: 0.875rem;
+  --grid-line-height: 1.25rem;
+  --grid-control-height: 1.75rem;
+}

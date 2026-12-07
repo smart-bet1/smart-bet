@@ -15,7 +15,9 @@ describe("parseOddsPrefix", () => {
     ["9.99", "9.99", "10.00"],
     ["2.1500", "2.1500", "2.1501"],
     ["12", "12", "13"],
-    ["0", "0", "1"],
+    ["9.9999", "9.9999", "10.0000"],
+    ["99999.9999", "99999.9999", "100000.0000"],
+    ["99999", "99999", "100000"],
     [" 2.1 ", "2.1", "2.2"],
   ])("reads %j as [%s, %s)", (input, gte, lt) => {
     expect(parseOddsPrefix(input)).toEqual({ kind: "range", gte, lt });
@@ -38,6 +40,11 @@ describe("parseOddsPrefix", () => {
     "1e2",
     "2 .1",
     "02",
+    "0",
+    "0.",
+    "0.5",
+    "100000",
+    "123456789012345678901",
     "2.12345",
     "NaN",
     "Infinity",
@@ -71,6 +78,11 @@ describe("isOddsInPrefixRange", () => {
     ["2.15", "2.16", false],
     ["2.1500", "2.15", true],
     ["2.1500", "2.151", false],
+    ["2", "20.00", false],
+    ["2.150", "2.15", true],
+    ["2.10", "2.1", true],
+    ["2.10", "2.1000", true],
+    ["2.1", "2.2000", false],
   ])("prefix %s %s odds %s", (input, odds, expected) => {
     expect(isOddsInPrefixRange(odds, range(input))).toBe(expected);
   });
