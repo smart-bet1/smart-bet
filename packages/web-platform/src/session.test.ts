@@ -1,0 +1,73 @@
+import { FORWARDED_CLIENT_IP_HEADER } from "@smart-bet/contracts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { WebPlatformSettings } from "./settings.ts";
+
+const cookie = vi.hoisted(() => ({ value: "session=abc" }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ toString: () => cookie.value }),
+  headers: async () => new Headers({ "x-real-ip": "203.0.113.7" }),
+}));
+
+const { readSession } = await import("./session.ts");
+
+const settings: WebPlatformSettings = {
+  apiUrl: "http://api.test",
+  clientIp: { kind: "header", name: "x-real-ip" },
+};
+const session = { user: { email: "ann@example.com" } };
+
+const answering = (response: () => Response) =>
+  vi.fn(async (_url: URL | RequestInfo, _init?: RequestInit) => response());
+
+beforeEach(() => {
+  cookie.value = "session=abc";
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("readSession", () => {
+  it("asks get-session with the browser's cookie and resolved address, and no Origin", async () => {
+    const get = answering(() => Response.json(session));
+    vi.stubGlobal("fetch", get);
+
+    expect(await readSession(settings)).toEqual(session);
+
+    const [url, init] = get.mock.calls[0] ?? [];
+    expect(String(url)).toBe("http://api.test/api/auth/get-session");
+    const headers = new Headers(init?.headers);
+    expect(headers.get("cookie")).toBe("session=abc");
+    expect(headers.get(FORWARDED_CLIENT_IP_HEADER)).toBe("203.0.113.7");
+    expect(headers.has("origin")).toBe(false);
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("does not call the API without a cookie", async () => {
+    cookie.value = "";
+    const get = answering(() => Response.json(session));
+    vi.stubGlobal("fetch", get);
+    expect(await readSession(settings)).toBeNull();
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it("does not call the API when the trusted source gives no address", async () => {
+    const get = answering(() => Response.json(session));
+    vi.stubGlobal("fetch", get);
+    const other: WebPlatformSettings = {
+      ...settings,
+      clientIp: { kind: "header", name: "x-other" },
+    };
+    expect(await readSession(other)).toBeNull();
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["an error status", () => new Response(null, { status: 500 })],
+    ["an answer of another shape", () => Response.json({ user: { id: 1 } })],
+    ["a body that is not JSON", () => new Response("<html>")],
+  ])("counts %s as signed out", async (_case, response) => {
+    vi.stubGlobal("fetch", answering(response));
+    expect(await readSession(settings)).toBeNull();
+  });
+});

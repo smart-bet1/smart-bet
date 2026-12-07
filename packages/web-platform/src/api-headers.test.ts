@@ -1,10 +1,6 @@
 import { FORWARDED_CLIENT_IP_HEADER } from "@smart-bet/contracts";
-import { describe, expect, it, vi } from "vitest";
-
-vi.mock("next/headers", () => ({}));
-vi.mock("./config.ts", () => ({ webConfig: () => ({}) }));
-
-const { apiHeaders } = await import("./api-client.ts");
+import { describe, expect, it } from "vitest";
+import { apiHeaders } from "./api-headers.ts";
 
 const request = { cookie: "s=1", origin: "http://web.test", clientIp: "10.0.0.1", requestId: "r" };
 

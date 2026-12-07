@@ -1,17 +1,18 @@
 import { FORWARDED_CLIENT_IP_HEADER as CLIENT_IP } from "@smart-bet/contracts";
 import { describe, expect, it, vi } from "vitest";
-import type { ClientIpSource } from "../../config.ts";
-import { MAX_BODY_BYTES, type ProxyConfig, proxyToApi } from "./proxy.ts";
+import type { ClientIpSource } from "./client-ip.ts";
+import { MAX_BODY_BYTES, proxyToApi } from "./proxy.ts";
+import type { WebPlatformSettings } from "./settings.ts";
 
 const apiUrl = "http://api.test:3001";
-const behindEdge: ProxyConfig = { apiUrl, clientIp: { kind: "header", name: "x-real-ip" } };
+const behindEdge: WebPlatformSettings = { apiUrl, clientIp: { kind: "header", name: "x-real-ip" } };
 
 const okFetch = () =>
   vi.fn(async (_url: URL | RequestInfo, _init?: RequestInit) => new Response("{}"));
 
 const forwarded = async (
   headers: Record<string, string>,
-  config: ProxyConfig = behindEdge,
+  config: WebPlatformSettings = behindEdge,
   path = "/api/auth/sign-in/email",
 ) => {
   const get = okFetch();
@@ -73,7 +74,7 @@ describe("proxyToApi", () => {
   });
 
   it("takes the address the trusted proxies appended, not the client's entries", async () => {
-    const hops: ProxyConfig = { apiUrl, clientIp: { kind: "forwardedFor", hops: 1 } };
+    const hops: WebPlatformSettings = { apiUrl, clientIp: { kind: "forwardedFor", hops: 1 } };
     const spoofed = await forwarded({ "x-forwarded-for": "1.1.1.1, 203.0.113.9" }, hops);
     const plain = await forwarded({ "x-forwarded-for": "203.0.113.9" }, hops);
 
@@ -82,7 +83,10 @@ describe("proxyToApi", () => {
   });
 
   it("counts every request as the local client in development", async () => {
-    const local: ProxyConfig = { apiUrl, clientIp: { kind: "local" } satisfies ClientIpSource };
+    const local: WebPlatformSettings = {
+      apiUrl,
+      clientIp: { kind: "local" } satisfies ClientIpSource,
+    };
     const { headers } = await forwarded({ "x-forwarded-for": "1.1.1.1" }, local);
     expect(headers.get(CLIENT_IP)).toBe("127.0.0.1");
   });

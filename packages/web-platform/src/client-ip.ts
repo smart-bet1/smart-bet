@@ -1,9 +1,19 @@
 import { z } from "zod";
-import type { ClientIpSource } from "./config.ts";
 
-// Rate limits on the API count per client IP: the address this app sends in
+// Rate limits on the API count per client IP: the address a frontend sends in
 // FORWARDED_CLIENT_IP_HEADER. It must come from a trusted source, never from the client's own
 // headers: otherwise a client gets a fresh bucket per request, or every client shares one.
+
+/**
+ * Where the client's IP comes from (rate limits count per IP). Only a trusted edge proxy may set
+ * it: either a header it writes (e.g. x-real-ip) or the address it appends to x-forwarded-for,
+ * `hops` entries from the right. Outside production with neither set, every request counts as
+ * one local client.
+ */
+export type ClientIpSource =
+  | { kind: "header"; name: string }
+  | { kind: "forwardedFor"; hops: number }
+  | { kind: "local" };
 
 const ipAddress = z.union([z.ipv4(), z.ipv6()]);
 

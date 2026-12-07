@@ -1,9 +1,10 @@
 import { type ApiError, FORWARDED_CLIENT_IP_HEADER } from "@smart-bet/contracts";
-import { resolveClientIp } from "../../client-ip.ts";
-import type { ClientIpSource } from "../../config.ts";
+import { resolveClientIp } from "./client-ip.ts";
+import type { WebPlatformSettings } from "./settings.ts";
 
-// The browser talks to Better Auth through this web app's own /api/auth, which forwards to the
-// API. Cookies are then first-party to the web origin, with no CORS and no cross-site cookies.
+// The browser talks to Better Auth through the frontend's own /api/auth, which forwards to the
+// API. Cookies are then first-party to that frontend's origin, with no CORS and no cross-site
+// cookies.
 
 export const AUTH_PREFIX = "/api/auth/";
 
@@ -14,7 +15,7 @@ const REQUEST_HEADERS = [
   "accept",
   "content-type",
   "cookie",
-  // Better Auth checks these against the trusted web origin (CSRF protection).
+  // Better Auth checks these against its trusted origins (CSRF protection).
   "origin",
   "referer",
   "sec-fetch-dest",
@@ -32,8 +33,6 @@ const DROPPED_RESPONSE_HEADERS = new Set([
   "set-cookie",
   "transfer-encoding",
 ]);
-
-export type ProxyConfig = { apiUrl: string; clientIp: ClientIpSource };
 
 const error = (status: number, body: ApiError) => Response.json(body, { status });
 
@@ -58,7 +57,7 @@ async function readBody(request: Request): Promise<Uint8Array<ArrayBuffer> | nul
 
 export async function proxyToApi(
   request: Request,
-  { apiUrl, clientIp }: ProxyConfig,
+  { apiUrl, clientIp }: WebPlatformSettings,
   get: typeof fetch = fetch,
 ): Promise<Response> {
   const { pathname, search } = new URL(request.url);
@@ -77,7 +76,7 @@ export async function proxyToApi(
     const value = request.headers.get(name);
     if (value !== null) headers.set(name, value);
   }
-  // Exactly one address, resolved above, in a header only this app sets: the client's own
+  // Exactly one address, resolved above, in a header only the frontend sets: the client's own
   // x-forwarded-for is never passed on.
   headers.set(FORWARDED_CLIENT_IP_HEADER, ip);
 
