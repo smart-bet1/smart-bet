@@ -6,13 +6,13 @@
 
 Amends:
 
-- [ADR-003](003-architecture-principles.md) section 1 "Shape of the System" (a fourth deployable)
-  and "Enforcement";
+- [ADR-003](003-architecture-principles.md) section 1 "Shape of the System" (a fourth deployable
+  and the package `packages/web-platform`) and "Enforcement";
 - [ADR-004](004-platform-code-and-flag-delivery.md) section 2 "Platform code" (who reads
   `process.env`), section 3 "Feature flags end to end" (who reads `GET /flags`) and
   "Enforcement";
 - [ADR-005](005-accounts-and-sessions.md) sections "Sessions and the web app", "Client IP and
-  rate limits", "Settings" and "Enforcement";
+  rate limits", "Settings", "Consequences" and "Enforcement";
 - [ADR-006](006-access-expiry-and-entitlements.md) section "The entitlements module" (the bullet
   on ADR-005's write rule).
 
@@ -67,12 +67,14 @@ Option 2 is chosen.
   `packages/core` except type-only imports, no database). What only one app needs stays in that
   app; for example the entitlements check and `requireActiveAccount()` stay in web.
 - `apps/admin/src/config.ts` is the only place in admin that reads `process.env`, validated with
-  Zod at startup, like `apps/web/src/config.ts` (amends ADR-004 section 2). An unset `NODE_ENV`
-  counts as production in admin too.
+  Zod at startup, like `apps/web/src/config.ts` (amends ADR-004 section 2). The
+  `NEXT_RUNTIME` check in `instrumentation.ts` is the same exception as in web.
 - Admin reads flag values from `GET /flags` like web, with the same caching and the same rule
   that a failed call means every flag is off (amends ADR-004 section 3). It sees only the flags
-  marked visible to web, so a flag that gates an admin page must be marked visible to web. The
-  server still enforces every flag.
+  marked visible to web (that is, to both frontends), so a flag that gates an admin page must be
+  marked visible to web. ADR-004's rule for a page behind a flag that is off (it renders "not
+  found", its navigation entry is hidden) applies to admin pages, after the admin check below.
+  The server still enforces every flag.
 
 ### Sessions
 
@@ -87,13 +89,19 @@ Amends ADR-005 "Sessions and the web app":
   app has no sign-up or reset pages.
 - **Admin access is a permission.** The access module's map gives `admin.access` to the `admin`
   role only. Every admin page render (each page, not only a shared layout) asks the API
-  (`GET /api/admin/me`, permission `admin.access`). Any answer other than 200, a network error
-  included, renders nothing but the sign-in page, with a refusal on 401 or 403; on 403 admin also
-  ends that session. The sign-in page itself is outside this check. The page check is for the
+  (`GET /api/admin/me`, permission `admin.access`) and renders nothing else until it gets a 200:
+  - 401 (no session): the sign-in page;
+  - 403 (not an admin): admin ends that session and shows the sign-in page with a refusal;
+  - anything else, a network error included: the sign-in page with an "unavailable" notice.
+
+  The sign-in page itself is outside this check. The page check is for the
   user only: every `/api/admin/*` route still checks its own permission (ADR-003 section 9).
 - **Only the admin server calls `/api/admin/*`.** Admin calls them from its server (server
   components and server actions), passing on the browser's `Origin` unchanged, as web does for
   its own routes. Web neither forwards nor calls `/api/admin/*`.
+- The API does not bind a session to the origin it was created on: an admin's session from
+  either origin is a valid admin session. Separate sign-ins come from separate cookie jars, not
+  from the API, so they are no security boundary.
 - **Writes are bound to an origin** (amends ADR-006 "The entitlements module", which restated
   ADR-005's rule for `/api/admin/*` and `/api/me/*`). Cookie-authenticated writes outside Better
   Auth accept, as JSON only:
@@ -121,8 +129,9 @@ Amends ADR-005 "Client IP and rate limits":
 Amends ADR-005 "Settings":
 
 - The access settings take `ADMIN_ORIGIN` next to `WEB_ORIGIN`, so the API and its operator
-  commands read it. Production requires it, requires https, and refuses it equal to
-  `WEB_ORIGIN`, since that would cancel the origin binding. It names the admin host before admin
+  commands read it. Production requires it, requires https, and refuses it when its host equals
+  the host of `WEB_ORIGIN`: one host would merge the two cookie jars and cancel the origin
+  binding. An unset `NODE_ENV` counts as production in admin too. It names the admin host before admin
   is first deployed; nothing else in the API depends on admin running.
 - Locally, `ADMIN_ORIGIN` defaults to `http://127.0.0.1:3002`, and `pnpm dev` starts admin with
   the others.
@@ -131,8 +140,9 @@ Amends ADR-005 "Settings":
 
 - Positive: admin changes ship without touching the user-facing app, and back; the admin host
   can be closed to the public as a whole. A page on the web origin cannot make an admin's browser
-  perform admin writes. A stolen session token is stopped by the edge restriction and the
-  permission checks, not by the origin binding.
+  perform admin writes. A stolen `user` session is stopped by the permission checks; a stolen
+  admin session, from either origin, only by the edge restriction. The origin binding stops
+  neither.
 - Negative: one more process to run, monitor and pay for; admins sign in twice; the session and
   proxy code moves into a shared package, and a change there ships to both apps. A second trusted
   origin is one more value to get right in every environment. ADR-005's "no public path to
@@ -142,20 +152,27 @@ Amends ADR-005 "Settings":
 
 Amends ADR-003, ADR-004 and ADR-005 "Enforcement". The PR that creates `apps/admin` adds:
 
-- **Dependency-cruiser:** the rules scoped to `apps/web` today (`web-not-importing-core`,
-  `frontend-not-importing-db`, `web-features-independent`) cover `apps/admin` and
-  `packages/web-platform` too, and `playwright-only-in-e2e` allows `apps/admin/e2e`; each with a
-  case in `scripts/boundaries.test.ts`.
+- **Dependency-cruiser:** `web-not-importing-core` and `frontend-not-importing-db` cover
+  `apps/admin` and `packages/web-platform`; `web-features-independent` covers
+  `apps/admin/src/features/`; `playwright-only-in-e2e` allows `apps/admin/e2e` and
+  `apps/admin/playwright.config.ts`. Each gets a case in `scripts/boundaries.test.ts`.
+  `apps-not-importing-apps` and `packages-not-importing-apps` already cover both.
 - **Biome and checkers:** `noProcessEnv` is off only in the three config locations
   (`packages/core/src/platform/config/`, `apps/web/src/config.ts`, `apps/admin/src/config.ts`),
   tool configuration files and `scripts/`. The no-hard-coded-UI-text plugin and
-  `scripts/check-colors.mjs` scan `apps/admin/src` too.
+  `scripts/check-colors.mjs` scan `apps/admin/src` too, each with a test case like the existing
+  ones for `apps/web`.
 - **CI:** builds and tests `apps/admin`; the e2e job and the root `test:e2e` run admin's
-  Playwright tests too.
+  Playwright tests too and upload their report.
 - **Tests:**
-  - Playwright: an admin signs in on the admin origin; a `user` is refused and sees nothing else.
-  - Integration: every `/api/admin/*` write answers 403 with the web origin; web's routes answer
-    403 with the admin origin.
-  - Unit: config refuses a missing, plain-http or web-equal `ADMIN_ORIGIN` in production.
-- **Reviewer judgment:** web never calls `/api/admin/*`; in each hosting setup the admin origin
+  - Integration (API): an admin's session gets 200 from `GET /api/admin/me` and a `user`'s 403;
+    every `/api/admin/*` write answers 403 with the web origin; every other cookie-authenticated
+    write route (e.g. `/api/feedback`, `/api/me/*`) answers 403 with the admin origin.
+  - Unit (admin): every admin page, enumerated from the app's routes, runs the admin check; each
+    outcome above (200, 401, 403, other) renders as described.
+  - Playwright (admin): the sign-in page renders, and a gated page without a session shows it.
+  - Unit (config): production refuses a missing, plain-http or same-host `ADMIN_ORIGIN`.
+- **Reviewer judgment:** web never calls `/api/admin/*`; `packages/web-platform` holds no
+  feature code; the Library Rules written for web (`agentRules: false`, the client-IP header,
+  Next.js instrumentation) are widened to admin; in each hosting setup the admin origin
   is restricted at the edge and that edge proxy sets the configured client-IP source.
