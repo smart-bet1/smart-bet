@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-12-07
-**Deciders:** Smart Bet team
+**Deciders:** Artsiom, Klim, Oleh (Smart Bet team)
 
 Amends [ADR-005](005-accounts-and-sessions.md) sections "Invites" and "Roles and permissions", and
 refines [ADR-003](003-architecture-principles.md) section 9 "Users, Access and Billing" (feature
