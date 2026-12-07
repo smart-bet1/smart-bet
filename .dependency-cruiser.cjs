@@ -37,16 +37,17 @@ module.exports = {
       name: "web-not-importing-core",
       severity: "error",
       comment:
-        "The web app reaches data only through the API. Type-only imports stay allowed for the " +
-        "Hono RPC client types each module exports (ADR-003, API Conventions).",
-      from: { path: "^apps/web/" },
+        "The web app and its shared web-platform code reach data only through the API. Type-only " +
+        "imports stay allowed for the Hono RPC client types each module exports (ADR-003, API " +
+        "Conventions).",
+      from: { path: ["^apps/web/", "^packages/web-platform/"] },
       to: { path: "^packages/core/", dependencyTypesNot: ["type-only"] },
     },
     {
       name: "frontend-not-importing-db",
       severity: "error",
       comment: "Code that runs in the browser never touches the database.",
-      from: { path: ["^apps/web/", "^packages/(ui|contracts)/"] },
+      from: { path: ["^apps/web/", "^packages/(ui|contracts|web-platform)/"] },
       to: { path: DB_LIBS },
     },
     {

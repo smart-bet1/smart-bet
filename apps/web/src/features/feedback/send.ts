@@ -1,6 +1,7 @@
 import { feedbackDraftSchema } from "@smart-bet/contracts";
 import type { FeedbackClient } from "@smart-bet/core";
-import { type ApiRequest, apiClient, apiHeaders } from "../../api-client.ts";
+import { type ApiRequest, apiHeaders } from "@smart-bet/web-platform";
+import { apiClient } from "@smart-bet/web-platform/server";
 
 // Server side: forwards a tester's feedback to the API with their session cookie, client address
 // and the browser's Origin: the API takes cookie-authenticated writes only from the web origin.

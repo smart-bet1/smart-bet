@@ -1,21 +1,11 @@
 import { FORWARDED_CLIENT_IP_HEADER } from "@smart-bet/contracts";
+import type { ClientIpSource } from "@smart-bet/web-platform";
 import { z } from "zod";
 
 // The only web code that reads process.env (docs/adr/004-platform-code-and-flag-delivery.md).
 // Server-side only: none of these values is sent to the browser.
 
 type Env = Readonly<Record<string, string | undefined>>;
-
-/**
- * Where the client's IP comes from (rate limits count per IP). Only a trusted edge proxy may set
- * it: either a header it writes (e.g. x-real-ip) or the address it appends to x-forwarded-for,
- * `hops` entries from the right. Outside production with neither set, every request counts as
- * one local client.
- */
-export type ClientIpSource =
-  | { kind: "header"; name: string }
-  | { kind: "forwardedFor"; hops: number }
-  | { kind: "local" };
 
 export type WebConfig = {
   apiUrl: string;

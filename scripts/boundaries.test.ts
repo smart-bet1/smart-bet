@@ -68,6 +68,16 @@ const CASES: Case[] = [
     rule: null,
   },
   {
+    file: "packages/web-platform/src/to-core.ts",
+    source: 'import "../../core/src/index.ts";',
+    rule: "web-not-importing-core",
+  },
+  {
+    file: "packages/web-platform/src/core-types.ts",
+    source: 'import type { CoreType } from "../../core/src/types.ts";\nexport type T = CoreType;',
+    rule: null,
+  },
+  {
     file: "apps/web/src/to-analytics.ts",
     source: 'import "../../../packages/analytics/src/index.ts";',
     rule: null,
@@ -81,6 +91,21 @@ const CASES: Case[] = [
     file: "packages/ui/src/to-generated.ts",
     source: 'import "../../core/src/generated/prisma/client.ts";',
     rule: "frontend-not-importing-db",
+  },
+  {
+    file: "packages/web-platform/src/to-pgboss.ts",
+    source: 'import "pg-boss";',
+    rule: "frontend-not-importing-db",
+  },
+  {
+    file: "packages/web-platform/src/to-generated.ts",
+    source: 'import "../../core/src/generated/prisma/client.ts";',
+    rule: "frontend-not-importing-db",
+  },
+  {
+    file: "packages/web-platform/src/to-app.ts",
+    source: 'import "../../../apps/api/src/app.ts";',
+    rule: "packages-not-importing-apps",
   },
   {
     file: "packages/analytics/src/to-hono.ts",

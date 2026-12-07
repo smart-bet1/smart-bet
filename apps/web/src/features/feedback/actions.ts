@@ -1,6 +1,6 @@
 "use server";
 
-import { apiRequest } from "../../api-client.ts";
+import { apiRequest } from "@smart-bet/web-platform/server";
 import { webConfig } from "../../config.ts";
 import { postFeedback, type SendResult } from "./send.ts";
 
@@ -8,6 +8,6 @@ import { postFeedback, type SendResult } from "./send.ts";
 // same-origin request, and the web server calls the API with the tester's cookies.
 
 export async function sendFeedback(draft: unknown): Promise<SendResult> {
-  const { apiUrl, appVersion } = webConfig();
-  return postFeedback(draft, { apiUrl, appVersion, request: await apiRequest() });
+  const { apiUrl, appVersion, clientIp } = webConfig();
+  return postFeedback(draft, { apiUrl, appVersion, request: await apiRequest(clientIp) });
 }
