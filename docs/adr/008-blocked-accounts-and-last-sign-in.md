@@ -1,6 +1,6 @@
 # ADR-008: Blocked accounts and the last sign-in
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-08
 **Deciders:** Artsiom, Klim, Oleh (Smart Bet team)
 
