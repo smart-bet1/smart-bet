@@ -24,6 +24,7 @@ type CaseKey =
   | "atThreshold"
   | "empty"
   | "negative"
+  | "large"
   | "roi"
   | "roiSmall"
   | "hitRate"
@@ -43,6 +44,7 @@ const CASES: [CaseKey, RateProps][] = [
   ["atThreshold", { ...units, profitUnits: "12.4", sampleSize: DEMO_THRESHOLD }],
   ["empty", { ...units, profitUnits: null, sampleSize: 0 }],
   ["negative", { ...units, profitUnits: "-7.255", sampleSize: 142 }],
+  ["large", { ...units, profitUnits: "1234.5", sampleSize: 4821 }],
   ["roi", { ...common, kind: "roi", roiFraction: "0.0412", sample: "bets", sampleSize: 1234 }],
   ["roiSmall", { ...common, kind: "roi", roiFraction: "-0.025", sample: "bets", sampleSize: 21 }],
   ["hitRate", { ...common, kind: "rate", rateFraction: "0.45", sample: "bets", sampleSize: 1234 }],

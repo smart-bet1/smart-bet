@@ -93,6 +93,15 @@ describe("Rate", () => {
     expect(html).toMatch(/1\s234 ставки/);
   });
 
+  it("groups thousands in the value like the sample size", () => {
+    const html = render(
+      <Rate {...common} kind="roi" roiFraction="12.3456" sample="bets" sampleSize={1234} />,
+    );
+    const group = /1(\s)234 ставки/.exec(html)?.[1];
+    expect(group).toBeDefined();
+    expect(html).toContain(`+1${group}234.56`);
+  });
+
   it("shows hit rate as an unsigned percent in the neutral tone", () => {
     const html = render(
       <Rate {...common} kind="rate" rateFraction="0.45" sample="bets" sampleSize={100} />,

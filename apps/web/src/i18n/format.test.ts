@@ -1,3 +1,4 @@
+import { createFormatter } from "next-intl";
 import { describe, expect, it } from "vitest";
 import {
   formatDate,
@@ -21,6 +22,39 @@ describe("formatOdds", () => {
 
   it("throws on invalid input", () => {
     expect(() => formatOdds("1,85")).toThrow();
+  });
+});
+
+// The separator sample sizes get from ICU plurals in ru ("1 234 ставки").
+const GROUP = createFormatter({ locale: "ru" }).number(1234).charAt(1);
+
+describe("thousands grouping", () => {
+  it("uses the same separator as ru number formatting", () => {
+    expect(GROUP).toMatch(/^[\u00a0\u202f]$/);
+    expect(formatProfit("1000")).toBe(`+1${GROUP}000.00`);
+  });
+
+  it.each([
+    ["1234.50", `+1${GROUP}234.50`],
+    ["-12345678.90", `-12${GROUP}345${GROUP}678.90`],
+    ["999.99", "+999.99"],
+    ["-999.995", `-1${GROUP}000.00`],
+    [
+      "123456789012345678901.125",
+      `+123${GROUP}456${GROUP}789${GROUP}012${GROUP}345${GROUP}678${GROUP}901.13`,
+    ],
+  ])("groups profit %s as %s", (input, expected) => {
+    expect(formatProfit(input)).toBe(expected);
+    expect(formatSignedProfit(input).text).toBe(expected);
+  });
+
+  it("groups ROI in percent", () => {
+    expect(formatSignedRoi("12.3456")).toEqual({ text: `+1${GROUP}234.56`, sign: "positive" });
+  });
+
+  it("leaves hit rate below 100% ungrouped", () => {
+    expect(formatRate("0.9999")).toBe("99.99");
+    expect(formatRate("1")).toBe("100.00");
   });
 });
 
