@@ -19,13 +19,13 @@ AI assistant. A modern, transparent alternative to tools like Bet Baza.
 pnpm install
 pnpm db:up       # start local PostgreSQL 17 (Docker Compose) and wait until it is healthy
 pnpm db:migrate  # apply Prisma migrations to DATABASE_URL
-pnpm dev         # api :3001, worker, web :3000 (watch mode); needs pnpm db:up
+pnpm dev         # api :3001, worker, web :3000, admin 127.0.0.1:3002 (watch mode); needs pnpm db:up
 pnpm typecheck   # TypeScript 7 in every package
 pnpm lint        # Biome: format, lint, import order (`pnpm format` fixes)
 pnpm boundaries  # dependency-cruiser: ADR-003 import rules
 pnpm test        # Vitest across apps and packages
 pnpm test:integration  # *.int.test.ts against the smartbet_test database; needs pnpm db:up
-pnpm build       # production build of the web app
+pnpm build       # production build of the web and admin apps
 pnpm check       # agent layout + docs checks
 pnpm db:migrate:new <name>  # create a migration from schema changes, without applying it
 pnpm db:down     # stop PostgreSQL; data stays in the Docker volume

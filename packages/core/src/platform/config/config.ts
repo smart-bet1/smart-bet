@@ -30,6 +30,9 @@ const origin = z
 const authSchema = {
   // Origin of the web app: links in emails point here and Better Auth trusts it for cookies.
   WEB_ORIGIN: origin.optional(),
+  // Origin of the admin app: Better Auth trusts it too, and only it may write to /api/admin/*
+  // (docs/adr/007-admin-app.md).
+  ADMIN_ORIGIN: origin.optional(),
   // Signs session cookies. Required in production; elsewhere a random one per process is used.
   AUTH_SECRET: z.string().min(32, "expected at least 32 characters").optional(),
   AUTH_SESSION_TTL_SECONDS: positiveInt().default(604_800), // Better Auth: 7 days
@@ -47,6 +50,8 @@ const authSchema = {
 };
 
 const DEV_WEB_ORIGIN = "http://localhost:3000";
+// Another host, not only another port: cookies are per host, so the two sign-ins stay apart.
+const DEV_ADMIN_ORIGIN = "http://127.0.0.1:3002";
 
 // No default: an unset NODE_ENV counts as production, so a forgotten variable can only make the
 // checks stricter. `pnpm dev`, Next.js and the test runner set it.
@@ -102,6 +107,8 @@ export type Config<N extends string = FlagName> = {
 export type AccessConfig = {
   /** Origin of the web app, e.g. https://app.example.com. */
   webOrigin: string;
+  /** Origin of the admin app, e.g. https://admin.example.com; never the web app's host. */
+  adminOrigin: string;
   auth: AuthConfig;
   mail: { transport: "log" | "none" };
 };
@@ -148,15 +155,24 @@ const accessSchema = z.object({ NODE_ENV: nodeEnv, ...authSchema }).superRefine(
   // Production must say where the web app is and how cookies are signed, must serve cookies
   // over https, and must never print email links (they carry tokens).
   const inProduction = "in production (NODE_ENV=production or unset)";
-  for (const name of ["WEB_ORIGIN", "AUTH_SECRET"] as const) {
+  for (const name of ["WEB_ORIGIN", "ADMIN_ORIGIN", "AUTH_SECRET"] as const) {
     if (values[name] === undefined)
       ctx.addIssue({ code: "custom", path: [name], message: `required ${inProduction}` });
   }
-  if (values.WEB_ORIGIN?.startsWith("http:"))
+  for (const name of ["WEB_ORIGIN", "ADMIN_ORIGIN"] as const) {
+    if (values[name]?.startsWith("http:"))
+      ctx.addIssue({ code: "custom", path: [name], message: `expected https ${inProduction}` });
+  }
+  // One host would merge the two apps' cookie jars and cancel the origin binding of writes.
+  if (
+    values.WEB_ORIGIN !== undefined &&
+    values.ADMIN_ORIGIN !== undefined &&
+    new URL(values.WEB_ORIGIN).hostname === new URL(values.ADMIN_ORIGIN).hostname
+  )
     ctx.addIssue({
       code: "custom",
-      path: ["WEB_ORIGIN"],
-      message: `expected https ${inProduction}`,
+      path: ["ADMIN_ORIGIN"],
+      message: `expected a host other than WEB_ORIGIN's ${inProduction}`,
     });
   if (values.MAIL_TRANSPORT === "log")
     ctx.addIssue({
@@ -184,6 +200,7 @@ export function parseAccessConfig(env: Env): AccessConfig {
   const values = result.data;
   return {
     webOrigin: values.WEB_ORIGIN ?? DEV_WEB_ORIGIN,
+    adminOrigin: values.ADMIN_ORIGIN ?? DEV_ADMIN_ORIGIN,
     auth: {
       secret: values.AUTH_SECRET,
       sessionTtlSeconds: values.AUTH_SESSION_TTL_SECONDS,

@@ -1,5 +1,6 @@
 // Shared UI components and design tokens (ADR-003, "Frontend"). Tokens: ./styles/globals.css.
 // Exports what apps use; deep imports (./components/*, ./lib/*) reach the rest.
+export { AuthCard } from "./components/auth-card.tsx";
 export { Badge } from "./components/badge.tsx";
 export { Button } from "./components/button.tsx";
 export {
@@ -27,6 +28,7 @@ export {
   DialogTitle,
   DialogTrigger,
 } from "./components/dialog.tsx";
+export { Field, FormMessage } from "./components/form-parts.tsx";
 export { HistoryNote } from "./components/history-note.tsx";
 export { Input } from "./components/input.tsx";
 export { Label } from "./components/label.tsx";

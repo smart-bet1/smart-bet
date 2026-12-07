@@ -82,3 +82,9 @@ jobs:
           name: playwright-report
           path: apps/web/playwright-report/
           retention-days: 14
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report-admin
+          path: apps/admin/playwright-report/
+          retention-days: 14

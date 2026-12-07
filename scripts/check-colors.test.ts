@@ -45,6 +45,14 @@ describe("check-colors", () => {
     expect(output).toContain("apps/web/src/app/page.css:1");
   });
 
+  it("scans apps/admin too", () => {
+    const { status, output } = check({
+      "apps/admin/src/app/page.tsx": 'export const c = "bg-red-600";',
+    });
+    expect(status).toBe(1);
+    expect(output).toContain("apps/admin/src/app/page.tsx:1");
+  });
+
   it.each([
     ["packages/ui/src/bad.css", ".x { color: red; }", "red"],
     ["packages/ui/src/bad.css", ".x { background: white }", "white"],

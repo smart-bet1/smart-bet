@@ -37,6 +37,18 @@ const CASES: Case[] = [
     jsx: '<button type="button">Сохранить</button>',
     flagged: true,
   },
+  {
+    name: "text in apps/admin",
+    file: "apps/admin/src/app/page.tsx",
+    jsx: "<h1>Администрирование</h1>",
+    flagged: true,
+  },
+  {
+    name: "admin test file",
+    file: "apps/admin/src/app/page.test.tsx",
+    jsx: "<p>Привет</p>",
+    flagged: false,
+  },
   { name: "catalogue lookup", jsx: '<p title={t("hint")}>{t("title")}</p>', flagged: false },
   {
     name: "className and data attributes",

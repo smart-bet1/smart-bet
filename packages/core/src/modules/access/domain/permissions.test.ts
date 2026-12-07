@@ -18,6 +18,11 @@ describe("hasPermission", () => {
   it("lets a user send feedback", () => {
     expect(hasPermission("user", "feedback.create")).toBe(true);
   });
+
+  it("lets only an admin into the admin app", () => {
+    expect(hasPermission("admin", "admin.access")).toBe(true);
+    expect(hasPermission("user", "admin.access")).toBe(false);
+  });
 });
 
 describe("isRole", () => {

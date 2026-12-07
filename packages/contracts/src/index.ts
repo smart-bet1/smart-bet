@@ -1,4 +1,5 @@
-// Zod schemas and types shared by the API and the web app.
+// Zod schemas and types shared by the API and the frontends.
+export * from "./admin.ts";
 export * from "./client-ip.ts";
 export * from "./entitlements.ts";
 export * from "./errors.ts";

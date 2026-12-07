@@ -1,10 +1,10 @@
 "use client";
 
-import { Button } from "@smart-bet/ui";
+import { Button, Field, FormMessage } from "@smart-bet/ui";
+import { postAuth } from "@smart-bet/web-platform";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { postAuth } from "./client.ts";
-import { Field, FormMessage } from "./form-parts.tsx";
+import { authErrorKey } from "./errors.ts";
 import { passwordMismatch } from "./passwords.ts";
 import { useAuthForm } from "./use-auth-form.ts";
 
@@ -16,7 +16,11 @@ export function InviteForm({ token }: { token: string }) {
     async ({ email, password, confirmPassword }) => {
       const mismatch = passwordMismatch(password, confirmPassword);
       if (mismatch) return { ok: false, error: mismatch };
-      return postAuth("sign-up/email", { email, password, name: "", inviteToken: token });
+      return postAuth(
+        "sign-up/email",
+        { email, password, name: "", inviteToken: token },
+        authErrorKey,
+      );
     },
     () => {
       router.replace("/account");

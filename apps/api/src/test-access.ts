@@ -11,6 +11,8 @@ import { createApp } from "./app.ts";
 // memory.
 
 export const WEB_ORIGIN = "http://localhost:3000";
+/** The only origin allowed to write to /api/admin/* (docs/adr/007-admin-app.md). */
+export const ADMIN_ORIGIN = "http://127.0.0.1:3002";
 
 export const testAuthConfig: AuthConfig = {
   secret: "test-secret-that-is-at-least-32-characters",
@@ -39,7 +41,7 @@ export function createTestApp({ databaseUrl, accounts = true, now = () => NOW }:
   const mails: Mail[] = [];
   const access = createAccess({
     db,
-    config: { auth: testAuthConfig, webOrigin: WEB_ORIGIN },
+    config: { auth: testAuthConfig, webOrigin: WEB_ORIGIN, adminOrigin: ADMIN_ORIGIN },
     flags,
     mailer: { send: async (mail) => void mails.push(mail) },
     log,

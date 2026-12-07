@@ -1,6 +1,5 @@
+import { AuthCard, FormMessage } from "@smart-bet/ui";
 import { getTranslations } from "next-intl/server";
-import { AuthCard } from "../../../features/access/auth-card.tsx";
-import { FormMessage } from "../../../features/access/form-parts.tsx";
 import { InviteForm } from "../../../features/access/invite-form.tsx";
 import { tokenFrom } from "../token.ts";
 

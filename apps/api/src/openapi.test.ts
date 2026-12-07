@@ -132,6 +132,7 @@ describe("OpenAPI document", () => {
     ["GET /health", ["200"]],
     ["GET /flags", ["200"]],
     [`GET ${OPENAPI_PATH}`, ["200"]],
+    ["GET /api/admin/me", ["200", "401", "403", "404"]],
     ["POST /api/admin/invites", ["201", "400", "401", "403", "404", "415"]],
     ["GET /api/me/entitlements", ["200", "401", "403", "404"]],
     ["POST /api/feedback", ["201", "400", "401", "403", "404", "413", "415"]],

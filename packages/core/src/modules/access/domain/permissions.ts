@@ -12,12 +12,14 @@ export const permissions = [
   "access.permanent",
   "users.invite",
   "feedback.create",
+  /** Use the admin app at all; each admin route still checks its own permission. */
+  "admin.access",
 ] as const;
 export type Permission = (typeof permissions)[number];
 
 const granted: Readonly<Record<Role, readonly Permission[]>> = {
   user: ["account.read", "feedback.create"],
-  admin: ["account.read", "access.permanent", "users.invite", "feedback.create"],
+  admin: ["account.read", "access.permanent", "users.invite", "feedback.create", "admin.access"],
 };
 
 export const hasPermission = (role: Role, permission: Permission): boolean =>

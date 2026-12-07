@@ -1,8 +1,8 @@
-"use client";
+import type { ComponentProps, ReactNode } from "react";
+import { Input } from "./input.tsx";
+import { Label } from "./label.tsx";
 
-import { Input, Label } from "@smart-bet/ui";
-import type { ComponentProps } from "react";
-
+/** A required input with its label; the input's name is its id. */
 export function Field({
   id,
   label,
@@ -16,7 +16,8 @@ export function Field({
   );
 }
 
-export function FormMessage({ tone, children }: { tone: "error" | "info"; children: string }) {
+/** A form's result: an error is announced as an alert, anything else as a status. */
+export function FormMessage({ tone, children }: { tone: "error" | "info"; children: ReactNode }) {
   return (
     <p
       role={tone === "error" ? "alert" : "status"}

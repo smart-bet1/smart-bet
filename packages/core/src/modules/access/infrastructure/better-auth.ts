@@ -23,6 +23,8 @@ export type AuthDeps = {
   db: Db;
   config: AuthConfig;
   webOrigin: string;
+  /** Trusted for cookie-carrying requests too: admin proxies /api/auth/* on its own origin. */
+  adminOrigin: string;
   mailer: Mailer;
   log: Logger;
   now: Clock;
@@ -97,12 +99,22 @@ const invites = ({ now, random }: Pick<AuthDeps, "now" | "random">) =>
 
 const LOG_LEVELS = new Set(["debug", "info", "warn", "error"]);
 
-export function createAuth({ db, config, webOrigin, mailer, log, now, random }: AuthDeps) {
+export function createAuth({
+  db,
+  config,
+  webOrigin,
+  adminOrigin,
+  mailer,
+  log,
+  now,
+  random,
+}: AuthDeps) {
   return betterAuth({
     appName: "Smart Bet",
-    // The browser reaches the API through the web app's /api/auth proxy, so links and the trusted
-    // origin are the web origin.
+    // The browser reaches the API through each frontend's /api/auth proxy. Links lead to web, and
+    // both origins are trusted (docs/adr/007-admin-app.md, "Sessions").
     baseURL: webOrigin,
+    trustedOrigins: [webOrigin, adminOrigin],
     basePath: AUTH_BASE_PATH,
     // Without a configured secret (development and tests only; config requires one in production)
     // sessions simply do not survive a restart.
@@ -141,7 +153,7 @@ export function createAuth({ db, config, webOrigin, mailer, log, now, random }: 
         "/request-password-reset": rule(config.rateLimit.passwordReset),
       },
     },
-    // Rate limits count per client address, read only from the header the web app sets. Never
+    // Rate limits count per client address, read only from the header the frontends set. Never
     // x-forwarded-for: a proxy in front of the API could append to it and merge every client.
     advanced: { ipAddress: { ipAddressHeaders: [FORWARDED_CLIENT_IP_HEADER] } },
     telemetry: { enabled: false },

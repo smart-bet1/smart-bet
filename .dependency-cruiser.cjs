@@ -1,11 +1,11 @@
 // Import rules from docs/adr/003-architecture-principles.md, sections 1, 2 and 10, as amended by
-// docs/adr/004-platform-code-and-flag-delivery.md.
+// docs/adr/004-platform-code-and-flag-delivery.md and docs/adr/007-admin-app.md.
 // scripts/boundaries.test.ts proves every rule fires on a deliberate violation.
 const MODULES = "^packages/core/src/modules/([^/]+)/";
 const PLATFORM = "^packages/core/src/platform/";
 // Test files may also import the test runner; vitest-only-in-tests keeps it out of other code.
 const TEST_RUNNER = "node_modules/vitest/";
-// playwright-only-in-e2e keeps the end-to-end runner in apps/web/e2e and its config.
+// playwright-only-in-e2e keeps the end-to-end runner in each frontend's e2e/ and its config.
 const E2E_RUNNER = "node_modules/(@playwright/test|playwright|playwright-core)/";
 // Prisma 7 generates its client into the repo, not into node_modules.
 const DB_LIBS = ["node_modules/(@prisma|prisma|pg|pg-boss)/", "/generated/prisma/"];
@@ -37,17 +37,17 @@ module.exports = {
       name: "web-not-importing-core",
       severity: "error",
       comment:
-        "The web app and its shared web-platform code reach data only through the API. Type-only " +
+        "The frontends and their shared web-platform code reach data only through the API. Type-only " +
         "imports stay allowed for the Hono RPC client types each module exports (ADR-003, API " +
         "Conventions).",
-      from: { path: ["^apps/web/", "^packages/web-platform/"] },
+      from: { path: ["^apps/(web|admin)/", "^packages/web-platform/"] },
       to: { path: "^packages/core/", dependencyTypesNot: ["type-only"] },
     },
     {
       name: "frontend-not-importing-db",
       severity: "error",
       comment: "Code that runs in the browser never touches the database.",
-      from: { path: ["^apps/web/", "^packages/(ui|contracts|web-platform)/"] },
+      from: { path: ["^apps/(web|admin)/", "^packages/(ui|contracts|web-platform)/"] },
       to: { path: DB_LIBS },
     },
     {
@@ -162,8 +162,8 @@ module.exports = {
     {
       name: "playwright-only-in-e2e",
       severity: "error",
-      comment: "The end-to-end test runner stays in apps/web/e2e and its config.",
-      from: { pathNot: ["^apps/web/e2e/", "^apps/web/playwright\\.config\\.ts$"] },
+      comment: "The end-to-end test runner stays in each frontend's e2e/ and its config.",
+      from: { pathNot: ["^apps/(web|admin)/e2e/", "^apps/(web|admin)/playwright\\.config\\.ts$"] },
       to: { path: E2E_RUNNER },
     },
     {
@@ -203,10 +203,10 @@ module.exports = {
       name: "web-features-independent",
       severity: "error",
       comment: "A frontend feature does not import another feature; shared code moves down.",
-      from: { path: "^apps/web/src/features/([^/]+)/" },
+      from: { path: "^apps/(web|admin)/src/features/([^/]+)/" },
       to: {
-        path: "^apps/web/src/features/([^/]+)/",
-        pathNot: "^apps/web/src/features/$1/",
+        path: "^apps/$1/src/features/([^/]+)/",
+        pathNot: "^apps/$1/src/features/$2/",
       },
     },
     {

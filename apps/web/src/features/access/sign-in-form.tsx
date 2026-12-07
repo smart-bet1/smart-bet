@@ -1,18 +1,18 @@
 "use client";
 
-import { Button } from "@smart-bet/ui";
+import { Button, Field, FormMessage } from "@smart-bet/ui";
+import { postAuth } from "@smart-bet/web-platform";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { postAuth } from "./client.ts";
-import { Field, FormMessage } from "./form-parts.tsx";
+import { authErrorKey } from "./errors.ts";
 import { useAuthForm } from "./use-auth-form.ts";
 
 export function SignInForm() {
   const t = useTranslations("Access");
   const router = useRouter();
   const { state, onSubmit, pending } = useAuthForm(
-    ({ email, password }) => postAuth("sign-in/email", { email, password }),
+    ({ email, password }) => postAuth("sign-in/email", { email, password }, authErrorKey),
     () => {
       router.replace("/account");
       router.refresh();

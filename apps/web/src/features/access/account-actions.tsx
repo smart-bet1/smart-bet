@@ -1,12 +1,11 @@
 "use client";
 
-import { Button } from "@smart-bet/ui";
+import { Button, FormMessage } from "@smart-bet/ui";
+import { postAuth } from "@smart-bet/web-platform";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { postAuth } from "./client.ts";
-import type { AuthErrorKey } from "./errors.ts";
-import { FormMessage } from "./form-parts.tsx";
+import { type AuthErrorKey, authErrorKey } from "./errors.ts";
 
 /** Sign out here, or end every session of the account on all devices. */
 export function AccountActions() {
@@ -17,7 +16,7 @@ export function AccountActions() {
 
   const run = async (path: "sign-out" | "revoke-sessions") => {
     setPending(true);
-    const result = await postAuth(path);
+    const result = await postAuth(path, {}, authErrorKey);
     setPending(false);
     if (!result.ok) return setError(result.error);
     router.replace("/sign-in");

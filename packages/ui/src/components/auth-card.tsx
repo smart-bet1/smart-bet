@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** The frame of every sign-in, invite and reset screen. */
+/** The frame of a sign-in, invite or reset screen; the title comes from the app's messages. */
 export function AuthCard({ title, children }: { title: string; children: ReactNode }) {
   return (
     <main className="flex min-h-dvh items-center justify-center bg-background p-4 text-foreground">

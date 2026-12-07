@@ -3,7 +3,7 @@ import { FORWARDED_CLIENT_IP_HEADER } from "@smart-bet/contracts";
 import { hasPermission, INVITE_INVALID, routePolicy } from "@smart-bet/core";
 import { loadConfigOrExit } from "@smart-bet/core/platform/config";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ACCESS_UNTIL, createTestApp, NOW, WEB_ORIGIN } from "./test-access.ts";
+import { ACCESS_UNTIL, ADMIN_ORIGIN, createTestApp, NOW, WEB_ORIGIN } from "./test-access.ts";
 
 const databaseUrl = loadConfigOrExit().databaseUrl;
 const { app, db, access, mails } = createTestApp({ databaseUrl });
@@ -26,6 +26,9 @@ type Call = {
   forwardedFor?: string;
 };
 
+/** The origin a frontend sends: admin's for /api/admin/*, web's for the rest. */
+const originFor = (path: string) => (path.startsWith("/api/admin/") ? ADMIN_ORIGIN : WEB_ORIGIN);
+
 const call = (
   path: string,
   {
@@ -33,7 +36,7 @@ const call = (
     cookie,
     body,
     method = "POST",
-    origin = WEB_ORIGIN,
+    origin = originFor(path),
     contentType = "application/json",
     forwardedFor,
   }: Call = {},
@@ -321,14 +324,17 @@ describe("admin routes", () => {
     expect(adminRoutes.length).toBeGreaterThan(0);
   });
 
+  // A read carries no body.
+  const bodyFor = (method: string) => (method === "GET" ? {} : { body: {} });
+
   it.each(adminRoutes)("$method $path answers 403 to a user", async ({ method, path }) => {
-    const res = await call(path, { method, cookie: userCookie, body: {} });
+    const res = await call(path, { method, cookie: userCookie, ...bodyFor(method) });
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ code: "FORBIDDEN", message: "Not allowed" });
   });
 
   it.each(adminRoutes)("$method $path answers 401 without a session", async ({ method, path }) => {
-    const res = await call(path, { method, body: {} });
+    const res = await call(path, { method, ...bodyFor(method) });
     expect(res.status).toBe(401);
   });
 
@@ -507,8 +513,12 @@ describe("while the accounts flag is off", () => {
   const off = createTestApp({ databaseUrl, accounts: false });
   afterAll(() => off.db.$disconnect());
 
-  it.each(["/api/auth/sign-in/email", "/api/admin/invites"])("%s answers 404", async (path) => {
-    const res = await off.app.request(path, { method: "POST" });
+  it.each([
+    ["POST", "/api/auth/sign-in/email"],
+    ["POST", "/api/admin/invites"],
+    ["GET", "/api/admin/me"],
+  ])("%s %s answers 404", async (method, path) => {
+    const res = await off.app.request(path, { method });
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ code: "NOT_FOUND", message: "Not found" });
   });

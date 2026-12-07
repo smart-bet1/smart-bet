@@ -8,7 +8,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
 const root = resolve(process.argv[2] ?? join(import.meta.dirname, ".."));
-const SCANNED = ["apps/web/src", "packages/ui/src"];
+const SCANNED = ["apps/web/src", "apps/admin/src", "packages/ui/src"];
 const TOKENS = "packages/ui/src/styles/globals.css";
 const EXTENSIONS = /\.(?:[cm]?[jt]sx?|css)$/;
 

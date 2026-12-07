@@ -78,6 +78,22 @@ const CASES: Case[] = [
     rule: null,
   },
   {
+    file: "apps/admin/src/to-core.ts",
+    source: 'import "../../../packages/core/src/index.ts";',
+    rule: "web-not-importing-core",
+  },
+  {
+    file: "apps/admin/src/core-types.ts",
+    source:
+      'import type { CoreType } from "../../../packages/core/src/types.ts";\nexport type T = CoreType;',
+    rule: null,
+  },
+  {
+    file: "apps/admin/src/to-web.ts",
+    source: 'import "../../web/src/cycle-b.ts";',
+    rule: "apps-not-importing-apps",
+  },
+  {
     file: "apps/web/src/to-analytics.ts",
     source: 'import "../../../packages/analytics/src/index.ts";',
     rule: null,
@@ -85,6 +101,16 @@ const CASES: Case[] = [
   {
     file: "apps/web/src/to-pgboss.ts",
     source: 'import "pg-boss";',
+    rule: "frontend-not-importing-db",
+  },
+  {
+    file: "apps/admin/src/to-pgboss.ts",
+    source: 'import "pg-boss";',
+    rule: "frontend-not-importing-db",
+  },
+  {
+    file: "apps/admin/src/to-generated.ts",
+    source: 'import "../../../packages/core/src/generated/prisma/client.ts";',
     rule: "frontend-not-importing-db",
   },
   {
@@ -142,6 +168,13 @@ const CASES: Case[] = [
     rule: "playwright-only-in-e2e",
   },
   { file: "apps/web/e2e/grid.spec.ts", source: 'import "@playwright/test";', rule: null },
+  {
+    file: "apps/admin/src/to-playwright.ts",
+    source: 'import "@playwright/test";',
+    rule: "playwright-only-in-e2e",
+  },
+  { file: "apps/admin/e2e/sign-in.spec.ts", source: 'import "@playwright/test";', rule: null },
+  { file: "apps/admin/playwright.config.ts", source: 'import "@playwright/test";', rule: null },
   { file: "apps/web/playwright.config.ts", source: 'import "@playwright/test";', rule: null },
   {
     file: "packages/analytics/src/to-fs.ts",
@@ -264,6 +297,17 @@ const CASES: Case[] = [
     rule: "web-features-independent",
   },
   { file: "apps/web/src/features/beta/b.ts", source: "export const b = 1;", rule: null },
+  {
+    file: "apps/admin/src/features/alpha/a.ts",
+    source: 'import "../beta/b.ts";',
+    rule: "web-features-independent",
+  },
+  {
+    file: "apps/admin/src/features/beta/b.ts",
+    source: 'import "./c.ts";\nexport const b = 1;',
+    rule: null,
+  },
+  { file: "apps/admin/src/features/beta/c.ts", source: "export const c = 1;", rule: null },
   { file: "apps/web/src/missing.ts", source: 'import "./nope.ts";', rule: "not-to-unresolvable" },
 ];
 
