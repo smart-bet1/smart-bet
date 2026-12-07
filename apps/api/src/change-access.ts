@@ -1,4 +1,4 @@
-// Operator command that extends or ends a user's access: `pnpm --filter @smart-bet/api access
+// Operator command that extends or ends a user's access: `pnpm --filter @smart-bet/api run access
 // --email someone@example.com --until 2027-03-31` (access through the end of that day in UTC) or
 // `--end` (access ends now). Writes an audit record with no actor in the same transaction. Refuses
 // for an admin, whose access never ends. Needs only the database; works while the accounts flag is
