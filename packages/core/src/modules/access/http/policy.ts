@@ -44,7 +44,7 @@ export const isMiddleware = (handler: unknown): boolean =>
 export const publicRoute = (): MiddlewareHandler =>
   tag(async (_c, next) => next(), { kind: "public" });
 
-const unauthenticated: ApiError = { code: "UNAUTHORIZED", message: "Sign in first" };
+export const UNAUTHENTICATED: ApiError = { code: "UNAUTHORIZED", message: "Sign in first" };
 const forbidden: ApiError = { code: "FORBIDDEN", message: "Not allowed" };
 
 /** Builds the middleware that lets a request through only with a session that has `permission`. */
@@ -56,7 +56,7 @@ export const createRequirePermission =
         const result = authorize(await getSessionUser(c.req.raw.headers), permission);
         if (!result.ok)
           return result.reason === "unauthenticated"
-            ? c.json(unauthenticated, 401)
+            ? c.json(UNAUTHENTICATED, 401)
             : c.json(forbidden, 403);
         c.set("user", result.user);
         await next();

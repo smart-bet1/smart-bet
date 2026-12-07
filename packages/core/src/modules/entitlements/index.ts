@@ -34,6 +34,7 @@ export type EntitlementsDeps = {
   db: Db;
   flags: Flags;
   requirePermission: Access["requirePermission"];
+  sameOriginJson: Access["sameOriginJson"];
   now?: Clock;
 };
 
@@ -41,6 +42,7 @@ export function createEntitlements({
   db,
   flags,
   requirePermission,
+  sameOriginJson,
   now = () => new Date(),
 }: EntitlementsDeps) {
   const deps = { store: createPrismaEntitlementStore(db), now };
@@ -51,6 +53,7 @@ export function createEntitlements({
 
   const routes = createEntitlementRoutes({
     flagGate: requireFlag(flags, "accounts"),
+    sameOriginJson,
     requirePermission,
     entitlementsOf: (user) => entitlementsOf(deps, user),
   });

@@ -49,6 +49,7 @@ export function createTestApp({ databaseUrl, accounts = true, now = () => NOW }:
     db,
     flags,
     requirePermission: access.requirePermission,
+    sameOriginJson: access.sameOriginJson,
     now,
   });
   const app = createApp({ flags, log, access, entitlements });

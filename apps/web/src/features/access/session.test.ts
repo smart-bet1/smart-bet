@@ -24,8 +24,9 @@ const api = (answers: { session: unknown; data?: boolean; entitlementsStatus?: n
   vi.fn(async (url: URL | RequestInfo) => {
     const path = new URL(String(url)).pathname;
     if (path === "/api/auth/get-session") return Response.json(answers.session);
-    if (answers.entitlementsStatus)
-      return new Response(null, { status: answers.entitlementsStatus });
+    // The API answers 401 to a cookie it does not know, on every route.
+    const status = answers.session === null ? 401 : answers.entitlementsStatus;
+    if (status) return new Response(null, { status });
     return Response.json({ features: { data: answers.data } });
   });
 

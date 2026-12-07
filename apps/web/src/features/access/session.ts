@@ -46,10 +46,8 @@ export async function getEntitlements() {
  * user whose access has ended to the screen that says so.
  */
 export async function requireActiveAccount(): Promise<NonNullable<WebSession>> {
-  const session = await getSession();
-  if (!session) redirect("/sign-in");
-  const entitlements = await getEntitlements();
-  if (!entitlements) redirect("/sign-in");
+  const [session, entitlements] = await Promise.all([getSession(), getEntitlements()]);
+  if (!session || !entitlements) redirect("/sign-in");
   if (!entitlements.features.data) redirect("/access-ended");
   return session;
 }

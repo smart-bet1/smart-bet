@@ -1,6 +1,12 @@
 import type { ApiError, Feature } from "@smart-bet/contracts";
 import type { MiddlewareHandler } from "hono";
-import { hasPermission, type RoutePolicy, roles, type SessionUser } from "../../access/index.ts";
+import {
+  hasPermission,
+  type RoutePolicy,
+  roles,
+  type SessionUser,
+  UNAUTHENTICATED,
+} from "../../access/index.ts";
 import type { Decision } from "../domain/entitlement.ts";
 
 // A route that a user whose access can end may call declares, right after its permission, the
@@ -37,8 +43,6 @@ export const ACCESS_EXPIRED: ApiError = {
   message: "Your access has ended",
 };
 
-const unauthenticated: ApiError = { code: "UNAUTHORIZED", message: "Sign in first" };
-
 export type CheckEntitlement = (user: SessionUser, feature: Feature) => Promise<Decision>;
 
 /**
@@ -52,7 +56,7 @@ export const createRequireEntitlement =
       async (c, next) => {
         // Undefined when no permission middleware ran first; the route-policy test forbids that.
         const user: SessionUser | undefined = c.get("user");
-        if (!user) return c.json(unauthenticated, 401);
+        if (!user) return c.json(UNAUTHENTICATED, 401);
         if (!(await check(user, feature)).ok) return c.json(ACCESS_EXPIRED, 403);
         await next();
       },

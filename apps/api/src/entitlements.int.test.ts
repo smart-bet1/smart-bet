@@ -132,6 +132,18 @@ describe("GET /api/me/entitlements", () => {
   it("answers 401 without a session", async () => {
     expect((await get("/api/me/entitlements")).status).toBe(401);
   });
+  it("refuses a cookie-carrying write under /api/me from another origin", async () => {
+    const res = await app.request("/api/me/entitlements", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: "https://evil.example",
+        cookie: user.cookie,
+      },
+      body: "{}",
+    });
+    expect(res.status).toBe(403);
+  });
 });
 
 describe("changing a user's access", () => {

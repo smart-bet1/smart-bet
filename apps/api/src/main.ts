@@ -19,6 +19,7 @@ const entitlements = createEntitlements({
   db,
   flags,
   requirePermission: access.requirePermission,
+  sameOriginJson: access.sameOriginJson,
 });
 const app = createApp({ flags, log, access, entitlements });
 

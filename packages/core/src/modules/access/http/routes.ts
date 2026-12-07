@@ -34,11 +34,11 @@ const unsupportedMediaType: ApiError = {
 const crossOrigin: ApiError = { code: "FORBIDDEN", message: "Cross-origin request refused" };
 
 /**
- * Admin routes authenticate with the session cookie, so a write must name the web origin and
- * carry JSON: a cross-site page can post a form without asking, but a JSON request needs a CORS
- * preflight, which the API never grants. Hono's csrf() is not used: it checks form bodies only.
+ * Cookie-authenticated routes outside Better Auth (`/api/admin/*`, `/api/me/*`): a write must name
+ * the web origin and carry JSON. A cross-site page can post a form without asking, but a JSON
+ * request needs a CORS preflight, which the API never grants. Hono's csrf() checks forms only.
  */
-const sameOriginJson =
+export const sameOriginJson =
   (webOrigin: string): MiddlewareHandler =>
   async (c, next) => {
     if (SAFE_METHODS.has(c.req.method)) return next();

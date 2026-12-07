@@ -1,6 +1,7 @@
 import {
   isMiddleware,
   needsEntitlement,
+  noEntitlement,
   type RoutePolicy,
   routeEntitlement,
   routePolicy,
@@ -73,7 +74,7 @@ describe("route policies", () => {
     expect(undeclared(app.routes)).toEqual(["GET /data: second handler declares no entitlement"]);
   });
 
-  it("catches an entitlement declared before the permission", () => {
+  it("catches an entitlement declared, but not as the second handler", () => {
     const { access, entitlements } = createTestApp({
       databaseUrl: "postgres://none@localhost:1/none",
     });
@@ -85,6 +86,18 @@ describe("route policies", () => {
       (c) => c.text("rows"),
     );
     expect(undeclared(app.routes)).toEqual(["GET /data: second handler declares no entitlement"]);
+  });
+
+  it("catches an entitlement declared out of place on an admin-only route", () => {
+    const { access } = createTestApp({ databaseUrl: "postgres://none@localhost:1/none" });
+    const app = new Hono().post(
+      "/admin/x",
+      access.requirePermission("users.invite"),
+      (_c, next) => next(),
+      noEntitlement(),
+      (c) => c.text("ok"),
+    );
+    expect(undeclared(app.routes)).toEqual(["POST /admin/x: entitlement declared out of place"]);
   });
 
   it("accepts a data route that asks the entitlements module, and an admin-only route", () => {
