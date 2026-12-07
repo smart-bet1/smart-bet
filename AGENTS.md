@@ -115,6 +115,9 @@ upgrade makes it wrong. Until scoped files exist, rules go here:
 - shadcn CLI: run it in `packages/ui` and keep every `components.json` alias (including `hooks`)
   exported from `packages/ui/package.json`, not only the ones in use — the CLI refuses to add
   anything while any alias is unresolvable.
+- shadcn CLI 4 `add` in packages/ui: write the file from `--view` output with `cn` imported from
+  `../lib/utils.ts`, not apply it as generated — it emits `import { cn } from "cn"` and would
+  install an unrelated `cn` package.
 - decimal.js: `import { Decimal } from "decimal.js"`, not the default import — under `nodenext`
   its CommonJS-typed `.d.ts` turns the default into a namespace without a constructor.
 - next-intl `createFormatter`: pass an `onError` that throws, not the default — it reports bad
