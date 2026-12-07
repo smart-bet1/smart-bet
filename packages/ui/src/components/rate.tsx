@@ -7,7 +7,7 @@ export type RateTone = "positive" | "negative" | "neutral";
 export type RateLabels = {
   /** The sample as text, e.g. "142 матча". Shown under the value, or as the value itself. */
   sample: string;
-  /** When the rate was computed, with its time zone, e.g. "на 07.12.2026, 15:30 (Europe/Moscow)". */
+  /** When the rate was computed, with its time zone, e.g. "на 07.12.2026, 15:30 GMT+3". */
   asOf: string;
   /** Accessible name of the small-sample flag. */
   smallSample: string;

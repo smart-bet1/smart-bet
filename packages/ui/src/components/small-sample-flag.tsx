@@ -14,9 +14,10 @@ export type SmallSampleFlagProps = {
 };
 
 /**
- * A tap opens the hint: Radix tooltips open only on hover and focus, and close on click, so the
- * default is prevented. It opens rather than toggles because a first tap also focuses the button,
- * which already opened it. A tap elsewhere, Escape or blur closes it.
+ * A tap opens the hint: Radix tooltips open only on hover and keyboard focus, and close on click,
+ * so the default is prevented. The trigger's pointerdown already closes an open hint, so a click
+ * always opens rather than toggles. A tap elsewhere, Escape or blur closes it.
+ * Exported for the unit test; the repo has no DOM test environment yet.
  */
 export function openOnClick(
   event: Pick<MouseEvent, "preventDefault">,

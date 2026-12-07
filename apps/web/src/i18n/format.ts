@@ -129,7 +129,7 @@ export function formatDateTime(instant: string, { locale, timeZone }: DateFormat
   });
 }
 
-/** Date and time with the zone's short name, e.g. "07.12.2026, 15:30 MSK" for ru. */
+/** Date and time with the zone's short name, e.g. "07.12.2026, 15:30 GMT+3" for ru. */
 export function formatDateTimeWithZone(
   instant: string,
   { locale, timeZone }: DateFormatOptions,
