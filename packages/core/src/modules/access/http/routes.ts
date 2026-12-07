@@ -1,6 +1,7 @@
-import type { ApiError } from "@smart-bet/contracts";
+import { type ApiError, accessUntilDateSchema } from "@smart-bet/contracts";
 import { Hono, type MiddlewareHandler } from "hono";
 import { z } from "zod";
+import { AccessUntilInvalid } from "../domain/invite.ts";
 import type { Permission } from "../domain/permissions.ts";
 import { asMiddleware, publicRoute } from "./policy.ts";
 
@@ -12,14 +13,16 @@ export type AccessRoutesDeps = {
   requirePermission: (permission: Permission) => MiddlewareHandler;
   /** Better Auth's request handler. */
   handleAuth: (request: Request) => Promise<Response>;
-  inviteUser: (input: { email: string; actorId: string }) => Promise<{
+  inviteUser: (input: { email: string; accessUntil: Date; actorId: string }) => Promise<{
     id: string;
     email: string;
     expiresAt: Date;
+    accessUntil: Date | null;
   }>;
 };
 
-const inviteBody = z.object({ email: z.email() });
+// accessUntil: YYYY-MM-DD, access through the end of that day in UTC.
+const inviteBody = z.object({ email: z.email(), accessUntil: accessUntilDateSchema });
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -69,11 +72,22 @@ export function createAccessRoutes({
       };
       return c.json(error, 400);
     }
-    const invite = await inviteUser({ email: parsed.data.email, actorId: c.get("user").id });
-    return c.json(
-      { id: invite.id, email: invite.email, expiresAt: invite.expiresAt.toISOString() },
-      201,
-    );
+    try {
+      const invite = await inviteUser({ ...parsed.data, actorId: c.get("user").id });
+      return c.json(
+        {
+          id: invite.id,
+          email: invite.email,
+          expiresAt: invite.expiresAt.toISOString(),
+          accessUntil: invite.accessUntil?.toISOString() ?? null,
+        },
+        201,
+      );
+    } catch (error) {
+      if (!(error instanceof AccessUntilInvalid)) throw error;
+      const refused: ApiError = { code: "ACCESS_UNTIL_INVALID", message: error.message };
+      return c.json(refused, 400);
+    }
   });
 
   return app;

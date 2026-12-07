@@ -1,7 +1,8 @@
 // Operator command that emails an invite to register as a user: `pnpm --filter @smart-bet/api
-// invite --email someone@example.com`. Same path as the admin route, audited with no actor; the
-// token is never printed, it only travels in the mail. Refuses without a mail transport or while
-// the accounts flag is off, before anything is written.
+// invite --email someone@example.com --access-until 2027-01-31`. The account's access lasts
+// through the end of that day in UTC. Same path as the admin route, audited with no actor; the
+// token is never printed, it only travels in the mail. Refuses without a mail transport, while the
+// accounts flag is off, or with a past date, before anything is written.
 import { parseArgs } from "node:util";
 import { flags as flagList } from "@smart-bet/contracts";
 import { createAccess } from "@smart-bet/core";
@@ -12,9 +13,13 @@ import { createLogger } from "@smart-bet/core/platform/logger";
 import { createMailer } from "@smart-bet/core/platform/mail";
 import { runInviteCommand } from "./invite-command.ts";
 
-const { values } = parseArgs({ options: { email: { type: "string" } } });
-if (!values.email) {
-  console.error("Usage: invite --email <address>");
+const { values } = parseArgs({
+  options: { email: { type: "string" }, "access-until": { type: "string" } },
+});
+const email = values.email;
+const accessUntil = values["access-until"];
+if (!email || !accessUntil) {
+  console.error("Usage: invite --email <address> --access-until <YYYY-MM-DD, last day, UTC>");
   process.exit(2);
 }
 
@@ -33,13 +38,17 @@ const access = createAccess({
 
 try {
   const result = await runInviteCommand({
-    email: values.email,
+    email,
+    accessUntil,
     mailTransport: accessConfig.mail.transport,
     accountsOn: await flags.isOn("accounts"),
     inviteUser: access.inviteUser,
   });
   if (result.ok)
-    log.info({ inviteId: result.inviteId, expiresAt: result.expiresAt }, "invite sent");
+    log.info(
+      { inviteId: result.inviteId, expiresAt: result.expiresAt, accessUntil: result.accessUntil },
+      "invite sent",
+    );
   else {
     log.error(result.reason);
     process.exitCode = 1;

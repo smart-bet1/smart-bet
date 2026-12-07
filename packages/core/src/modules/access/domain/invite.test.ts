@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { canRegisterWith, type Invite, inviteExpiresAt, normalizeEmail } from "./invite.ts";
+import {
+  accessUntilProblem,
+  canRegisterWith,
+  type Invite,
+  inviteExpiresAt,
+  normalizeEmail,
+} from "./invite.ts";
 
 const now = new Date("2026-12-07T12:00:00Z");
 const invite: Invite = {
@@ -8,6 +14,7 @@ const invite: Invite = {
   role: "user",
   expiresAt: new Date("2026-12-08T12:00:00Z"),
   usedAt: null,
+  accessUntil: new Date("2027-01-01T00:00:00Z"),
 };
 
 describe("canRegisterWith", () => {
@@ -38,5 +45,18 @@ describe("inviteExpiresAt", () => {
 describe("normalizeEmail", () => {
   it("trims and lower-cases", () => {
     expect(normalizeEmail("  A@B.Com ")).toBe("a@b.com");
+  });
+});
+
+describe("accessUntilProblem", () => {
+  it("requires a future date for a user", () => {
+    expect(accessUntilProblem("user", new Date("2026-12-08T00:00:00Z"), now)).toBeNull();
+    expect(accessUntilProblem("user", null, now)).toBe("required");
+    expect(accessUntilProblem("user", now, now)).toBe("inPast");
+  });
+
+  it("takes no date for an admin, whose access never ends", () => {
+    expect(accessUntilProblem("admin", null, now)).toBeNull();
+    expect(accessUntilProblem("admin", new Date("2027-01-01T00:00:00Z"), now)).toBe("notAllowed");
   });
 });

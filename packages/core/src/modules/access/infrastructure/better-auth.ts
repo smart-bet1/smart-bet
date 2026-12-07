@@ -76,15 +76,17 @@ const invites = ({ now, random }: Pick<AuthDeps, "now" | "random">) =>
               before: async (user, context) => {
                 const invite = inviteFrom({ ...context?.body, email: user.email });
                 const adapter = context ? await getCurrentAdapter(context.context.adapter) : null;
-                const role =
+                const grant =
                   invite && adapter
                     ? await redeemInvite(
                         { store: adapterInviteRedemptionStore(adapter, random), now },
                         invite,
                       )
                     : null;
-                if (!role) throw new APIError("FORBIDDEN", INVITE_INVALID);
-                return { data: { ...user, role } };
+                if (!grant) throw new APIError("FORBIDDEN", INVITE_INVALID);
+                return {
+                  data: { ...user, role: grant.role, accessUntil: grant.accessUntil },
+                };
               },
             },
           },
@@ -124,6 +126,8 @@ export function createAuth({ db, config, webOrigin, mailer, log, now, random }: 
       additionalFields: {
         // input: false — sign-up and update-user cannot set it; only the invite decides.
         role: { type: "string", required: false, defaultValue: "user", input: false },
+        // Set from the invite only. Not returned: the entitlements module decides what it means.
+        accessUntil: { type: "date", required: false, input: false, returned: false },
       },
     },
     plugins: [invites({ now, random })],

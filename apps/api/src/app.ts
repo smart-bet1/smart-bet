@@ -1,4 +1,4 @@
-import { type Access, asMiddleware, publicRoute } from "@smart-bet/core";
+import { type Access, asMiddleware, type Entitlements, publicRoute } from "@smart-bet/core";
 import type { Flags } from "@smart-bet/core/platform/flags";
 import type { Logger } from "@smart-bet/core/platform/logger";
 import { Hono } from "hono";
@@ -9,9 +9,10 @@ export type AppDeps = {
   flags: Pick<Flags, "webValues">;
   log: Logger;
   access: Pick<Access, "routes">;
+  entitlements: Pick<Entitlements, "routes">;
 };
 
-export const createApp = ({ flags, log, access }: AppDeps) => {
+export const createApp = ({ flags, log, access, entitlements }: AppDeps) => {
   const app = new Hono();
   app.use(asMiddleware(requestIdMiddleware()), asMiddleware(requestLogger(log)));
   app.onError(errorHandler(log));
@@ -19,5 +20,6 @@ export const createApp = ({ flags, log, access }: AppDeps) => {
   // Public: these values reach the browser anyway (docs/adr/004-platform-code-and-flag-delivery.md).
   app.get("/flags", publicRoute(), async (c) => c.json(await flags.webValues()));
   app.route("/", access.routes);
+  app.route("/", entitlements.routes);
   return app;
 };

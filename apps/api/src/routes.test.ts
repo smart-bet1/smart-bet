@@ -1,11 +1,19 @@
-import { isMiddleware, type RoutePolicy, routePolicy } from "@smart-bet/core";
+import {
+  isMiddleware,
+  needsEntitlement,
+  type RoutePolicy,
+  routeEntitlement,
+  routePolicy,
+} from "@smart-bet/core";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createTestApp } from "./test-access.ts";
 
 // Deny by default (ADR-003, "Users, Access and Billing"): every api route declares, as its first
 // handler, a permission or that it is public. An ALL entry must be marked middleware or be such a
-// route too, so `app.all()` cannot slip through as "middleware".
+// route too, so `app.all()` cannot slip through as "middleware". A route that a user whose access
+// can end may call declares, as its second handler, the feature it serves (requireEntitlement) or
+// that it serves none (noEntitlement), so no data route can skip the entitlements module.
 
 type Routes = Hono["routes"];
 
@@ -21,6 +29,11 @@ function undeclared(routes: Routes): string[] {
     const policies = handlers.map(routePolicy);
     if (!policies[0]) return [`${key}: first handler declares no policy`];
     if (policies.slice(1).some(Boolean)) return [`${key}: more than one policy`];
+    const entitlements = handlers.map(routeEntitlement);
+    if (needsEntitlement(policies[0]) && !entitlements[1])
+      return [`${key}: second handler declares no entitlement`];
+    if (entitlements.some((entitlement, i) => entitlement && i !== 1))
+      return [`${key}: entitlement declared out of place`];
     return [];
   });
 }
@@ -50,6 +63,43 @@ describe("route policies", () => {
       access.requirePermission("users.invite"),
     );
     expect(undeclared(app.routes)).toEqual(["POST /admin/x: first handler declares no policy"]);
+  });
+
+  it("catches a route a user may call that declares no entitlement", () => {
+    const { access } = createTestApp({ databaseUrl: "postgres://none@localhost:1/none" });
+    const app = new Hono().get("/data", access.requirePermission("account.read"), (c) =>
+      c.text("rows"),
+    );
+    expect(undeclared(app.routes)).toEqual(["GET /data: second handler declares no entitlement"]);
+  });
+
+  it("catches an entitlement declared before the permission", () => {
+    const { access, entitlements } = createTestApp({
+      databaseUrl: "postgres://none@localhost:1/none",
+    });
+    const app = new Hono().get(
+      "/data",
+      access.requirePermission("account.read"),
+      (_c, next) => next(),
+      entitlements.requireEntitlement("data"),
+      (c) => c.text("rows"),
+    );
+    expect(undeclared(app.routes)).toEqual(["GET /data: second handler declares no entitlement"]);
+  });
+
+  it("accepts a data route that asks the entitlements module, and an admin-only route", () => {
+    const { access, entitlements } = createTestApp({
+      databaseUrl: "postgres://none@localhost:1/none",
+    });
+    const app = new Hono()
+      .get(
+        "/data",
+        access.requirePermission("account.read"),
+        entitlements.requireEntitlement("data"),
+        (c) => c.text("rows"),
+      )
+      .post("/admin/x", access.requirePermission("users.invite"), (c) => c.text("ok"));
+    expect(undeclared(app.routes)).toEqual([]);
   });
 
   it("catches app.all() without a policy", () => {

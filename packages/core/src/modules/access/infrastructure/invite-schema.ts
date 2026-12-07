@@ -12,6 +12,7 @@ export const inviteSchema = {
       createdAt: { type: "date", required: false },
       createdById: { type: "string", required: false },
       usedAt: { type: "date", required: false },
+      accessUntil: { type: "date", required: false },
     },
   },
   auditRecord: {
@@ -21,8 +22,10 @@ export const inviteSchema = {
       action: { type: "string", required: true },
       targetType: { type: "string", required: true },
       targetId: { type: "string", required: true },
-      before: { type: "json", required: false },
-      after: { type: "json", required: false },
+      // Declared "string", not "json": Better Auth's Prisma adapter does not report JSON support,
+      // so it would store a "json" object as a JSON string. Prisma writes the object to jsonb.
+      before: { type: "string", required: false },
+      after: { type: "string", required: false },
     },
   },
 } satisfies BetterAuthPlugin["schema"];

@@ -7,11 +7,25 @@ import { isRole } from "../domain/permissions.ts";
 // adapter bound to its transaction (getCurrentAdapter), so these writes commit or roll back with
 // the account.
 
-type Row = { id: string; email: string; role: string; expiresAt: Date; usedAt: Date | null };
+type Row = {
+  id: string;
+  email: string;
+  role: string;
+  expiresAt: Date;
+  usedAt: Date | null;
+  accessUntil: Date | null;
+};
 
 const toInvite = (row: Row | null): Invite | null =>
   row && isRole(row.role)
-    ? { id: row.id, email: row.email, role: row.role, expiresAt: row.expiresAt, usedAt: row.usedAt }
+    ? {
+        id: row.id,
+        email: row.email,
+        role: row.role,
+        expiresAt: row.expiresAt,
+        usedAt: row.usedAt,
+        accessUntil: row.accessUntil ?? null,
+      }
     : null;
 
 export const adapterInviteLookup = (adapter: DBTransactionAdapter): InviteLookup => ({

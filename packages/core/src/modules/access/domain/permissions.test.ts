@@ -9,6 +9,11 @@ describe("hasPermission", () => {
   it("does not let a user invite", () => {
     expect(hasPermission("user", "users.invite")).toBe(false);
   });
+
+  it("gives only an admin access that never ends", () => {
+    expect(hasPermission("admin", "access.permanent")).toBe(true);
+    expect(hasPermission("user", "access.permanent")).toBe(false);
+  });
 });
 
 describe("isRole", () => {
