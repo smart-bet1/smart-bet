@@ -4,6 +4,7 @@ import {
   adminMeSchema,
   inviteRequestSchema,
   inviteResponseSchema,
+  resendInviteRequestSchema,
 } from "@smart-bet/contracts";
 import type { MiddlewareHandler } from "hono";
 import { z } from "zod";
@@ -32,7 +33,11 @@ export type AccessRoutesDeps = {
     expiresAt: Date;
     accessUntil: Date | null;
   }>;
-  resendInvite: (input: { inviteId: string; actorId: string }) => Promise<Invite>;
+  resendInvite: (input: {
+    inviteId: string;
+    accessUntil: Date;
+    actorId: string;
+  }) => Promise<Invite>;
 };
 
 const inviteRoute = (requirePermission: AccessRoutesDeps["requirePermission"]) =>
@@ -58,12 +63,18 @@ const resendRoute = (requirePermission: AccessRoutesDeps["requirePermission"]) =
   createRoute({
     method: "post",
     path: "/api/admin/invites/{id}/resend",
-    summary: "Email an unused invite again with a new link; the old link stops working",
+    summary:
+      "Email an unused invite again with a new link and last day; the old link stops working",
     middleware: [requirePermission("users.invite")] as const,
-    request: { params: z.object({ id: z.uuid() }) },
+    request: {
+      params: z.object({ id: z.uuid() }),
+      body: { required: true, content: jsonContent(resendInviteRequestSchema) },
+    },
     responses: {
       200: { description: "Invite mailed again", content: jsonContent(inviteResponseSchema) },
-      400: errorResponse("Invalid invite ID"),
+      400: errorResponse(
+        "Invalid ID or body (BAD_REQUEST), or a day that has passed (ACCESS_UNTIL_INVALID)",
+      ),
       401: errorResponse("No session"),
       403: errorResponse("Missing permission, or a write from another origin"),
       404: errorResponse("No such invite (INVITE_NOT_FOUND), or accounts are off"),
@@ -140,10 +151,15 @@ export function createAccessRoutes({
       try {
         const invite = await resendInvite({
           inviteId: c.req.valid("param").id,
+          accessUntil: c.req.valid("json").accessUntil,
           actorId: c.get("user").id,
         });
         return c.json(inviteBody(invite), 200);
       } catch (error) {
+        if (error instanceof AccessUntilInvalid) {
+          const refused: ApiError = { code: "ACCESS_UNTIL_INVALID", message: error.message };
+          return c.json(refused, 400);
+        }
         if (!(error instanceof InviteResendRefused)) throw error;
         const { status, code } = resendRefusals[error.problem];
         const refused: ApiError = { code, message: error.message };

@@ -43,10 +43,15 @@ export const applyChange = (
 };
 
 /**
- * Where an entry of the users screen stands: an unused invite is `invited`; an account is
- * `active` while it has access and `accessEnded` after. The one place this is decided.
+ * Where an entry of the users screen stands: an unused invite is `invited` until its link expires
+ * and `expired` from then on; an account is `active` while it has access and `accessEnded` after.
+ * The one place this is decided.
  */
-export const statusOf = (entry: { kind: "user" | "invite" } & Holder, now: Date): UserStatus => {
-  if (entry.kind === "invite") return "invited";
+export const statusOf = (
+  entry: ({ kind: "user" } | { kind: "invite"; expiresAt: Date }) & Holder,
+  now: Date,
+): UserStatus => {
+  if (entry.kind === "invite")
+    return now.getTime() < entry.expiresAt.getTime() ? "invited" : "expired";
   return hasAccess(entry, now) ? "active" : "accessEnded";
 };

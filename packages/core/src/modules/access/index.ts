@@ -20,10 +20,6 @@ import {
 // Access module: accounts, sessions, invites, roles and permissions (ADR-003, "Users, Access and
 // Billing"). Other modules guard their routes with `requirePermission` from here.
 
-export {
-  type InviteResendProblem,
-  InviteResendRefused,
-} from "./application/invites.ts";
 export type { AccountCursor, AccountEntry, SessionUser } from "./application/ports.ts";
 export { AccessUntilInvalid, normalizeEmail } from "./domain/invite.ts";
 export {

@@ -124,6 +124,7 @@ const userRow = (user: UserListing): UsersPage["users"][number] => ({
   accessUntil: user.accessUntil?.toISOString() ?? null,
   status: user.status,
   invitedBy: user.invitedBy,
+  expiresAt: user.expiresAt?.toISOString() ?? null,
   createdAt: user.createdAt.toISOString(),
 });
 
@@ -140,7 +141,9 @@ export const createEntitlementRoutes = ({
 }: EntitlementRoutesDeps) => {
   const app = createOpenApiRoutes();
   app.use("/api/me/*", asMiddleware(flagGate), asMiddleware(sameOriginJson));
-  // Admin writes come only from the admin origin (docs/adr/007-admin-app.md, "Sessions").
+  // Admin writes come only from the admin origin (docs/adr/007-admin-app.md, "Sessions"). The
+  // access module applies the same to /api/admin/*; repeated on purpose, so this module's routes
+  // are guarded however the app is composed.
   app.use("/api/admin/users/*", asMiddleware(flagGate), asMiddleware(adminSameOriginJson));
   return app
     .openapi(entitlementsRoute(requirePermission), async (c) =>

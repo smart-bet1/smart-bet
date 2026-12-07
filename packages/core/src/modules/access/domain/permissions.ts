@@ -1,6 +1,7 @@
 // Roles grant permissions; code checks permissions, never role names (ADR-003, "Users, Access and
-// Billing"). This map is the one place that says what each role may do: a new role or permission
-// is one change here.
+// Billing"). This map is the one place that says what each role may do. A new permission is one
+// change here; a new role also needs its entry in `roles` (packages/contracts) and in the Prisma
+// `Role` enum, with a migration.
 
 import { type Role, roles } from "@smart-bet/contracts";
 

@@ -19,3 +19,10 @@ export const inviteResponseSchema = z.object({
   accessUntil: z.iso.datetime().nullable(),
 });
 export type InviteResponse = z.infer<typeof inviteResponseSchema>;
+
+/**
+ * Body of POST /api/admin/invites/{id}/resend: the invitee's last day with access, which replaces
+ * the one the invite carried.
+ */
+export const resendInviteRequestSchema = z.object({ accessUntil: accessUntilDateSchema });
+export type ResendInviteRequest = z.input<typeof resendInviteRequestSchema>;

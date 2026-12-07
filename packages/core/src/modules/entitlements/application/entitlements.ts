@@ -55,15 +55,17 @@ export type AccessChangeProblem = ChangeProblem | "noAccount" | "conflict";
 export class AccessChangeRefused extends Error {
   override name = "AccessChangeRefused";
   readonly problem: AccessChangeProblem;
-  constructor(problem: AccessChangeProblem) {
+  /** `message` replaces the default one, e.g. for a lookup by ID rather than email. */
+  constructor(problem: AccessChangeProblem, message?: string) {
     super(
-      {
-        noAccount: "No such account",
-        permanent: "This account's access never ends; it cannot be changed",
-        inPast: "The access-until date has already passed",
-        alreadyEnded: "This account's access has already ended",
-        conflict: "The access changed at the same time; try again",
-      }[problem],
+      message ??
+        {
+          noAccount: "No account has this email address",
+          permanent: "This account's access never ends; it cannot be changed",
+          inPast: "The access-until date has already passed",
+          alreadyEnded: "This account's access has already ended",
+          conflict: "The access changed at the same time; try again",
+        }[problem],
     );
     this.problem = problem;
   }
@@ -86,7 +88,10 @@ export async function changeAccess(deps: EntitlementDeps, input: ChangeAccessInp
     "userId" in input
       ? await deps.store.findById(input.userId)
       : await deps.store.findByEmail(normalizeEmail(input.email));
-  if (!user) throw new AccessChangeRefused("noAccount");
+  if (!user)
+    throw "userId" in input
+      ? new AccessChangeRefused("noAccount", "No account has this ID")
+      : new AccessChangeRefused("noAccount");
   const result = applyChange(
     { permanent: isPermanent(user), accessUntil: user.accessUntil },
     input.change,
@@ -130,10 +135,14 @@ export async function listUsers(
   const now = deps.now();
   const { entries, more } = await deps.listAccounts(page);
   return {
-    users: entries.map((entry) => ({
-      ...entry,
-      status: statusOf({ ...entry, permanent: isPermanent(entry) }, now),
-    })),
+    users: entries.map((entry) => {
+      const holder = { permanent: isPermanent(entry), accessUntil: entry.accessUntil };
+      const status =
+        entry.kind === "invite" && entry.expiresAt
+          ? statusOf({ kind: "invite", expiresAt: entry.expiresAt, ...holder }, now)
+          : statusOf({ kind: "user", ...holder }, now);
+      return { ...entry, status };
+    }),
     more,
   };
 }

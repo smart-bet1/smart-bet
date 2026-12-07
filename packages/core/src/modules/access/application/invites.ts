@@ -46,7 +46,7 @@ export async function issueInvite(deps: InviteDeps, input: IssueInviteInput) {
   };
   await deps.store.create(
     { ...invite, tokenHash: hashToken(token), createdById: input.actorId },
-    {
+    (revokedIds) => ({
       actorId: input.actorId,
       action: "invite.created",
       targetType: "invite",
@@ -56,8 +56,11 @@ export async function issueInvite(deps: InviteDeps, input: IssueInviteInput) {
         role: invite.role,
         expiresAt: invite.expiresAt.toISOString(),
         accessUntil: invite.accessUntil?.toISOString() ?? null,
+        // The address's older unused invites, which stop working now; null when there were none.
+        revokedInviteIds: revokedIds.length > 0 ? revokedIds.join(",") : null,
       },
-    },
+    }),
+    now,
   );
   return { invite, token };
 }
@@ -97,37 +100,47 @@ export type ResendInviteDeps = SendInviteDeps & {
 };
 
 /**
- * Admin use case: emails an unused invite again with a new token and expiry, so the old link
- * stops working. Role and access-until date stay as issued. Throws InviteResendRefused, writing
- * nothing, when the invite is unknown, used, of another role than `role`, or its address already
- * has an account.
+ * Admin use case: emails an unused invite (expired or not) again with a new token and expiry, so
+ * the old link stops working, and the given access-until date. Throws AccessUntilInvalid or
+ * InviteResendRefused, writing nothing, when the date does not fit the role, or the invite is
+ * unknown, used, of another role than `role`, or its address already has an account. The change
+ * commits before the mail is sent, as for a new invite (ADR-005, "Mail").
  */
 export async function resendInvite(
   deps: ResendInviteDeps,
-  input: { inviteId: string; role: Role; actorId: string | null },
+  input: { inviteId: string; accessUntil: Date | null; role: Role; actorId: string | null },
 ) {
+  const now = deps.now();
   const invite = await deps.store.findById(input.inviteId);
   if (!invite) throw new InviteResendRefused("notFound");
   if (invite.usedAt) throw new InviteResendRefused("used");
   if (invite.role !== input.role) throw new InviteResendRefused("otherRole");
+  const problem = accessUntilProblem(invite.role, input.accessUntil, now);
+  if (problem) throw new AccessUntilInvalid(problem);
   if (await deps.accountExists(invite.email)) throw new InviteResendRefused("accountExists");
   const token = (deps.random ?? systemRandom).token();
-  const expiresAt = inviteExpiresAt(deps.now(), deps.ttlSeconds);
+  const expiresAt = inviteExpiresAt(now, deps.ttlSeconds);
   const reissued = await deps.store.reissue(
     invite.id,
-    { tokenHash: hashToken(token), expiresAt },
+    { tokenHash: hashToken(token), expiresAt, accessUntil: input.accessUntil },
     {
       actorId: input.actorId,
       action: "invite.resent",
       targetType: "invite",
       targetId: invite.id,
-      before: { expiresAt: invite.expiresAt.toISOString() },
-      after: { expiresAt: expiresAt.toISOString() },
+      before: {
+        expiresAt: invite.expiresAt.toISOString(),
+        accessUntil: invite.accessUntil?.toISOString() ?? null,
+      },
+      after: {
+        expiresAt: expiresAt.toISOString(),
+        accessUntil: input.accessUntil?.toISOString() ?? null,
+      },
     },
   );
   if (!reissued) throw new InviteResendRefused("used");
   await deps.mailer.send(inviteMail(invite.email, inviteLink(deps.webOrigin, token), expiresAt));
-  return { ...invite, expiresAt };
+  return { ...invite, expiresAt, accessUntil: input.accessUntil };
 }
 
 export const inviteLink = (webOrigin: string, token: string): string =>
@@ -157,9 +170,10 @@ export async function redeemInvite(
   input: InviteInput,
 ): Promise<InviteGrant | null> {
   const now = deps.now();
-  const invite = await deps.store.findByTokenHash(hashToken(input.token));
+  const tokenHash = hashToken(input.token);
+  const invite = await deps.store.findByTokenHash(tokenHash);
   if (!invite || !canRegisterWith(invite, input.email, now)) return null;
-  if (!(await deps.store.markUsed(invite.id, now))) return null;
+  if (!(await deps.store.markUsed(invite.id, tokenHash, now))) return null;
   await deps.store.appendAudit({
     actorId: null,
     action: "invite.used",

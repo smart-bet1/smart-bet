@@ -80,9 +80,13 @@ describe("applyChange", () => {
 });
 
 describe("statusOf", () => {
-  it("calls an unused invite invited, whatever its date", () => {
-    expect(statusOf({ kind: "invite", ...user }, now)).toBe("invited");
-    expect(statusOf({ kind: "invite", ...user }, until)).toBe("invited");
+  it("calls an unused invite invited until its link expires, whatever its access date", () => {
+    const expiresAt = new Date("2026-12-14T12:00:00Z");
+    const invite = { kind: "invite", expiresAt, ...user } as const;
+    expect(statusOf(invite, now)).toBe("invited");
+    expect(statusOf(invite, new Date(expiresAt.getTime() - 1))).toBe("invited");
+    expect(statusOf(invite, expiresAt)).toBe("expired");
+    expect(statusOf({ ...invite, accessUntil: now }, now)).toBe("invited");
   });
 
   it("keeps a user active until the access-until instant, and ended from it on", () => {

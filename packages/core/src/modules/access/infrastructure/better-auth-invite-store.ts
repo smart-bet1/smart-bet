@@ -43,13 +43,15 @@ export const adapterInviteRedemptionStore = (
   random: Random,
 ): InviteRedemptionStore => ({
   ...adapterInviteLookup(adapter),
-  markUsed: async (id, at) =>
-    // The usedAt condition is the guard: of two concurrent sign-ups, one updates the row.
+  markUsed: async (id, tokenHash, at) =>
+    // The usedAt condition is the guard: of two concurrent sign-ups, one updates the row. The
+    // token hash one stops a link that a resend replaced after it was looked up.
     (await adapter.updateMany({
       model: "invite",
       where: [
         { field: "id", value: id },
         { field: "usedAt", value: null },
+        { field: "tokenHash", value: tokenHash },
       ],
       update: { usedAt: at },
     })) === 1,

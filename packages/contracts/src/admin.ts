@@ -4,25 +4,25 @@ import { accessUntilDateSchema } from "./entitlements.ts";
 // The admin app (docs/adr/007-admin-app.md). Shared with apps/admin, which shows a page only after
 // the API confirmed that the signed-in user may use it.
 
-/** Response of GET /api/admin/me: the signed-in admin, as far as authorization is concerned. */
-export const adminMeSchema = z.object({
-  id: z.string(),
-  role: z.string(),
-});
-export type AdminMe = z.infer<typeof adminMeSchema>;
-
-// --- Users screen (SMA-42) ---
-
 /** Roles an account can have; the access module's permission map covers exactly these. */
 export const roles = ["user", "admin"] as const;
 export type Role = (typeof roles)[number];
 
+/** Response of GET /api/admin/me: the signed-in admin, as far as authorization is concerned. */
+export const adminMeSchema = z.object({
+  id: z.string(),
+  role: z.enum(roles),
+});
+export type AdminMe = z.infer<typeof adminMeSchema>;
+
+// --- Users screen ---
+
 /**
  * Where an account stands: `active` while it may use the product, `accessEnded` after its
- * access-until date, `invited` for an unused invite whose address has no account yet. Derived in
- * one place, the entitlements module.
+ * access-until date. An unused invite whose address has no account yet is `invited` while its
+ * link works and `expired` after. Derived in one place, the entitlements module.
  */
-export const userStatuses = ["active", "accessEnded", "invited"] as const;
+export const userStatuses = ["active", "accessEnded", "invited", "expired"] as const;
 export type UserStatus = (typeof userStatuses)[number];
 
 /** `<createdAt ISO instant>_<id>` of the last row of a page: the next page starts after it. */
@@ -47,7 +47,10 @@ export const usersQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(USERS_PAGE_MAX).optional(),
 });
 
-/** One row of the users screen: an account, or an invite still waiting for its account. */
+/**
+ * One row of the users screen: an account, or the newest unused invite of an address that has no
+ * account yet.
+ */
 export const adminUserSchema = z.object({
   /** The account's ID, or the invite's for status `invited`. */
   id: z.string(),
@@ -56,6 +59,8 @@ export const adminUserSchema = z.object({
   /** The stored exclusive instant; null when none applies (permanent role, or never set). */
   accessUntil: z.iso.datetime().nullable(),
   status: z.enum(userStatuses),
+  /** When the invite link stops working; null for an account. */
+  expiresAt: z.iso.datetime().nullable(),
   /** Email of the admin who sent the invite; null for the operator commands. */
   invitedBy: z.string().nullable(),
   createdAt: z.iso.datetime(),

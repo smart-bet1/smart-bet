@@ -9,7 +9,7 @@ import { loadConfigOrExit } from "@smart-bet/core/platform/config";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ACCESS_UNTIL, ADMIN_ORIGIN, createTestApp, NOW } from "./test-access.ts";
 
-// The admin users screen's API (SMA-42): the list of accounts and pending invites, resending an
+// The admin users screen's API: the list of accounts and pending invites, resending an
 // invite, and changing a user's access, each audited in the same transaction as the change.
 
 const databaseUrl = loadConfigOrExit().databaseUrl;
@@ -121,6 +121,8 @@ describe("GET /api/admin/users", () => {
       accessUntil: "2027-01-01T00:00:00.000Z",
       status: "invited",
       invitedBy: adminEmail,
+      // NOW plus the invite lifetime: the test app's clock is fixed.
+      expiresAt: "2026-12-14T12:00:00.000Z",
       createdAt: expect.any(String),
     });
     expect(row(joined.id)).toMatchObject({
@@ -135,9 +137,50 @@ describe("GET /api/admin/users", () => {
       invitedBy: null,
       accessUntil: NOW.toISOString(),
     });
-    expect(row(admin.id)).toMatchObject({ role: "admin", status: "active", accessUntil: null });
+    expect(row(admin.id)).toMatchObject({
+      role: "admin",
+      status: "active",
+      accessUntil: null,
+      expiresAt: null,
+    });
     // The used invite is not listed apart from its account.
     expect(rows.filter((r) => r.email === joinedEmail)).toHaveLength(1);
+  });
+
+  it("calls an invite whose link has expired expired", async () => {
+    const id = randomUUID();
+    const expiresAt = new Date(NOW.getTime() - 1);
+    await db.invite.create({
+      data: { id, email: newEmail(), role: "user", tokenHash: randomUUID(), expiresAt },
+    });
+    const rows = await walk([id], 50);
+    expect(rows.find((r) => r.id === id)).toMatchObject({
+      status: "expired",
+      expiresAt: expiresAt.toISOString(),
+    });
+  });
+
+  it("lists only an address's newest unused invite", async () => {
+    const email = newEmail();
+    const createdAt = new Date(Date.UTC(2002, 0, 1) + Math.floor(Math.random() * 1e10));
+    // Two unused invites to one address, as left from before older ones were revoked.
+    const [older, newer] = [randomUUID(), randomUUID()];
+    await db.invite.createMany({
+      data: [older, newer].map((id, i) => ({
+        id,
+        email,
+        role: "user" as const,
+        tokenHash: randomUUID(),
+        expiresAt: NOW,
+        createdAt: new Date(createdAt.getTime() + i),
+      })),
+    });
+    const start = usersCursor({
+      createdAt: new Date(createdAt.getTime() + 2).toISOString(),
+      id: "0",
+    });
+    const { users } = await page(`?limit=5&cursor=${start}`);
+    expect(users.filter((r) => r.email === email).map((r) => r.id)).toEqual([newer]);
   });
 
   it("pages newest first, every row once, unmoved by rows added meanwhile", async () => {
@@ -165,27 +208,46 @@ describe("GET /api/admin/users", () => {
     expect(fromStart.some((r) => r.id === late.id)).toBe(true);
   });
 
-  it("orders rows created at the same moment by ID", async () => {
+  it("orders rows created at the same moment by ID, byte by byte, across pages", async () => {
     // A moment no other test uses: these rows are alone there.
     const at = new Date(Date.UTC(2001, 0, 1) + Math.floor(Math.random() * 1e10));
-    const ids = [randomUUID(), randomUUID(), randomUUID()];
-    await db.invite.createMany({
-      data: ids.map((id) => ({
+    const suffix = randomUUID().replaceAll("-", "").slice(0, 20);
+    // Better Auth-style IDs whose order depends on the collation: in a locale collation "a" sorts
+    // before "B", in byte order after it.
+    const userIds = ["Z", "a", "B", "b"].map((first) => `${first}${suffix}`);
+    await db.user.createMany({
+      data: userIds.map((id) => ({
         id,
+        name: "",
         email: newEmail(),
         role: "user" as const,
+        accessUntil: ACCESS_UNTIL,
+        createdAt: at,
+      })),
+    });
+    const inviteId = randomUUID();
+    await db.invite.create({
+      data: {
+        id: inviteId,
+        email: newEmail(),
+        role: "user",
         tokenHash: randomUUID(),
         expiresAt: at,
         createdAt: at,
-        accessUntil: ACCESS_UNTIL,
-      })),
+      },
     });
     const start = usersCursor({ createdAt: new Date(at.getTime() + 1).toISOString(), id: "0" });
 
-    const one = await page(`?limit=2&cursor=${start}`);
-    const two = await page(`?limit=1&cursor=${one.nextCursor}`);
+    const seen: string[] = [];
+    let cursor: string | null = start;
+    while (cursor && seen.length < 5) {
+      const next = await page(`?limit=2&cursor=${cursor}`);
+      seen.push(...next.users.map((r) => r.id));
+      cursor = next.nextCursor;
+    }
 
-    expect([...one.users, ...two.users].map((r) => r.id)).toEqual([...ids].sort().reverse());
+    // Plain sort() compares UTF-16 code units: byte order for these ASCII IDs.
+    expect(seen.slice(0, 5)).toEqual([...userIds, inviteId].sort().reverse());
   });
 
   it.each(["?cursor=nope", "?limit=0", "?limit=101", "?limit=x"])(
@@ -199,20 +261,22 @@ describe("GET /api/admin/users", () => {
 });
 
 describe("POST /api/admin/invites/{id}/resend", () => {
-  const resend = (id: string) => call(`/api/admin/invites/${id}/resend`, { cookie: adminCookie });
+  const resend = (id: string, accessUntil = "2027-02-28") =>
+    call(`/api/admin/invites/${id}/resend`, { cookie: adminCookie, body: { accessUntil } });
 
-  it("mails a new link, audits it, and the old link stops working", async () => {
+  it("mails a new link with the new last day, audits it, and the old link stops working", async () => {
     const email = newEmail();
     const { id, token: old } = await invite(email);
-    const before = await db.invite.findUniqueOrThrow({ where: { id } });
 
     const res = await resend(id);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({
-      id,
-      email,
-      expiresAt: expect.any(String),
-      accessUntil: "2027-01-01T00:00:00.000Z",
+    // NOW plus the invite lifetime: the test app's clock is fixed.
+    const expiresAt = "2026-12-14T12:00:00.000Z";
+    const accessUntil = "2027-03-01T00:00:00.000Z";
+    expect(await res.json()).toEqual({ id, email, expiresAt, accessUntil });
+    expect(await db.invite.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      expiresAt: new Date(expiresAt),
+      accessUntil: new Date(accessUntil),
     });
     const fresh = tokenMailedTo(email);
     expect(fresh).not.toBe(old);
@@ -221,8 +285,8 @@ describe("POST /api/admin/invites/{id}/resend", () => {
       {
         action: "invite.resent",
         actorId: admin.id,
-        before: { expiresAt: before.expiresAt.toISOString() },
-        after: { expiresAt: expect.any(String) },
+        before: { expiresAt, accessUntil: "2027-01-01T00:00:00.000Z" },
+        after: { expiresAt, accessUntil },
       },
     ]);
 
@@ -232,6 +296,20 @@ describe("POST /api/admin/invites/{id}/resend", () => {
     const again = await resend(id);
     expect(again.status).toBe(409);
     expect(await again.json()).toMatchObject({ code: "INVITE_USED" });
+  });
+
+  it("refuses a last day that has passed, and a missing one, writing nothing", async () => {
+    const { id } = await invite(newEmail());
+    const past = await resend(id, "2026-12-06");
+    expect(past.status).toBe(400);
+    expect(await past.json()).toMatchObject({ code: "ACCESS_UNTIL_INVALID" });
+    const missing = await call(`/api/admin/invites/${id}/resend`, {
+      cookie: adminCookie,
+      body: {},
+    });
+    expect(missing.status).toBe(400);
+    expect(await missing.json()).toMatchObject({ code: "BAD_REQUEST" });
+    expect((await auditOf(id)).map((r) => r.action)).toEqual(["invite.created"]);
   });
 
   it("answers 404 for an unknown invite", async () => {
@@ -283,6 +361,24 @@ describe("POST /api/admin/invites/{id}/resend", () => {
       expect(mails.length).toBe(sent);
       expect((await signUp(email, token)).status).toBe(200);
     });
+  });
+});
+
+describe("a new invite to an address", () => {
+  it("revokes its older unused invite in the same audit record", async () => {
+    const email = newEmail();
+    const first = await invite(email);
+    const second = await invite(email);
+
+    expect((await auditOf(second.id))[0]).toMatchObject({
+      action: "invite.created",
+      after: { revokedInviteIds: first.id },
+    });
+    expect((await auditOf(first.id)).map((r) => r.action)).toEqual(["invite.created"]);
+    const rows = await walk([second.id], 50);
+    expect(rows.filter((r) => r.email === email).map((r) => r.id)).toEqual([second.id]);
+    expect((await signUp(email, first.token)).status).not.toBe(200);
+    expect((await signUp(email, second.token)).status).toBe(200);
   });
 });
 

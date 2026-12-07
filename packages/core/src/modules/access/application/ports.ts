@@ -24,16 +24,24 @@ export type InviteLookup = {
 };
 
 export type InviteStore = InviteLookup & {
-  /** Stores the invite and its audit record in one transaction. */
-  create: (invite: NewInvite, audit: AuditEntry) => Promise<void>;
+  /**
+   * Stores the invite and revokes its address's older unused invites, so only the newest link
+   * works, marking them used at `now`; then writes the audit record `audit` builds from the
+   * revoked invites' IDs. All in one transaction. Returns those IDs.
+   */
+  create: (
+    invite: NewInvite,
+    audit: (revokedIds: string[]) => AuditEntry,
+    now: Date,
+  ) => Promise<string[]>;
   findById: (id: string) => Promise<Invite | null>;
   /**
-   * Gives an unused invite a new token hash and expiry and writes the audit record, in one
-   * transaction; false, writing nothing, when the invite was used meanwhile.
+   * Gives an unused invite a new token hash, expiry and access-until date and writes the audit
+   * record, in one transaction; false, writing nothing, when the invite was used meanwhile.
    */
   reissue: (
     id: string,
-    next: { tokenHash: string; expiresAt: Date },
+    next: { tokenHash: string; expiresAt: Date; accessUntil: Date | null },
     audit: AuditEntry,
   ) => Promise<boolean>;
 };
@@ -49,6 +57,8 @@ export type AccountEntry = {
   accessUntil: Date | null;
   /** Email of the admin who sent the (used) invite; null when the operator CLI did. */
   invitedBy: string | null;
+  /** When an invite's link stops working; null for an account. */
+  expiresAt: Date | null;
   createdAt: Date;
 };
 
@@ -65,8 +75,11 @@ export type AccountDirectory = {
  * used up and audited if and only if the account is created.
  */
 export type InviteRedemptionStore = InviteLookup & {
-  /** Marks the invite used unless another request already did; false when it lost the race. */
-  markUsed: (id: string, at: Date) => Promise<boolean>;
+  /**
+   * Marks the invite used unless another request already did, or a resend replaced the token
+   * hash it was found by; false when it lost the race.
+   */
+  markUsed: (id: string, tokenHash: string, at: Date) => Promise<boolean>;
   appendAudit: (entry: AuditEntry) => Promise<void>;
 };
 
