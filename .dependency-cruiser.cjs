@@ -218,7 +218,8 @@ module.exports = {
   options: {
     // Generated code is reached and checked as a target, but its own imports are not followed.
     doNotFollow: { path: ["node_modules", "/generated/"] },
-    exclude: { path: "\\.next/" },
+    // Build and Playwright output; the HTML report holds bundled trace-viewer scripts.
+    exclude: { path: ["\\.next/", "/playwright-report/", "/test-results/"] },
     tsPreCompilationDeps: true,
     tsConfig: { fileName: "tsconfig.base.json" },
     enhancedResolveOptions: {
