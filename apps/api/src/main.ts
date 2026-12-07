@@ -19,7 +19,9 @@ const entitlements = createEntitlements({
   db,
   flags,
   webOrigin: accessConfig.webOrigin,
+  adminOrigin: accessConfig.adminOrigin,
   requirePermission: access.requirePermission,
+  listAccounts: access.listAccounts,
 });
 const feedback = createFeedback({
   db,

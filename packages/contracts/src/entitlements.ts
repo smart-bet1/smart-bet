@@ -20,6 +20,17 @@ export const accessUntilDateSchema = z.iso
   .date({ error: "expected a date as YYYY-MM-DD" })
   .transform((date) => new Date(Date.parse(`${date}T00:00:00.000Z`) + DAY_MS));
 
+/**
+ * The last day with access, `YYYY-MM-DD` in UTC, of a stored access-until instant: that instant
+ * minus one day (docs/adr/006-access-expiry-and-entitlements.md). The inverse of
+ * accessUntilDateSchema for the instants it produces.
+ */
+export const lastDayWithAccess = (accessUntil: string): string => {
+  const instant = Date.parse(accessUntil);
+  if (Number.isNaN(instant)) throw new TypeError(`Expected an ISO instant, got "${accessUntil}"`);
+  return new Date(instant - DAY_MS).toISOString().slice(0, 10);
+};
+
 /** Response of GET /api/me/entitlements: which features the signed-in user may use now. */
 export const entitlementsSchema = z.object({
   features: z.record(z.enum(features), z.boolean()),

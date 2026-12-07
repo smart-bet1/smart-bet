@@ -51,7 +51,9 @@ export function createTestApp({ databaseUrl, accounts = true, now = () => NOW }:
     db,
     flags,
     webOrigin: WEB_ORIGIN,
+    adminOrigin: ADMIN_ORIGIN,
     requirePermission: access.requirePermission,
+    listAccounts: access.listAccounts,
     now,
   });
   const feedback = createFeedback({

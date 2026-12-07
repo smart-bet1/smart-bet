@@ -1,4 +1,4 @@
-import { AccessUntilInvalid } from "@smart-bet/core";
+import { AccessUntilInvalid, InviteRefused } from "@smart-bet/core";
 import { describe, expect, it, vi } from "vitest";
 import { runInviteCommand } from "./invite-command.ts";
 
@@ -53,6 +53,18 @@ describe("runInviteCommand", () => {
     expect(await runInviteCommand(args)).toEqual({
       ok: false,
       reason: expect.stringMatching(/already passed/),
+    });
+  });
+
+  it("reports an address that already has an account", async () => {
+    const args = input({
+      inviteUser: vi.fn(async () => {
+        throw new InviteRefused("accountExists");
+      }),
+    });
+    expect(await runInviteCommand(args)).toEqual({
+      ok: false,
+      reason: "This email address already has an account",
     });
   });
 

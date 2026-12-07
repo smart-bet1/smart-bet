@@ -4,6 +4,7 @@ import {
   changeAccess,
   checkEntitlement,
   entitlementsOf,
+  listUsers,
 } from "./entitlements.ts";
 import type { AccessAuditEntry, AccessHolder, EntitlementStore } from "./ports.ts";
 
@@ -16,6 +17,7 @@ const memoryStore = (users: AccessHolder[]) => {
   const store: EntitlementStore = {
     accessUntilOf: async (id) => byId.get(id)?.accessUntil ?? null,
     findByEmail: async (email) => byId.get(email.split("@")[0] ?? "") ?? null,
+    findById: async (id) => byId.get(id) ?? null,
     changeAccessUntil: async (id, before, after, entry) => {
       const user = byId.get(id);
       if (!user || user.accessUntil?.getTime() !== before?.getTime()) return false;
@@ -99,5 +101,58 @@ describe("changeAccess", () => {
       changeAccess(deps(lost), { email: "ann@x", change: { kind: "end" }, actorId: null }),
     ).rejects.toMatchObject({ problem: "conflict" });
     expect(audit).toEqual([]);
+  });
+});
+
+describe("changeAccess by account ID", () => {
+  it("changes the same way as by email, with the acting admin in the audit record", async () => {
+    const { store, byId, audit } = memoryStore([ann]);
+    const later = new Date("2027-03-01T00:00:00Z");
+    await changeAccess(deps(store), {
+      userId: "ann",
+      change: { kind: "until", until: later },
+      actorId: "root",
+    });
+    expect(byId.get("ann")?.accessUntil).toEqual(later);
+    expect(audit).toEqual([expect.objectContaining({ actorId: "root", action: "access.changed" })]);
+  });
+
+  it("refuses an unknown ID and an admin", async () => {
+    const { store } = memoryStore([root]);
+    const change = { kind: "end" } as const;
+    await expect(
+      changeAccess(deps(store), { userId: "nobody", change, actorId: "root" }),
+    ).rejects.toMatchObject({ problem: "noAccount" });
+    await expect(
+      changeAccess(deps(store), { userId: "root", change, actorId: "root" }),
+    ).rejects.toMatchObject({ problem: "permanent" });
+  });
+});
+
+describe("listUsers", () => {
+  it("adds each entry's status and passes the page through", async () => {
+    const entry = { email: "x@x", invitedBy: null, createdAt: now, expiresAt: null };
+    const link = { kind: "invite" as const, role: "user" as const, accessUntil: until };
+    const entries = [
+      { ...entry, kind: "user" as const, id: "ann", role: "user" as const, accessUntil: until },
+      { ...entry, kind: "user" as const, id: "old", role: "user" as const, accessUntil: now },
+      { ...entry, kind: "user" as const, id: "root", role: "admin" as const, accessUntil: null },
+      { ...entry, ...link, id: "i1", expiresAt: new Date("2026-12-08T00:00:00Z") },
+      { ...entry, ...link, id: "i2", expiresAt: now },
+    ];
+    const page = { limit: 4, cursor: { createdAt: now, id: "z" } };
+    const listAccounts = async (asked: { cursor?: unknown; limit: number }) => {
+      expect(asked).toEqual(page);
+      return { entries, more: true };
+    };
+    const result = await listUsers({ listAccounts, now: () => now }, page);
+    expect(result.more).toBe(true);
+    expect(result.users.map(({ id, status }) => [id, status])).toEqual([
+      ["ann", "active"],
+      ["old", "accessEnded"],
+      ["root", "active"],
+      ["i1", "invited"],
+      ["i2", "expired"],
+    ]);
   });
 });

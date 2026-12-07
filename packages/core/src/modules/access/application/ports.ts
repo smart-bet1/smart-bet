@@ -10,7 +10,7 @@ export type AuditValues = Readonly<Record<string, string | number | boolean | nu
 export type AuditEntry = {
   /** Null when no signed-in user acted: the operator CLI, or an invitee registering. */
   actorId: string | null;
-  action: "invite.created" | "invite.used";
+  action: "invite.created" | "invite.used" | "invite.resent" | "invite.revoked";
   targetType: "invite";
   targetId: string;
   before: AuditValues | null;
@@ -24,8 +24,57 @@ export type InviteLookup = {
 };
 
 export type InviteStore = InviteLookup & {
-  /** Stores the invite and its audit record in one transaction. */
-  create: (invite: NewInvite, audit: AuditEntry) => Promise<void>;
+  /**
+   * Revokes the address's older unused invites, marking them used at `now`, so only the newest
+   * link works; stores the invite; then writes the audit records `audit` builds from the IDs the
+   * revocation changed. All in one transaction, which no other invite to the address overlaps.
+   */
+  create: (
+    invite: NewInvite,
+    audit: (revokedIds: string[]) => AuditEntry[],
+    now: Date,
+  ) => Promise<void>;
+  /** The address's newest unused invite, by creation time and then ID; null when none. */
+  newestUnusedId: (email: string) => Promise<string | null>;
+  findById: (id: string) => Promise<Invite | null>;
+  /**
+   * Gives an unused invite a new token hash, expiry and access-until date and writes the audit
+   * record, in one transaction; false, writing nothing, when the invite was used meanwhile.
+   */
+  reissue: (
+    id: string,
+    next: { tokenHash: string; expiresAt: Date; accessUntil: Date | null },
+    audit: AuditEntry,
+  ) => Promise<boolean>;
+};
+
+type AccountFields = {
+  /** The account's ID, or the invite's. */
+  id: string;
+  email: string;
+  role: Role;
+  /** First moment without access; for an invite, the one the account will get. */
+  accessUntil: Date | null;
+  /** Email of the admin who sent the (used) invite; null when the operator CLI did. */
+  invitedBy: string | null;
+  createdAt: Date;
+};
+
+/** One entry of the account directory: an account, or an unused invite whose address has none. */
+export type AccountEntry =
+  | (AccountFields & { kind: "user"; expiresAt: null })
+  | (AccountFields & {
+      kind: "invite";
+      /** When the invite's link stops working. */
+      expiresAt: Date;
+    });
+
+/** Keyset position: entries strictly after this one, newest first. */
+export type AccountCursor = { createdAt: Date; id: string };
+
+export type AccountDirectory = {
+  /** Entries ordered by createdAt, then id, both descending; at most `limit`. */
+  list: (page: { cursor?: AccountCursor | undefined; limit: number }) => Promise<AccountEntry[]>;
 };
 
 /**
@@ -33,8 +82,11 @@ export type InviteStore = InviteLookup & {
  * used up and audited if and only if the account is created.
  */
 export type InviteRedemptionStore = InviteLookup & {
-  /** Marks the invite used unless another request already did; false when it lost the race. */
-  markUsed: (id: string, at: Date) => Promise<boolean>;
+  /**
+   * Marks the invite used unless another request already did, or a resend replaced the token
+   * hash it was found by; false when it lost the race.
+   */
+  markUsed: (id: string, tokenHash: string, at: Date) => Promise<boolean>;
   appendAudit: (entry: AuditEntry) => Promise<void>;
 };
 

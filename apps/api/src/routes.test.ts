@@ -54,6 +54,18 @@ describe("route policies", () => {
     expect(undeclared(app.routes)).toEqual([]);
   });
 
+  it.each([
+    ["GET", "/api/admin/users", "users.read"],
+    ["POST", "/api/admin/invites/:id/resend", "users.invite"],
+    ["POST", "/api/admin/users/:id/access", "users.manageAccess"],
+  ])("%s %s of the users screen needs %s", (method, path, permission) => {
+    const { app } = createTestApp({ databaseUrl: "postgres://none@localhost:1/none" });
+    const route = app.routes.find(
+      (r) => r.method === method && r.path === path && routePolicy(r.handler),
+    );
+    expect(route && routePolicy(route.handler)).toEqual({ kind: "permission", permission });
+  });
+
   it("catches a route that declares nothing", () => {
     const app = new Hono().get("/admin/secret", (c) => c.text("oops"));
     expect(undeclared(app.routes)).toEqual(["GET /admin/secret: first handler declares no policy"]);
