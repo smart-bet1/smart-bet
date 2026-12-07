@@ -17,10 +17,19 @@ const { values } = parseArgs({
   },
 });
 
-const output = execFileSync("git", ["diff", "--name-only", `${values.base}...HEAD`], {
-  cwd: values.cwd,
-  encoding: "utf8",
-});
+// Three dots: only the branch's own changes since it left the base. A rename counts once.
+const diff = ["-c", "diff.renameLimit=0", "diff", "--name-only", "--find-renames"];
+let output;
+try {
+  output = execFileSync("git", [...diff, `${values.base}...HEAD`], {
+    cwd: values.cwd,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+} catch {
+  console.error(`check:pr-size: cannot diff against ${values.base}; fetch it first`);
+  process.exit(1);
+}
 const files = output.split("\n").filter((file) => file && !IGNORED.has(file));
 const approved = values.approved === "true";
 
