@@ -11,6 +11,8 @@ const row = (fields: Partial<AdminUser>): AdminUser => ({
   expiresAt: null,
   invitedBy: "admin@example.com",
   createdAt: "2026-12-01T10:00:00.000Z",
+  blockedAt: null,
+  lastSignInAt: null,
   ...fields,
 });
 

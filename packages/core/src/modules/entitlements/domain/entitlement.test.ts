@@ -90,14 +90,25 @@ describe("statusOf", () => {
   });
 
   it("keeps a user active until the access-until instant, and ended from it on", () => {
-    expect(statusOf({ kind: "user", ...user }, new Date(until.getTime() - 1))).toBe("active");
-    expect(statusOf({ kind: "user", ...user }, until)).toBe("accessEnded");
+    expect(statusOf({ kind: "user", blocked: false, ...user }, new Date(until.getTime() - 1))).toBe(
+      "active",
+    );
+    expect(statusOf({ kind: "user", blocked: false, ...user }, until)).toBe("accessEnded");
   });
 
   it("counts a user without a date as ended, and an admin as active", () => {
-    expect(statusOf({ kind: "user", permanent: false, accessUntil: null }, now)).toBe(
-      "accessEnded",
-    );
-    expect(statusOf({ kind: "user", ...admin }, new Date("2100-01-01T00:00:00Z"))).toBe("active");
+    expect(
+      statusOf({ kind: "user", blocked: false, permanent: false, accessUntil: null }, now),
+    ).toBe("accessEnded");
+    expect(
+      statusOf({ kind: "user", blocked: false, ...admin }, new Date("2100-01-01T00:00:00Z")),
+    ).toBe("active");
+  });
+
+  it("calls a blocked account blocked, with or without access", () => {
+    const blocked = { kind: "user", blocked: true } as const;
+    expect(statusOf({ ...blocked, ...user }, now)).toBe("blocked");
+    expect(statusOf({ ...blocked, ...user }, until)).toBe("blocked");
+    expect(statusOf({ ...blocked, ...admin }, now)).toBe("blocked");
   });
 });

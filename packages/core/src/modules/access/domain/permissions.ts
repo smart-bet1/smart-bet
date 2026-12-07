@@ -18,6 +18,8 @@ export const permissions = [
   "users.read",
   /** Give a user's access a new last day, or end it (entitlements module). */
   "users.manageAccess",
+  /** Block a user, so they cannot sign in, and unblock them. */
+  "users.block",
   "feedback.create",
   /** Use the admin app at all; each admin route still checks its own permission. */
   "admin.access",
@@ -32,6 +34,7 @@ const granted: Readonly<Record<Role, readonly Permission[]>> = {
     "users.invite",
     "users.read",
     "users.manageAccess",
+    "users.block",
     "feedback.create",
     "admin.access",
   ],

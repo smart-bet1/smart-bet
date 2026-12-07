@@ -4,6 +4,7 @@ import { type Flags, requireFlag } from "../../platform/flags/index.ts";
 import type { Logger } from "../../platform/logger/index.ts";
 import type { Mailer } from "../../platform/mail/index.ts";
 import { listAccounts } from "./application/accounts.ts";
+import { blockUser, unblockUser } from "./application/blocks.ts";
 import { issueInvite, resendInvite, sendInvite } from "./application/invites.ts";
 import type { AccountCursor, Clock, Random } from "./application/ports.ts";
 import { systemRandom } from "./application/tokens.ts";
@@ -11,7 +12,10 @@ import type { Role } from "./domain/permissions.ts";
 import { createRequirePermission } from "./http/policy.ts";
 import { createAccessRoutes } from "./http/routes.ts";
 import { createAuth, PASSWORD_MAX_LENGTH, sessionUserFrom } from "./infrastructure/better-auth.ts";
-import { createPrismaAccountDirectory } from "./infrastructure/prisma-account-directory.ts";
+import {
+  createPrismaAccountDirectory,
+  createPrismaBlockStore,
+} from "./infrastructure/prisma-account-directory.ts";
 import {
   createPrismaAccountLookup,
   createPrismaInviteStore,
@@ -38,7 +42,7 @@ export {
   routePolicy,
   UNAUTHENTICATED,
 } from "./http/policy.ts";
-export { INVITE_INVALID } from "./infrastructure/better-auth.ts";
+export { INVITE_INVALID, USER_BLOCKED } from "./infrastructure/better-auth.ts";
 
 export type AccessDeps = {
   db: Db;
@@ -81,6 +85,7 @@ export function createAccess({
   const requirePermission = createRequirePermission(sessionUserFrom(auth));
 
   const sendInviteDeps = { ...inviteDeps, mailer, webOrigin: config.webOrigin };
+  const blockDeps = { store: createPrismaBlockStore(db), now };
 
   const routes = createAccessRoutes({
     flagGate: requireFlag(flags, "accounts"),
@@ -90,6 +95,8 @@ export function createAccess({
     inviteUser: (input) => sendInvite(sendInviteDeps, { ...input, role: "user" }),
     // Only invites of the role the invite route issues may be sent again from the admin area.
     resendInvite: (input) => resendInvite(sendInviteDeps, { ...input, role: "user" }),
+    blockUser: (input) => blockUser(blockDeps, input),
+    unblockUser: (input) => unblockUser(blockDeps, input),
   });
 
   const directory = createPrismaAccountDirectory(db);

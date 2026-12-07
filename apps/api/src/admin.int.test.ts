@@ -114,9 +114,11 @@ describe("writes bound to an origin", () => {
         origin: ADMIN_ORIGIN,
         body: {},
       });
-      // An empty body fails the route's own validation, past the origin check.
-      expect(res.status).toBe(400);
-      expect(await res.json()).toMatchObject({ code: "BAD_REQUEST" });
+      // Past the origin check: an empty body fails the route's own validation, and a route that
+      // takes no body finds no account "x".
+      expect([400, 404]).toContain(res.status);
+      const { code } = (await res.json()) as { code: string };
+      expect(code).toBe(res.status === 400 ? "BAD_REQUEST" : "USER_NOT_FOUND");
     },
   );
 

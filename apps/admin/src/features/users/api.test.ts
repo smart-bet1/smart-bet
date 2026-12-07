@@ -175,6 +175,8 @@ describe("listUsers", () => {
         expiresAt: null,
         invitedBy: "admin@example.com",
         createdAt: "2026-12-01T10:00:00.000Z",
+        blockedAt: null,
+        lastSignInAt: null,
       },
     ],
     nextCursor: "2026-12-01T10:00:00.000Z_u1",

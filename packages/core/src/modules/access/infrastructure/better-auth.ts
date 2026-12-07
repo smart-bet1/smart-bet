@@ -36,6 +36,11 @@ export const INVITE_INVALID = {
   message: "The invite is unknown, used, expired or meant for another address",
 };
 
+export const USER_BLOCKED = {
+  code: "USER_BLOCKED",
+  message: "This account is blocked; ask the administrator",
+};
+
 const rule = ({ windowSeconds, max }: RateLimitRule) => ({ window: windowSeconds, max });
 
 const inviteFrom = (body: unknown) => {
@@ -97,6 +102,45 @@ const invites = ({ now, random }: Pick<AuthDeps, "now" | "random">) =>
     }),
   }) satisfies BetterAuthPlugin;
 
+/**
+ * Sign-ins: a blocked account gets no session, whichever way it would be created, and a
+ * successful password sign-in is recorded as the account's last sign-in.
+ */
+const signIns = ({ now, log }: Pick<AuthDeps, "now" | "log">) =>
+  ({
+    id: "smart-bet-sign-ins",
+    init: (auth) => ({
+      options: {
+        databaseHooks: {
+          session: {
+            create: {
+              // Runs after the password was checked, so only the account's owner learns it is
+              // blocked.
+              before: async (session, context) => {
+                const adapter = context?.context.internalAdapter ?? auth.internalAdapter;
+                // The internal adapter's user type leaves out additional fields; the row has them.
+                const user = (await adapter.findUserById(session.userId)) as {
+                  blockedAt?: Date | null;
+                } | null;
+                if (user?.blockedAt) throw new APIError("FORBIDDEN", USER_BLOCKED);
+              },
+              // Sign-up also opens a session, but only a sign-in counts as one.
+              after: async (session, context) => {
+                if (context?.path !== "/sign-in/email") return;
+                try {
+                  await auth.internalAdapter.updateUser(session.userId, { lastSignInAt: now() });
+                } catch (error) {
+                  // The sign-in itself succeeded; a missed timestamp must not undo it.
+                  log.error({ err: error }, "last sign-in not recorded");
+                }
+              },
+            },
+          },
+        },
+      },
+    }),
+  }) satisfies BetterAuthPlugin;
+
 const LOG_LEVELS = new Set(["debug", "info", "warn", "error"]);
 
 export function createAuth({
@@ -140,9 +184,12 @@ export function createAuth({
         role: { type: "string", required: false, defaultValue: "user", input: false },
         // Set from the invite only. Not returned: the entitlements module decides what it means.
         accessUntil: { type: "date", required: false, input: false, returned: false },
+        // Set by the admin block route and the sign-in hooks only.
+        blockedAt: { type: "date", required: false, input: false, returned: false },
+        lastSignInAt: { type: "date", required: false, input: false, returned: false },
       },
     },
-    plugins: [invites({ now, random })],
+    plugins: [invites({ now, random }), signIns({ now, log })],
     rateLimit: {
       // Better Auth enables it only in production by default; tests must see the same behaviour.
       enabled: true,

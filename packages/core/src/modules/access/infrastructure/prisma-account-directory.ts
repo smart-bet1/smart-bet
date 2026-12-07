@@ -1,6 +1,6 @@
 import { Prisma } from "../../../generated/prisma/client.ts";
 import type { Db } from "../../../platform/db/index.ts";
-import type { AccountDirectory, AccountEntry } from "../application/ports.ts";
+import type { AccountDirectory, AccountEntry, BlockStore } from "../application/ports.ts";
 import { isRole } from "../domain/permissions.ts";
 
 type Row = Omit<AccountEntry, "kind" | "role" | "expiresAt"> & {
@@ -18,7 +18,8 @@ type Row = Omit<AccountEntry, "kind" | "role" | "expiresAt"> & {
 const entries = Prisma.sql`
   SELECT 'user' AS kind, u.id COLLATE "C" AS id, u.email, u.role::text AS role,
          u.access_until AS "accessUntil", inviter.email AS "invitedBy",
-         NULL::timestamptz AS "expiresAt", u.created_at AS "createdAt"
+         NULL::timestamptz AS "expiresAt", u.created_at AS "createdAt",
+         u.blocked_at AS "blockedAt", u.last_sign_in_at AS "lastSignInAt"
   FROM "user" u
   LEFT JOIN LATERAL (
     SELECT i.created_by_id FROM invite i
@@ -28,7 +29,7 @@ const entries = Prisma.sql`
   LEFT JOIN "user" inviter ON inviter.id = used.created_by_id
   UNION ALL
   SELECT 'invite', i.id::text COLLATE "C", i.email, i.role::text, i.access_until, inviter.email,
-         i.expires_at, i.created_at
+         i.expires_at, i.created_at, NULL::timestamptz, NULL::timestamptz
   FROM invite i
   LEFT JOIN "user" inviter ON inviter.id = i.created_by_id
   WHERE i.used_at IS NULL
@@ -58,4 +59,29 @@ export const createPrismaAccountDirectory = (db: Db): AccountDirectory => ({
       return { ...entry, kind: "invite", expiresAt: row.expiresAt };
     });
   },
+});
+
+export const createPrismaBlockStore = (db: Db): BlockStore => ({
+  findById: (id) => db.user.findUnique({ where: { id }, select: { id: true, blockedAt: true } }),
+
+  setBlocked: (id, blockedAt, audit) =>
+    db.$transaction(async (tx) => {
+      // Matching the state read earlier makes a concurrent block or unblock lose instead of
+      // writing an audit record whose "before" is wrong.
+      const { count } = await tx.user.updateMany({
+        where: { id, blockedAt: blockedAt ? null : { not: null } },
+        data: { blockedAt },
+      });
+      if (count !== 1) return false;
+      // Sign-in is refused from now on; ending the sessions stops the ones already open.
+      if (blockedAt) await tx.session.deleteMany({ where: { userId: id } });
+      await tx.auditRecord.create({
+        data: {
+          ...audit,
+          before: audit.before ?? Prisma.DbNull,
+          after: audit.after ?? Prisma.DbNull,
+        },
+      });
+      return true;
+    }),
 });

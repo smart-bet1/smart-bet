@@ -28,6 +28,8 @@ const row: AdminUser = {
   expiresAt: null,
   invitedBy: null,
   createdAt: "2026-12-01T10:00:00.000Z",
+  blockedAt: null,
+  lastSignInAt: null,
 };
 
 const run = (...events: ScreenEvent[]): ScreenState => events.reduce(screenReducer, initialScreen);

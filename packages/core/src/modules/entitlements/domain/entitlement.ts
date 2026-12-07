@@ -44,14 +44,15 @@ export const applyChange = (
 
 /**
  * Where an entry of the users screen stands: an unused invite is `invited` until its link expires
- * and `expired` from then on; an account is `active` while it has access and `accessEnded` after.
- * The one place this is decided.
+ * and `expired` from then on; a blocked account is `blocked`, whatever its date; any other
+ * account is `active` while it has access and `accessEnded` after. The one place this is decided.
  */
 export const statusOf = (
-  entry: ({ kind: "user" } | { kind: "invite"; expiresAt: Date }) & Holder,
+  entry: ({ kind: "user"; blocked: boolean } | { kind: "invite"; expiresAt: Date }) & Holder,
   now: Date,
 ): UserStatus => {
   if (entry.kind === "invite")
     return now.getTime() < entry.expiresAt.getTime() ? "invited" : "expired";
+  if (entry.blocked) return "blocked";
   return hasAccess(entry, now) ? "active" : "accessEnded";
 };

@@ -38,6 +38,8 @@ const row = (fields: Partial<AdminUser>): AdminUser => ({
   expiresAt: null,
   invitedBy: null,
   createdAt: "2026-12-07T21:30:00.000Z",
+  blockedAt: null,
+  lastSignInAt: null,
   ...fields,
 });
 

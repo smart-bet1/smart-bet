@@ -140,7 +140,7 @@ export async function listUsers(
       const status =
         entry.kind === "invite"
           ? statusOf({ kind: "invite", expiresAt: entry.expiresAt, ...holder }, now)
-          : statusOf({ kind: "user", ...holder }, now);
+          : statusOf({ kind: "user", blocked: entry.blockedAt !== null, ...holder }, now);
       return { ...entry, status };
     }),
     more,

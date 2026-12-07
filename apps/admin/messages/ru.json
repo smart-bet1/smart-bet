@@ -48,6 +48,7 @@
     "statuses": {
       "active": "активен",
       "accessEnded": "доступ закончился",
+      "blocked": "заблокирован",
       "invited": "приглашён",
       "expired": "истекло"
     },
