@@ -91,5 +91,4 @@ describe("check-pr-size", () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("cannot diff against nope");
   });
-
 });
