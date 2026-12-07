@@ -1,3 +1,4 @@
+import { FORWARDED_CLIENT_IP_HEADER } from "@smart-bet/contracts";
 import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import { webConfig } from "../../config.ts";
@@ -17,7 +18,7 @@ export async function getSession(): Promise<WebSession> {
   const ip = resolveClientIp(await headers(), clientIp);
   if (!ip) return null;
   const res = await fetch(new URL("/api/auth/get-session", apiUrl), {
-    headers: { cookie, "x-forwarded-for": ip },
+    headers: { cookie, [FORWARDED_CLIENT_IP_HEADER]: ip },
     cache: "no-store",
   });
   if (!res.ok) return null;

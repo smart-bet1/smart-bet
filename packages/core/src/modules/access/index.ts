@@ -1,4 +1,4 @@
-import type { Config } from "../../platform/config/index.ts";
+import type { AccessConfig } from "../../platform/config/index.ts";
 import type { Db } from "../../platform/db/index.ts";
 import { type Flags, requireFlag } from "../../platform/flags/index.ts";
 import type { Logger } from "../../platform/logger/index.ts";
@@ -10,7 +10,10 @@ import type { Role } from "./domain/permissions.ts";
 import { createRequirePermission } from "./http/policy.ts";
 import { createAccessRoutes } from "./http/routes.ts";
 import { createAuth, PASSWORD_MAX_LENGTH, sessionUserFrom } from "./infrastructure/better-auth.ts";
-import { createPrismaInviteStore } from "./infrastructure/prisma-invite-store.ts";
+import {
+  createPrismaAccountLookup,
+  createPrismaInviteStore,
+} from "./infrastructure/prisma-invite-store.ts";
 
 // Access module: accounts, sessions, invites, roles and permissions (ADR-003, "Users, Access and
 // Billing"). Other modules guard their routes with `requirePermission` from here.
@@ -34,7 +37,7 @@ export { INVITE_INVALID } from "./infrastructure/better-auth.ts";
 
 export type AccessDeps = {
   db: Db;
-  config: Pick<Config, "auth" | "webOrigin">;
+  config: Pick<AccessConfig, "auth" | "webOrigin">;
   flags: Flags;
   mailer: Mailer;
   log: Logger;
@@ -64,24 +67,33 @@ export function createAccess({
   });
   const requirePermission = createRequirePermission(sessionUserFrom(auth));
 
+  const accountExists = createPrismaAccountLookup(db);
+  const sendInviteDeps = { ...inviteDeps, mailer, webOrigin: config.webOrigin };
+
   const routes = createAccessRoutes({
     flagGate: requireFlag(flags, "accounts"),
     webOrigin: config.webOrigin,
     requirePermission,
     handleAuth: (request) => auth.handler(request),
     inviteUser: ({ email, actorId }) =>
-      sendInvite(
-        { ...inviteDeps, mailer, webOrigin: config.webOrigin },
-        { email, actorId, role: "user" },
-      ),
+      sendInvite(sendInviteDeps, { email, actorId, role: "user" }),
   });
+
+  /**
+   * Operator command: emails an invite to register as a user, the same way the admin route does.
+   * No signed-in user acts, so the audit record has no actor. The token only travels in the mail.
+   */
+  const inviteUser = (input: { email: string }) =>
+    sendInvite(sendInviteDeps, { email: input.email, actorId: null, role: "user" });
 
   /**
    * Operator command, never an HTTP route: creates an account with the given role through the same
    * invite path a person would take, without sending or printing the invite.
    */
   const createAccount = async (input: { email: string; password: string; role: Role }) => {
-    // Checked before the invite exists, so a typo does not leave an unused invite behind.
+    // Checked before the invite exists, so a mistake does not leave an unused invite behind.
+    if (await accountExists(input.email))
+      throw new Error("This email address already has an account");
     const { length } = input.password;
     if (length < config.auth.passwordMinLength || length > PASSWORD_MAX_LENGTH)
       throw new Error(
@@ -96,7 +108,7 @@ export function createAccess({
     return { id: created.user.id, email: created.user.email };
   };
 
-  return { routes, requirePermission, createAccount };
+  return { routes, requirePermission, createAccount, inviteUser };
 }
 
 export type Access = ReturnType<typeof createAccess>;

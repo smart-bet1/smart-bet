@@ -1,6 +1,7 @@
 import { Prisma } from "../../../generated/prisma/client.ts";
 import type { Db } from "../../../platform/db/index.ts";
 import type { AuditEntry, InviteStore } from "../application/ports.ts";
+import { normalizeEmail } from "../domain/invite.ts";
 
 const auditData = (entry: AuditEntry) => ({
   actorId: entry.actorId,
@@ -35,3 +36,8 @@ export const createPrismaInviteStore = (db: Db): InviteStore => ({
       select: { id: true, email: true, role: true, expiresAt: true, usedAt: true },
     }),
 });
+
+export const createPrismaAccountLookup =
+  (db: Db) =>
+  async (email: string): Promise<boolean> =>
+    (await db.user.count({ where: { email: normalizeEmail(email) } })) > 0;

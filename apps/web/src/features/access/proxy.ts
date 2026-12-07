@@ -1,4 +1,4 @@
-import type { ApiError } from "@smart-bet/contracts";
+import { type ApiError, FORWARDED_CLIENT_IP_HEADER } from "@smart-bet/contracts";
 import type { ClientIpSource } from "../../config.ts";
 import { resolveClientIp } from "./client-ip.ts";
 
@@ -37,10 +37,23 @@ export type ProxyConfig = { apiUrl: string; clientIp: ClientIpSource };
 
 const error = (status: number, body: ApiError) => Response.json(body, { status });
 
-async function readBody(request: Request): Promise<ArrayBuffer | null> {
+/** Reads the body, or returns null as soon as it passes the cap, whatever content-length says. */
+async function readBody(request: Request): Promise<Uint8Array<ArrayBuffer> | null> {
   if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return null;
-  const body = await request.arrayBuffer();
-  return body.byteLength > MAX_BODY_BYTES ? null : body;
+  const body = new Uint8Array(MAX_BODY_BYTES);
+  let size = 0;
+  if (!request.body) return body.subarray(0, 0);
+  const reader = request.body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return body.subarray(0, size);
+    if (size + value.byteLength > MAX_BODY_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    body.set(value, size);
+    size += value.byteLength;
+  }
 }
 
 export async function proxyToApi(
@@ -50,8 +63,9 @@ export async function proxyToApi(
 ): Promise<Response> {
   const { pathname, search } = new URL(request.url);
   const target = new URL(pathname + search, apiUrl);
-  // URL parsing resolves "..", including "%2e%2e"; the result must still be an auth route.
-  if (!target.pathname.startsWith(AUTH_PREFIX))
+  // URL parsing resolves "..", including "%2e%2e"; the result must still be an auth route on the
+  // API, whatever the incoming path looked like (a path starting with "//" names another host).
+  if (target.origin !== new URL(apiUrl).origin || !target.pathname.startsWith(AUTH_PREFIX))
     return error(404, { code: "NOT_FOUND", message: "Not found" });
 
   const ip = resolveClientIp(request.headers, clientIp);
@@ -63,8 +77,9 @@ export async function proxyToApi(
     const value = request.headers.get(name);
     if (value !== null) headers.set(name, value);
   }
-  // Exactly one address, resolved above: the client's own x-forwarded-for is never passed on.
-  headers.set("x-forwarded-for", ip);
+  // Exactly one address, resolved above, in a header only this app sets: the client's own
+  // x-forwarded-for is never passed on.
+  headers.set(FORWARDED_CLIENT_IP_HEADER, ip);
 
   const hasBody = request.method !== "GET" && request.method !== "HEAD";
   const body = hasBody ? await readBody(request) : null;

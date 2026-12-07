@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { FORWARDED_CLIENT_IP_HEADER } from "@smart-bet/contracts";
 import { type BetterAuthPlugin, betterAuth, getCurrentAdapter } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError, createAuthMiddleware } from "better-auth/api";
@@ -136,6 +137,9 @@ export function createAuth({ db, config, webOrigin, mailer, log, now, random }: 
         "/request-password-reset": rule(config.rateLimit.passwordReset),
       },
     },
+    // Rate limits count per client address, read only from the header the web app sets. Never
+    // x-forwarded-for: a proxy in front of the API could append to it and merge every client.
+    advanced: { ipAddress: { ipAddressHeaders: [FORWARDED_CLIENT_IP_HEADER] } },
     telemetry: { enabled: false },
     logger: {
       // Better Auth logs emails at info level ("Sign-up attempt for existing email"); our logger

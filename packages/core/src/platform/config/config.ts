@@ -48,6 +48,10 @@ const authSchema = {
 
 const DEV_WEB_ORIGIN = "http://localhost:3000";
 
+// No default: an unset NODE_ENV counts as production, so a forgotten variable can only make the
+// checks stricter. `pnpm dev`, Next.js and the test runner set it.
+const nodeEnv = z.enum(["development", "test", "production"]).optional();
+
 const baseSchema = z.object({
   API_PORT: positiveInt(65535).default(3001),
   DATABASE_URL: z.url({
@@ -61,10 +65,7 @@ const baseSchema = z.object({
   // Default 10 is the v1 decision in https://linear.app/smart-bet/issue/SMA-27.
   SMALL_SAMPLE_THRESHOLD: positiveInt().default(10),
   LOG_LEVEL: z.enum(logLevels, `expected one of ${logLevels.join(", ")}`).default("info"),
-  // No default: an unset NODE_ENV counts as production, so a forgotten variable can only make the
-  // checks stricter. `pnpm dev` and the test runner set it.
-  NODE_ENV: z.enum(["development", "test", "production"]).optional(),
-  ...authSchema,
+  NODE_ENV: nodeEnv,
 });
 
 const flagValue = z
@@ -90,64 +91,44 @@ export type Config<N extends string = FlagName> = {
   databaseUrl: string;
   smallSampleThreshold: number;
   logLevel: LogLevel;
+  /** Flag values from env; platform/flags resolves them. */
+  flags: Readonly<Record<N, boolean>>;
+};
+
+/**
+ * Settings of the access module, loaded only by the processes that serve accounts (the api and the
+ * operator commands), so the worker never needs the cookie secret.
+ */
+export type AccessConfig = {
   /** Origin of the web app, e.g. https://app.example.com. */
   webOrigin: string;
   auth: AuthConfig;
   mail: { transport: "log" | "none" };
-  /** Flag values from env; platform/flags resolves them. */
-  flags: Readonly<Record<N, boolean>>;
 };
 
 export class ConfigError extends Error {
   override name = "ConfigError";
 }
 
+const configError = (issues: readonly z.core.$ZodIssue[]) =>
+  new ConfigError(
+    `Invalid configuration:\n${issues.map((i) => `  ${i.path.join(".")}: ${i.message}`).join("\n")}`,
+  );
+
+/** An empty value counts as unset, so `API_PORT=` in .env falls back to the default. */
+const withoutEmpty = (env: Env) =>
+  Object.fromEntries(Object.entries(env).filter(([, value]) => value !== ""));
+
 export function parseConfig<L extends FlagList>(env: Env, list: L): Config<keyof L & string> {
-  // An empty value counts as unset, so `API_PORT=` in .env falls back to the default.
-  const input = Object.fromEntries(Object.entries(env).filter(([, value]) => value !== ""));
+  const input = withoutEmpty(env);
   const flagSchema = z.object(
     Object.fromEntries(Object.keys(list).map((name) => [flagEnvName(name), flagValue])),
   );
 
-  const base = baseSchema
-    .superRefine((values, ctx) => {
-      if (values.NODE_ENV !== undefined && values.NODE_ENV !== "production") return;
-      // Production must say where the web app is and how cookies are signed, must serve cookies
-      // over https, and must never print email links (they carry tokens).
-      const inProduction = `in production (NODE_ENV=production or unset)`;
-      for (const name of ["WEB_ORIGIN", "AUTH_SECRET"] as const) {
-        if (values[name] === undefined)
-          ctx.addIssue({ code: "custom", path: [name], message: `required ${inProduction}` });
-      }
-      if (values.WEB_ORIGIN?.startsWith("http:"))
-        ctx.addIssue({
-          code: "custom",
-          path: ["WEB_ORIGIN"],
-          message: `expected https ${inProduction}`,
-        });
-      if (values.MAIL_TRANSPORT === "log")
-        ctx.addIssue({
-          code: "custom",
-          path: ["MAIL_TRANSPORT"],
-          message: `"log" is not allowed ${inProduction}`,
-        });
-    })
-    .superRefine((values, ctx) => {
-      // Accounts send invite and reset emails; without a transport they would be dropped.
-      if (input[flagEnvName("accounts")] === "true" && values.MAIL_TRANSPORT === undefined)
-        ctx.addIssue({
-          code: "custom",
-          path: ["MAIL_TRANSPORT"],
-          message: `required while ${flagEnvName("accounts")}=true`,
-        });
-    })
-    .safeParse(input);
+  const base = baseSchema.safeParse(input);
   const flagValues = flagSchema.safeParse(input);
-  if (!base.success || !flagValues.success) {
-    const issues = [...(base.error?.issues ?? []), ...(flagValues.error?.issues ?? [])];
-    const lines = issues.map((issue) => `  ${issue.path.join(".")}: ${issue.message}`);
-    throw new ConfigError(`Invalid configuration:\n${lines.join("\n")}`);
-  }
+  if (!base.success || !flagValues.success)
+    throw configError([...(base.error?.issues ?? []), ...(flagValues.error?.issues ?? [])]);
 
   const values = base.data;
   return {
@@ -156,6 +137,52 @@ export function parseConfig<L extends FlagList>(env: Env, list: L): Config<keyof
     databaseUrl: values.DATABASE_URL,
     smallSampleThreshold: values.SMALL_SAMPLE_THRESHOLD,
     logLevel: values.LOG_LEVEL,
+    flags: Object.fromEntries(
+      Object.keys(list).map((name) => [name, flagValues.data[flagEnvName(name)] === true]),
+    ) as Record<keyof L & string, boolean>,
+  };
+}
+
+const accessSchema = z.object({ NODE_ENV: nodeEnv, ...authSchema }).superRefine((values, ctx) => {
+  if (values.NODE_ENV !== undefined && values.NODE_ENV !== "production") return;
+  // Production must say where the web app is and how cookies are signed, must serve cookies
+  // over https, and must never print email links (they carry tokens).
+  const inProduction = "in production (NODE_ENV=production or unset)";
+  for (const name of ["WEB_ORIGIN", "AUTH_SECRET"] as const) {
+    if (values[name] === undefined)
+      ctx.addIssue({ code: "custom", path: [name], message: `required ${inProduction}` });
+  }
+  if (values.WEB_ORIGIN?.startsWith("http:"))
+    ctx.addIssue({
+      code: "custom",
+      path: ["WEB_ORIGIN"],
+      message: `expected https ${inProduction}`,
+    });
+  if (values.MAIL_TRANSPORT === "log")
+    ctx.addIssue({
+      code: "custom",
+      path: ["MAIL_TRANSPORT"],
+      message: `"log" is not allowed ${inProduction}`,
+    });
+});
+
+export function parseAccessConfig(env: Env): AccessConfig {
+  const input = withoutEmpty(env);
+  const result = accessSchema
+    .superRefine((values, ctx) => {
+      // Accounts send invite and reset emails; without a transport they would be dropped. Reads
+      // the env value only: revisit when flag values also come from the database (ADR-004).
+      if (input[flagEnvName("accounts")] === "true" && values.MAIL_TRANSPORT === undefined)
+        ctx.addIssue({
+          code: "custom",
+          path: ["MAIL_TRANSPORT"],
+          message: `required while ${flagEnvName("accounts")}=true`,
+        });
+    })
+    .safeParse(input);
+  if (!result.success) throw configError(result.error.issues);
+  const values = result.data;
+  return {
     webOrigin: values.WEB_ORIGIN ?? DEV_WEB_ORIGIN,
     auth: {
       secret: values.AUTH_SECRET,
@@ -175,21 +202,22 @@ export function parseConfig<L extends FlagList>(env: Env, list: L): Config<keyof
       },
     },
     mail: { transport: values.MAIL_TRANSPORT ?? "none" },
-    flags: Object.fromEntries(
-      Object.keys(list).map((name) => [name, flagValues.data[flagEnvName(name)] === true]),
-    ) as Record<keyof L & string, boolean>,
   };
 }
 
-const loadConfig = (): Config => parseConfig(process.env, flags);
-
 /** For entry points: print what is wrong and exit, instead of a stack trace. */
-export function loadConfigOrExit(): Config {
+function orExit<T>(load: () => T): T {
   try {
-    return loadConfig();
+    return load();
   } catch (error) {
     if (!(error instanceof ConfigError)) throw error;
     console.error(error.message);
     process.exit(1);
   }
 }
+
+export const loadConfigOrExit = (): Config => orExit(() => parseConfig(process.env, flags));
+
+/** The api and the operator commands only; the worker does not serve accounts. */
+export const loadAccessConfigOrExit = (): AccessConfig =>
+  orExit(() => parseAccessConfig(process.env));

@@ -26,7 +26,9 @@ export type WebConfig = {
 const DEV_API_URL = "http://localhost:3001";
 
 export function parseWebConfig(env: Env): WebConfig {
-  const production = env.NODE_ENV === "production";
+  // Like the API: an unset NODE_ENV means production, so a forgotten variable fails safe.
+  // next build and next start set it to production, next dev to development.
+  const production = !env.NODE_ENV || env.NODE_ENV === "production";
   const apiUrl = z.url({
     protocol: /^https?$/,
     error: (issue) => (issue.input === undefined ? "required" : "expected an http(s) URL"),

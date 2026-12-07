@@ -5,7 +5,7 @@ import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { flags as flagList } from "@smart-bet/contracts";
 import { createAccess } from "@smart-bet/core";
-import { loadConfigOrExit } from "@smart-bet/core/platform/config";
+import { loadAccessConfigOrExit, loadConfigOrExit } from "@smart-bet/core/platform/config";
 import { createDb } from "@smart-bet/core/platform/db";
 import { createFlags } from "@smart-bet/core/platform/flags";
 import { createLogger } from "@smart-bet/core/platform/logger";
@@ -34,11 +34,12 @@ async function readPassword(): Promise<string> {
 }
 
 const config = loadConfigOrExit();
+const accessConfig = loadAccessConfigOrExit();
 const log = createLogger({ service: "create-admin", level: config.logLevel });
 const db = createDb(config.databaseUrl);
 const access = createAccess({
   db,
-  config,
+  config: accessConfig,
   flags: createFlags(flagList, config.flags),
   // No email is sent: the admin sets the password here.
   mailer: unconfiguredMailer,

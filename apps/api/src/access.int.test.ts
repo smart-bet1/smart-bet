@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { FORWARDED_CLIENT_IP_HEADER } from "@smart-bet/contracts";
 import { hasPermission, INVITE_INVALID, routePolicy } from "@smart-bet/core";
 import { loadConfigOrExit } from "@smart-bet/core/platform/config";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -21,6 +22,8 @@ type Call = {
   method?: string;
   origin?: string;
   contentType?: string;
+  /** What a proxy in front of the API might have appended; the API must ignore it. */
+  forwardedFor?: string;
 };
 
 const call = (
@@ -32,13 +35,15 @@ const call = (
     method = "POST",
     origin = WEB_ORIGIN,
     contentType = "application/json",
+    forwardedFor,
   }: Call = {},
 ) =>
   app.request(path, {
     method,
     headers: {
       "content-type": contentType,
-      "x-forwarded-for": ip,
+      [FORWARDED_CLIENT_IP_HEADER]: ip,
+      ...(forwardedFor ? { "x-forwarded-for": forwardedFor } : {}),
       // Better Auth checks the origin of every request that carries cookies.
       origin,
       ...(cookie ? { cookie } : {}),
@@ -87,9 +92,34 @@ const operatorSessions = await db.session.count({
 const adminCookie = await sessionCookie(adminEmail);
 const userCookie = await sessionCookie(userEmail);
 
-describe("the operator command", () => {
-  it("leaves no session behind", () => {
+describe("the operator commands", () => {
+  it("leave no session behind", () => {
     expect(operatorSessions).toBe(0);
+  });
+
+  it("refuse to create an account for an address that already has one, before inviting", async () => {
+    const invitesBefore = await db.invite.count({ where: { email: userEmail } });
+    await expect(
+      access.createAccount({ email: userEmail.toUpperCase(), password: PASSWORD, role: "admin" }),
+    ).rejects.toThrow(/already has an account/);
+    expect(await db.invite.count({ where: { email: userEmail } })).toBe(invitesBefore);
+  });
+
+  it("invite by email: the link works, the invite is audited with no actor", async () => {
+    const email = newEmail();
+    await access.inviteUser({ email });
+
+    const mail = mails.findLast((m) => m.to === email);
+    const token = new URL(mail?.text.match(/https?:\/\/\S+/)?.[0] ?? "").searchParams.get("token");
+    const invite = await db.invite.findFirstOrThrow({ where: { email } });
+    expect(invite.role).toBe("user");
+    expect(
+      await db.auditRecord.findMany({
+        where: { targetId: invite.id },
+        select: { action: true, actorId: true },
+      }),
+    ).toEqual([{ action: "invite.created", actorId: null }]);
+    expect((await signUp(email, token ?? "")).status).toBe(200);
   });
 });
 
@@ -128,6 +158,20 @@ describe("registration needs a valid invite", () => {
     expect(invite.usedAt).not.toBeNull();
     const audit = await db.auditRecord.findMany({ where: { targetId: invite.id } });
     expect(audit.map((record) => record.action).sort()).toEqual(["invite.created", "invite.used"]);
+  });
+
+  it("lets only one of two simultaneous sign-ups use the same invite", async () => {
+    const email = newEmail();
+    const token = await inviteAs(adminCookie, email);
+
+    const results = await Promise.all([signUp(email, token), signUp(email, token)]);
+
+    expect(results.filter((res) => res.status === 200)).toHaveLength(1);
+    expect(await db.user.count({ where: { email } })).toBe(1);
+    const invite = await db.invite.findFirstOrThrow({ where: { email } });
+    expect(
+      await db.auditRecord.count({ where: { targetId: invite.id, action: "invite.used" } }),
+    ).toBe(1);
   });
 
   it("fails with a used invite", async () => {
@@ -289,6 +333,24 @@ describe("rate limiting", () => {
     for (let i = 0; i < 4; i++) statuses.push((await signUp(newEmail(), "guess", ip)).status);
 
     expect(statuses).toEqual([403, 403, 403, 429]);
+  });
+
+  it("counts per client even when a proxy appended the same x-forwarded-for to all", async () => {
+    // Behind a proxy that appends, every request would carry the proxy's address last.
+    const forwardedFor = "198.51.100.1, 10.0.0.1";
+    const first = newIp();
+    for (let i = 0; i < 4; i++)
+      await call("/api/auth/sign-in/email", {
+        ip: first,
+        forwardedFor,
+        body: { email: userEmail, password: "wrong-password" },
+      });
+    const other = await call("/api/auth/sign-in/email", {
+      forwardedFor,
+      body: { email: userEmail, password: "wrong-password" },
+    });
+
+    expect(other.status).toBe(401);
   });
 
   it("keeps its counters in the database", async () => {

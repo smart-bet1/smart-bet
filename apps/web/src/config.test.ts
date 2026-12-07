@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { parseWebConfig } from "./config.ts";
 
+const dev = { NODE_ENV: "development" };
+
 describe("parseWebConfig", () => {
   it("defaults to the local API outside production", () => {
     expect(parseWebConfig({ NODE_ENV: "development" })).toEqual({
@@ -25,22 +27,22 @@ describe("parseWebConfig", () => {
   });
 
   it("reads the client IP source", () => {
-    expect(parseWebConfig({ CLIENT_IP_HEADER: "X-Real-IP" }).clientIp).toEqual({
+    expect(parseWebConfig({ ...dev, CLIENT_IP_HEADER: "X-Real-IP" }).clientIp).toEqual({
       kind: "header",
       name: "x-real-ip",
     });
-    expect(parseWebConfig({ TRUSTED_PROXY_HOPS: "2" }).clientIp).toEqual({
+    expect(parseWebConfig({ ...dev, TRUSTED_PROXY_HOPS: "2" }).clientIp).toEqual({
       kind: "forwardedFor",
       hops: 2,
     });
     expect(() =>
-      parseWebConfig({ CLIENT_IP_HEADER: "x-real-ip", TRUSTED_PROXY_HOPS: "1" }),
+      parseWebConfig({ ...dev, CLIENT_IP_HEADER: "x-real-ip", TRUSTED_PROXY_HOPS: "1" }),
     ).toThrow(/not both/);
-    expect(() => parseWebConfig({ TRUSTED_PROXY_HOPS: "0" })).toThrow(/positive integer/);
+    expect(() => parseWebConfig({ ...dev, TRUSTED_PROXY_HOPS: "0" })).toThrow(/positive integer/);
   });
 
   it("rejects a value that is not a URL", () => {
-    expect(() => parseWebConfig({ API_URL: "api:3001" })).toThrow(
+    expect(() => parseWebConfig({ ...dev, API_URL: "api:3001" })).toThrow(
       /API_URL: expected an http\(s\) URL/,
     );
   });
@@ -59,8 +61,17 @@ describe("parseWebConfig", () => {
     });
   });
 
-  it("is in development unless NODE_ENV is production", () => {
-    expect(parseWebConfig({}).isDevelopment).toBe(true);
+  it("is in development only when NODE_ENV says development or test", () => {
+    expect(parseWebConfig(dev).isDevelopment).toBe(true);
     expect(parseWebConfig({ NODE_ENV: "test" }).isDevelopment).toBe(true);
+  });
+
+  it("treats an unset NODE_ENV as production", () => {
+    expect(() => parseWebConfig({})).toThrow(/API_URL: required/);
+    expect(() => parseWebConfig({ NODE_ENV: "" })).toThrow(/API_URL: required/);
+    expect(
+      parseWebConfig({ API_URL: "https://api.example.test", CLIENT_IP_HEADER: "x-real-ip" })
+        .isDevelopment,
+    ).toBe(false);
   });
 });

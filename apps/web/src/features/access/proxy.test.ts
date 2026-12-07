@@ -1,3 +1,4 @@
+import { FORWARDED_CLIENT_IP_HEADER as CLIENT_IP } from "@smart-bet/contracts";
 import { describe, expect, it, vi } from "vitest";
 import type { ClientIpSource } from "../../config.ts";
 import { MAX_BODY_BYTES, type ProxyConfig, proxyToApi } from "./proxy.ts";
@@ -43,11 +44,12 @@ describe("proxyToApi", () => {
     const [url, init] = get.mock.calls[0] ?? [];
     expect(String(url)).toBe("http://api.test:3001/api/auth/sign-in/email?x=1");
     expect(init?.method).toBe("POST");
-    expect(new TextDecoder().decode(init?.body as ArrayBuffer)).toBe('{"email":"a@example.com"}');
+    expect(new TextDecoder().decode(init?.body as Uint8Array)).toBe('{"email":"a@example.com"}');
     const headers = new Headers(init?.headers);
     expect(headers.get("cookie")).toBe("a=1");
     expect(headers.get("origin")).toBe("http://localhost:3000");
-    expect(headers.get("x-forwarded-for")).toBe("203.0.113.9");
+    expect(headers.get(CLIENT_IP)).toBe("203.0.113.9");
+    expect(headers.has("x-forwarded-for")).toBe(false);
     expect(headers.has("host")).toBe(false);
   });
 
@@ -55,14 +57,14 @@ describe("proxyToApi", () => {
     const first = await forwarded({ "x-real-ip": "203.0.113.9", "x-forwarded-for": "1.1.1.1" });
     const second = await forwarded({ "x-real-ip": "203.0.113.9", "x-forwarded-for": "2.2.2.2" });
 
-    expect(first.headers.get("x-forwarded-for")).toBe("203.0.113.9");
-    expect(second.headers.get("x-forwarded-for")).toBe("203.0.113.9");
+    expect(first.headers.get(CLIENT_IP)).toBe("203.0.113.9");
+    expect(second.headers.get(CLIENT_IP)).toBe("203.0.113.9");
   });
 
   it("gives two clients two addresses", async () => {
     const a = await forwarded({ "x-real-ip": "203.0.113.9" });
     const b = await forwarded({ "x-real-ip": "198.51.100.7" });
-    expect(a.headers.get("x-forwarded-for")).not.toBe(b.headers.get("x-forwarded-for"));
+    expect(a.headers.get(CLIENT_IP)).not.toBe(b.headers.get(CLIENT_IP));
   });
 
   it("takes the address the trusted proxies appended, not the client's entries", async () => {
@@ -70,14 +72,14 @@ describe("proxyToApi", () => {
     const spoofed = await forwarded({ "x-forwarded-for": "1.1.1.1, 203.0.113.9" }, hops);
     const plain = await forwarded({ "x-forwarded-for": "203.0.113.9" }, hops);
 
-    expect(spoofed.headers.get("x-forwarded-for")).toBe("203.0.113.9");
-    expect(plain.headers.get("x-forwarded-for")).toBe("203.0.113.9");
+    expect(spoofed.headers.get(CLIENT_IP)).toBe("203.0.113.9");
+    expect(plain.headers.get(CLIENT_IP)).toBe("203.0.113.9");
   });
 
   it("counts every request as the local client in development", async () => {
     const local: ProxyConfig = { apiUrl, clientIp: { kind: "local" } satisfies ClientIpSource };
     const { headers } = await forwarded({ "x-forwarded-for": "1.1.1.1" }, local);
-    expect(headers.get("x-forwarded-for")).toBe("127.0.0.1");
+    expect(headers.get(CLIENT_IP)).toBe("127.0.0.1");
   });
 
   it("refuses a request whose address the trusted source does not give", async () => {
@@ -94,6 +96,16 @@ describe("proxyToApi", () => {
       expect(url).toBeUndefined();
     },
   );
+
+  it("answers 404 for a path that would name another host", async () => {
+    const { res, url } = await forwarded(
+      { "x-real-ip": "203.0.113.9" },
+      behindEdge,
+      "//evil.test/api/auth/sign-in/email",
+    );
+    expect(res.status).toBe(404);
+    expect(url).toBeUndefined();
+  });
 
   it("keeps an encoded slash inside /api/auth/", async () => {
     const { url } = await forwarded(
@@ -117,6 +129,37 @@ describe("proxyToApi", () => {
     );
     expect(res.status).toBe(413);
     expect(get).not.toHaveBeenCalled();
+  });
+
+  it("refuses a streamed body over the limit that declares no length", async () => {
+    const get = okFetch();
+    const chunk = new Uint8Array(1024);
+    let sent = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        // Never ends on its own: the proxy must stop reading once the cap is passed.
+        sent += chunk.byteLength;
+        controller.enqueue(chunk);
+      },
+    });
+    const request = new Request("http://localhost:3000/api/auth/sign-in/email", {
+      method: "POST",
+      headers: { "x-real-ip": "203.0.113.9" },
+      body,
+      duplex: "half",
+    } as RequestInit);
+    expect(request.headers.has("content-length")).toBe(false);
+
+    const res = await proxyToApi(request, behindEdge, get as typeof fetch);
+
+    expect(res.status).toBe(413);
+    expect(get).not.toHaveBeenCalled();
+    expect(sent).toBeLessThanOrEqual(MAX_BODY_BYTES + 2 * chunk.byteLength);
+  });
+
+  it("forwards a streamed body under the limit", async () => {
+    const { init } = await forwarded({ "x-real-ip": "203.0.113.9" });
+    expect(new TextDecoder().decode(init?.body as Uint8Array)).toBe("{}");
   });
 
   it("returns status, body and every Set-Cookie header", async () => {
