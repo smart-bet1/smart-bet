@@ -41,6 +41,15 @@ describe("parseWebConfig", () => {
     expect(() => parseWebConfig({ ...dev, TRUSTED_PROXY_HOPS: "0" })).toThrow(/positive integer/);
   });
 
+  it.each(["x-smart-bet-client-ip", "X-Smart-Bet-Client-IP", "x-forwarded-for", "X-Forwarded-For"])(
+    "refuses CLIENT_IP_HEADER=%s, a header clients can set",
+    (name) => {
+      expect(() => parseWebConfig({ ...dev, CLIENT_IP_HEADER: name })).toThrow(
+        /CLIENT_IP_HEADER: expected a header only the edge proxy sets/,
+      );
+    },
+  );
+
   it("rejects a value that is not a URL", () => {
     expect(() => parseWebConfig({ ...dev, API_URL: "api:3001" })).toThrow(
       /API_URL: expected an http\(s\) URL/,

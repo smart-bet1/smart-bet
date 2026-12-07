@@ -160,7 +160,7 @@ describe("registration needs a valid invite", () => {
     expect(audit.map((record) => record.action).sort()).toEqual(["invite.created", "invite.used"]);
   });
 
-  it("lets only one of two simultaneous sign-ups use the same invite", async () => {
+  it("creates one account and one invite.used record from two simultaneous sign-ups with one invite", async () => {
     const email = newEmail();
     const token = await inviteAs(adminCookie, email);
 

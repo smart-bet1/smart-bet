@@ -103,6 +103,14 @@ describe("redeemInvite", () => {
     expect(audit.map((entry) => entry.action)).toEqual(["invite.created", "invite.used"]);
   });
 
+  it("refuses and writes no audit record when another request used the invite first", async () => {
+    const { store, token, audit } = await setup();
+    const lost = { ...store, markUsed: async () => false };
+
+    expect(await redeemInvite(deps(lost), { token, email: "ann@example.com" })).toBeNull();
+    expect(audit.map((entry) => entry.action)).toEqual(["invite.created"]);
+  });
+
   it("refuses an unknown token, another address and an expired invite", async () => {
     const { store, token } = await setup();
     expect(await redeemInvite(deps(store), { token: "nope", email: "ann@example.com" })).toBeNull();

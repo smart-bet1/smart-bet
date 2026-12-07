@@ -72,7 +72,10 @@ limiter counts per client IP, and hosting, with its proxies, is not chosen yet
   it stays for the admin UI ([SMA-42](https://linear.app/smart-bet/issue/SMA-42)), which will
   call it.
 - Until then, operators invite with the command `invite --email <address>`: the same use case
-  as the route, audited with no actor, mailed through the mail interface and never printed.
+  as the route, audited with no actor, mailed through the mail interface and never printed. It
+  refuses, before writing anything and with a non-zero exit, when no mail transport is configured
+  or the accounts flag is off (the link would lead to a missing page). `create-admin` works with
+  the flag off.
 
 ### Roles and permissions
 
@@ -158,7 +161,8 @@ limiter counts per client IP, and hosting, with its proxies, is not chosen yet
 - Negative: the hooks depend on Better Auth internals (its transaction-bound adapter and hook
   order), so a Better Auth upgrade needs the integration tests to pass before it lands. Every
   deployment must configure a trusted client-IP source, reach web only through an edge proxy
-  that sets that source as described above, and keep the API private. A role change needs a migration.
+  that sets that source as described above, and keep the API private. A role change needs a
+  migration.
   Accounts cannot be switched on in production until a real mail transport exists
   ([SMA-10](https://linear.app/smart-bet/issue/SMA-10)): the only transport today prints mail
   and is refused in production.
@@ -169,7 +173,7 @@ limiter counts per client IP, and hosting, with its proxies, is not chosen yet
   foreign invite fails; a failed sign-up leaves the invite unused; of two simultaneous sign-ups
   with one invite exactly one succeeds; every admin route answers 403 to a `user`; sign-in,
   sign-up and reset are rate-limited, per client even with an appended `X-Forwarded-For`; a reset
-  ends old sessions; the operator commands work as described.
+  ends old sessions; the operator commands work and refuse as described.
 - Unit tests: the route-policy test (`apps/api/src/routes.test.ts`), the proxy's client-IP and
   path rules, and config validation.
 - Reviewer judgment: in each hosting setup the API stays private, web is reachable only through

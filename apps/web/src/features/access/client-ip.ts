@@ -1,9 +1,9 @@
 import { z } from "zod";
 import type { ClientIpSource } from "../../config.ts";
 
-// Rate limits on the API count per client IP, and the API takes it from the x-forwarded-for this
-// app sends. That value must come from a trusted source, never from the client's own header:
-// otherwise a client gets a fresh bucket per request, or every client shares one.
+// Rate limits on the API count per client IP: the address this app sends in
+// FORWARDED_CLIENT_IP_HEADER. It must come from a trusted source, never from the client's own
+// headers: otherwise a client gets a fresh bucket per request, or every client shares one.
 
 const ipAddress = z.union([z.ipv4(), z.ipv6()]);
 

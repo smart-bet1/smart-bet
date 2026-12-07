@@ -1,3 +1,4 @@
+import { FORWARDED_CLIENT_IP_HEADER } from "@smart-bet/contracts";
 import { z } from "zod";
 
 // The only web code that reads process.env (docs/adr/004-platform-code-and-flag-delivery.md).
@@ -41,6 +42,13 @@ export function parseWebConfig(env: Env): WebConfig {
         .string()
         .regex(/^[A-Za-z0-9-]+$/, "expected a header name")
         .transform((name) => name.toLowerCase())
+        // Clients can send these themselves (this app sets the first, proxies append to the
+        // second); use TRUSTED_PROXY_HOPS for X-Forwarded-For.
+        .refine(
+          (name) => name !== FORWARDED_CLIENT_IP_HEADER && name !== "x-forwarded-for",
+          "expected a header only the edge proxy sets, not x-forwarded-for or " +
+            FORWARDED_CLIENT_IP_HEADER,
+        )
         .optional(),
       TRUSTED_PROXY_HOPS: z
         .string()

@@ -61,6 +61,11 @@ describe("proxyToApi", () => {
     expect(second.headers.get(CLIENT_IP)).toBe("203.0.113.9");
   });
 
+  it("replaces a client-supplied forwarded client-IP header with the resolved address", async () => {
+    const { headers } = await forwarded({ "x-real-ip": "203.0.113.9", [CLIENT_IP]: "1.2.3.4" });
+    expect(headers.get(CLIENT_IP)).toBe("203.0.113.9");
+  });
+
   it("gives two clients two addresses", async () => {
     const a = await forwarded({ "x-real-ip": "203.0.113.9" });
     const b = await forwarded({ "x-real-ip": "198.51.100.7" });
