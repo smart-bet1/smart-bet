@@ -1,3 +1,4 @@
+import { format } from "node:util";
 import pino from "pino";
 import type { LogLevel } from "../config/index.ts";
 import { redact, redactString } from "./redact.ts";
@@ -33,12 +34,18 @@ export function createLogger({ service, level, destination }: LoggerOptions): Lo
     hooks: {
       logMethod(args, method) {
         const [first, ...rest] = args as unknown[];
+        if (typeof first === "string") {
+          method.apply(this, [formatMessage(first, rest)] as Parameters<pino.LogFn>);
+          return;
+        }
         // Keeps a bare error under `err`; redact() turns it into a plain object, and pino then
         // takes a missing message from its (already redacted) message.
-        const merge = first instanceof Error ? { err: first } : first;
-        const safe = [merge, ...rest].map((arg) =>
-          typeof arg === "string" ? redactString(arg) : redact(arg),
-        );
+        const merge = redact(first instanceof Error ? { err: first } : first);
+        const [msg, ...params] = rest;
+        const safe =
+          typeof msg === "string"
+            ? [merge, formatMessage(msg, params)]
+            : [merge, ...rest.map(redact)];
         method.apply(this, safe as Parameters<pino.LogFn>);
       },
     },
@@ -54,4 +61,14 @@ export function createLogger({ service, level, destination }: LoggerOptions): Lo
     setBindings.call(this, redact(bindings) as pino.Bindings);
   };
   return logger;
+}
+
+/**
+ * Interpolates `%s`, `%d`, `%j`, `%o` here rather than in pino, so the finished message is
+ * redacted: a secret split across the template and an argument ("postgres://u:%s@db") is caught,
+ * and an object argument is redacted before its text is taken.
+ */
+function formatMessage(template: string, params: unknown[]): string {
+  if (params.length === 0) return redactString(template);
+  return redactString(format(template, ...params.map(redact)));
 }

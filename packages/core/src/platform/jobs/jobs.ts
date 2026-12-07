@@ -1,5 +1,5 @@
 import { type Job, type JobResult, PgBoss, type SendOptions, type WorkOptions } from "pg-boss";
-import type { LogContext, Logger } from "../logger/index.ts";
+import { type LogContext, type Logger, redactString } from "../logger/index.ts";
 
 /** Creates the pg-boss client for one process; the composition root starts and stops it. */
 export function createBoss(databaseUrl: string, log: Logger): PgBoss {
@@ -70,22 +70,26 @@ export function handleJobs<T extends object>(
   return async (jobs: Job<JobData<T>>[]): Promise<JobResult[]> => {
     const results: JobResult[] = [];
     for (const job of jobs) {
-      const { payload, requestId } = job.data;
-      const context: LogContext = {
-        jobId: job.id,
-        ...(requestId === undefined ? {} : { requestId }),
-      };
-      const jobLog = log.child({ ...context, queue: job.name });
+      // Bound before anything that can throw, so even a malformed job is logged with its ID.
+      let jobLog = log.child({ jobId: job.id, queue: job.name });
       const started = performance.now();
-      jobLog.info({ retryCount: job.retryCount }, "job started");
       try {
+        // A job sent outside sendJob can carry null or foreign data; it fails alone.
+        const { payload, requestId } = job.data ?? ({} as Partial<JobData<T>>);
+        if (payload === undefined) throw new Error("job data has no payload");
+        const context: LogContext = {
+          jobId: job.id,
+          ...(requestId === undefined ? {} : { requestId }),
+        };
+        if (requestId !== undefined) jobLog = jobLog.child({ requestId });
+        jobLog.info({ retryCount: job.retryCount }, "job started");
         await handler(payload, { ...context, log: jobLog, jobId: job.id });
         jobLog.info({ durationMs: elapsed(started) }, "job completed");
         results.push({ id: job.id, status: "completed" });
       } catch (err) {
         jobLog.error({ err, durationMs: elapsed(started) }, "job failed");
         // Stored on the job by pg-boss; the stack and context are in the log line above.
-        const message = err instanceof Error ? err.message : String(err);
+        const message = redactString(err instanceof Error ? err.message : String(err));
         results.push({ id: job.id, status: "failed", output: { message } });
       }
     }

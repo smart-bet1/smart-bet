@@ -2,8 +2,8 @@ import pino from "pino";
 
 // pino's `redact` option matches fixed paths only (no "any depth", no case folding), so a key
 // such as `body.user.Email` or `headers.Authorization` would slip through. Every value that
-// reaches a log line is walked here instead: sensitive keys at any depth, plus email addresses
-// URL credentials and Bearer/Basic credentials inside strings (messages, error stacks).
+// reaches a log line is walked here instead: sensitive keys at any depth, plus emails, URL
+// credentials, Bearer/Basic credentials and sensitive key=value pairs inside strings.
 
 export const CENSOR = "[Redacted]";
 
@@ -23,15 +23,24 @@ const SENSITIVE_KEY_PARTS = [
   "apikey",
   "credential",
   "privatekey",
+  "privkey",
+  "clientkey",
+  "jwt",
+  "bearer",
+  "signature",
   "email",
 ];
 const SENSITIVE_KEYS = new Set(["auth", "pass"]);
 
-const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/gi;
+// "%40" is "@" inside a URL-encoded query string.
+const EMAIL = /[\w.+%-]+(?:@|%40)[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/gi;
 // scheme://user:password@host: the password part of a connection string.
 const URL_CREDENTIALS = /\b([a-z][\w+.-]*:\/\/)[^\s/:@]*:[^\s/@]*@/gi;
 // An Authorization header value copied into a message.
 const AUTH_SCHEME = /\b(Bearer|Basic)\s+[\w.~+/=-]+/gi;
+// key=value in a query string (`?token=…&email=…`), a connection string (`Password=…;`) or
+// free text (`api_key=…`); the value is censored when the key is sensitive.
+const KEY_VALUE = /(^|[?&;\s])([^=&\s;?]+)=([^&\s#;]*)/g;
 const MAX_DEPTH = 10;
 
 export function isSensitiveKey(key: string): boolean {
@@ -45,7 +54,18 @@ export function redactString(value: string): string {
   return value
     .replace(URL_CREDENTIALS, `$1${CENSOR}@`)
     .replace(AUTH_SCHEME, `$1 ${CENSOR}`)
+    .replace(KEY_VALUE, (match, before: string, key: string) =>
+      isSensitiveKey(decodeKey(key)) ? `${before}${key}=${CENSOR}` : match,
+    )
     .replace(EMAIL, CENSOR);
+}
+
+function decodeKey(key: string): string {
+  try {
+    return decodeURIComponent(key);
+  } catch {
+    return key;
+  }
 }
 
 /** Returns a copy of `value` that is safe to log; the input is never mutated. */
@@ -88,12 +108,15 @@ function walkObject(value: object, depth: number, seen: WeakSet<object>): unknow
 
 function walkEntries(value: object, depth: number, seen: WeakSet<object>) {
   return Object.fromEntries(
-    Object.entries(value).map(([key, item]) => [
-      key,
-      // A null or missing value carries nothing to hide, and shows the field is unset.
-      isSensitiveKey(key) && item !== null && item !== undefined
-        ? CENSOR
-        : walk(item, depth + 1, seen),
-    ]),
+    Object.entries(value)
+      // JSON drops functions anyway; keeping an own toString would let "%s" print it unredacted.
+      .filter(([, item]) => typeof item !== "function")
+      .map(([key, item]) => [
+        key,
+        // A null or missing value carries nothing to hide, and shows the field is unset.
+        isSensitiveKey(key) && item !== null && item !== undefined
+          ? CENSOR
+          : walk(item, depth + 1, seen),
+      ]),
   );
 }

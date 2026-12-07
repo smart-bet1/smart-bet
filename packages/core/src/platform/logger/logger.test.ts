@@ -185,4 +185,62 @@ describe("redaction", () => {
     expect(payload.password).toBe("p");
     expect(records()[0]).toMatchObject({ password: "[Redacted]", keep: "k", self: "[Circular]" });
   });
+
+  it.each([
+    ["jwt", { idJwt: "v1" }],
+    ["bearer", { bearer: "v1" }],
+    ["privkey", { tls_privkey: "v1" }],
+    ["client_key", { client_key: "v1" }],
+    ["signature", { "x-hub-signature": "v1" }],
+  ])("censors a %s key", (_name, fields) => {
+    const { log, raw } = capture();
+    log.info(fields, "keys");
+    expect(raw()).not.toContain("v1");
+  });
+
+  it("keeps ordinary keys that end in key", () => {
+    const { log, records } = capture();
+    log.info({ key: "m1", singletonKey: "m1", monkey: "m1" }, "kept");
+    expect(records()[0]).toMatchObject({ key: "m1", singletonKey: "m1", monkey: "m1" });
+  });
+
+  it("censors sensitive query parameters in a URL object, URL-encoded emails included", () => {
+    const { log, raw, records } = capture();
+    log.info({ link: new URL("https://h/p?token=qtok&page=2&email=a%40b.com&next=x") }, "link");
+    expect(records()[0]?.link).toBe("https://h/p?token=[Redacted]&page=2&email=[Redacted]&next=x");
+    expect(raw()).not.toContain("qtok");
+    expect(raw()).not.toContain("a%40b.com");
+  });
+
+  it("censors sensitive key=value pairs and %40 emails in plain strings", () => {
+    const { log, records } = capture();
+    log.info("retrying with api_key=k-9 and id=7 for c%40d.org");
+    expect(records()[0]?.msg).toBe("retrying with api_key=[Redacted] and id=7 for [Redacted]");
+  });
+
+  it("censors the password in a key=value connection string", () => {
+    const { log, records } = capture();
+    log.info({ conn: "Host=db;Port=5432;Password=c0nn-pw;Username=app" }, "conn");
+    expect(records()[0]?.conn).toBe("Host=db;Port=5432;Password=[Redacted];Username=app");
+  });
+
+  it("redacts the message after interpolation, so a secret split by %s is caught", () => {
+    const { log, raw, records } = capture();
+    log.info("connecting to postgres://app:%s@db/x", "split-pw");
+    log.info({ attempt: 1 }, "user %s, retry %d", "fan@example.com", 2);
+    expect(records()[0]?.msg).toBe("connecting to postgres://[Redacted]@db/x");
+    expect(records()[1]).toMatchObject({ attempt: 1, msg: "user [Redacted], retry 2" });
+    expect(raw()).not.toContain("split-pw");
+  });
+
+  it("redacts an object interpolated with %s instead of using its toString", () => {
+    const { log, raw } = capture();
+    const user = {
+      password: "obj-pw",
+      toString: () => "user with password obj-pw",
+    };
+    log.info("saving %s and %j", user, { token: "tok-j" });
+    expect(raw()).not.toContain("obj-pw");
+    expect(raw()).not.toContain("tok-j");
+  });
 });

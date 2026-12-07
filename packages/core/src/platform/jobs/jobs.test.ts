@@ -93,4 +93,40 @@ describe("handleJobs", () => {
       err: { type: "Error", stack: expect.stringContaining("Error: provider timeout") },
     });
   });
+
+  it("fails only a job with null data and keeps its neighbours", async () => {
+    const { log, records } = captureLogs("worker");
+    const handled: string[] = [];
+    const broken = { ...fakeJob({ payload: { matchId: "x" } }, "job-2"), data: null };
+
+    const results = await handleJobs(log, ping, async ({ matchId }) => {
+      handled.push(matchId);
+    })([
+      fakeJob({ payload: { matchId: "m1" } }, "job-1"),
+      broken as unknown as Job<JobData<Ping>>,
+      fakeJob({ payload: { matchId: "m3" } }, "job-3"),
+    ]);
+
+    expect(handled).toEqual(["m1", "m3"]);
+    expect(results.map((r) => [r.id, r.status])).toEqual([
+      ["job-1", "completed"],
+      ["job-2", "failed"],
+      ["job-3", "completed"],
+    ]);
+    expect(records().find((r) => r.msg === "job failed")).toMatchObject({
+      jobId: "job-2",
+      queue: "test-ping",
+    });
+  });
+
+  it("redacts the failure message it hands to pg-boss for storage", async () => {
+    const { log } = captureLogs("worker", "silent");
+    const results = await handleJobs(log, ping, async () => {
+      throw new Error("no account for fan@example.com via postgres://app:pw@db/x");
+    })([fakeJob({ payload: { matchId: "m1" } })]);
+
+    expect(results[0]?.output).toEqual({
+      message: "no account for [Redacted] via postgres://[Redacted]@db/x",
+    });
+  });
 });
