@@ -7,12 +7,14 @@ import type { AuthConfig, RateLimitRule } from "../../../platform/config/index.t
 import type { Db } from "../../../platform/db/index.ts";
 import type { Logger } from "../../../platform/logger/index.ts";
 import type { Mailer } from "../../../platform/mail/index.ts";
+import { assertMaySignIn, SignInBlocked } from "../application/blocks.ts";
 import { checkInvite, redeemInvite } from "../application/invites.ts";
 import { resetPasswordMail } from "../application/mails.ts";
-import type { Clock, Random, SessionUser } from "../application/ports.ts";
+import type { Clock, Random, SessionUser, SignInGate } from "../application/ports.ts";
 import { isRole } from "../domain/permissions.ts";
 import { adapterInviteLookup, adapterInviteRedemptionStore } from "./better-auth-invite-store.ts";
 import { inviteSchema } from "./invite-schema.ts";
+import { createPrismaSignInGate } from "./prisma-account-directory.ts";
 
 export const AUTH_BASE_PATH = "/api/auth";
 
@@ -102,11 +104,21 @@ const invites = ({ now, random }: Pick<AuthDeps, "now" | "random">) =>
     }),
   }) satisfies BetterAuthPlugin;
 
+/** The application's refusal, in Better Auth's error shape. */
+async function maySignIn(gate: SignInGate, userId: string) {
+  try {
+    await assertMaySignIn({ gate }, userId);
+  } catch (error) {
+    if (error instanceof SignInBlocked) throw new APIError("FORBIDDEN", USER_BLOCKED);
+    throw error;
+  }
+}
+
 /**
  * Sign-ins: a blocked account gets no session, whichever way it would be created, and a
  * successful password sign-in is recorded as the account's last sign-in.
  */
-const signIns = ({ now, log }: Pick<AuthDeps, "now" | "log">) =>
+const signIns = ({ gate, now, log }: { gate: SignInGate } & Pick<AuthDeps, "now" | "log">) =>
   ({
     id: "smart-bet-sign-ins",
     init: (auth) => ({
@@ -116,16 +128,18 @@ const signIns = ({ now, log }: Pick<AuthDeps, "now" | "log">) =>
             create: {
               // Runs after the password was checked, so only the account's owner learns it is
               // blocked.
-              before: async (session, context) => {
-                const adapter = context?.context.internalAdapter ?? auth.internalAdapter;
-                // The internal adapter's user type leaves out additional fields; the row has them.
-                const user = (await adapter.findUserById(session.userId)) as {
-                  blockedAt?: Date | null;
-                } | null;
-                if (user?.blockedAt) throw new APIError("FORBIDDEN", USER_BLOCKED);
-              },
-              // Sign-up also opens a session, but only a sign-in counts as one.
+              before: async (session) => maySignIn(gate, session.userId),
               after: async (session, context) => {
+                // A block can commit between the check above and the insert. Checked again under a
+                // share lock that waits for a block in progress, the session is then ended and the
+                // sign-in refused (docs/adr/008-blocked-accounts-and-last-sign-in.md).
+                try {
+                  await maySignIn(gate, session.userId);
+                } catch (error) {
+                  await auth.internalAdapter.deleteSession(session.token);
+                  throw error;
+                }
+                // Sign-up also opens a session, but only a sign-in counts as one.
                 if (context?.path !== "/sign-in/email") return;
                 try {
                   await auth.internalAdapter.updateUser(session.userId, { lastSignInAt: now() });
@@ -189,7 +203,7 @@ export function createAuth({
         lastSignInAt: { type: "date", required: false, input: false, returned: false },
       },
     },
-    plugins: [invites({ now, random }), signIns({ now, log })],
+    plugins: [invites({ now, random }), signIns({ gate: createPrismaSignInGate(db), now, log })],
     rateLimit: {
       // Better Auth enables it only in production by default; tests must see the same behaviour.
       enabled: true,

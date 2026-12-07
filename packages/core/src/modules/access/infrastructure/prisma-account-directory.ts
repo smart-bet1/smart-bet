@@ -1,6 +1,11 @@
 import { Prisma } from "../../../generated/prisma/client.ts";
 import type { Db } from "../../../platform/db/index.ts";
-import type { AccountDirectory, AccountEntry, BlockStore } from "../application/ports.ts";
+import type {
+  AccountDirectory,
+  AccountEntry,
+  BlockStore,
+  SignInGate,
+} from "../application/ports.ts";
 import { isRole } from "../domain/permissions.ts";
 
 type Row = Omit<AccountEntry, "kind" | "role" | "expiresAt"> & {
@@ -62,12 +67,14 @@ export const createPrismaAccountDirectory = (db: Db): AccountDirectory => ({
 });
 
 export const createPrismaBlockStore = (db: Db): BlockStore => ({
-  findById: (id) => db.user.findUnique({ where: { id }, select: { id: true, blockedAt: true } }),
+  findById: (id) =>
+    db.user.findUnique({ where: { id }, select: { id: true, role: true, blockedAt: true } }),
 
   setBlocked: (id, blockedAt, audit) =>
     db.$transaction(async (tx) => {
       // Matching the state read earlier makes a concurrent block or unblock lose instead of
-      // writing an audit record whose "before" is wrong.
+      // writing an audit record whose "before" is wrong. The update comes before the session
+      // delete: its row lock is what a sign-in's share-locked check waits for (SignInGate).
       const { count } = await tx.user.updateMany({
         where: { id, blockedAt: blockedAt ? null : { not: null } },
         data: { blockedAt },
@@ -84,4 +91,12 @@ export const createPrismaBlockStore = (db: Db): BlockStore => ({
       });
       return true;
     }),
+});
+
+export const createPrismaSignInGate = (db: Db): SignInGate => ({
+  isBlocked: async (userId) => {
+    const rows = await db.$queryRaw<{ blocked: boolean }[]>`
+      SELECT blocked_at IS NOT NULL AS blocked FROM "user" WHERE id = ${userId} FOR SHARE`;
+    return rows[0]?.blocked ?? false;
+  },
 });

@@ -5,6 +5,7 @@ import {
   usersCursor,
   usersPageSchema,
 } from "@smart-bet/contracts";
+import { USER_BLOCKED } from "@smart-bet/core";
 import { loadConfigOrExit } from "@smart-bet/core/platform/config";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ACCESS_UNTIL, ADMIN_ORIGIN, createTestApp, NOW } from "./test-access.ts";
@@ -578,7 +579,7 @@ describe("POST /api/admin/users/{id}/block and /unblock", () => {
     expect(await db.session.count({ where: { userId: id } })).toBe(0);
     const refused = await call("/api/auth/sign-in/email", { body: { email, password: PASSWORD } });
     expect(refused.status).toBe(403);
-    expect(await refused.json()).toMatchObject({ code: "USER_BLOCKED" });
+    expect(await refused.json()).toMatchObject({ code: USER_BLOCKED.code });
     expect(await db.session.count({ where: { userId: id } })).toBe(0);
     expect((await walk([id], 50)).find((r) => r.id === id)).toMatchObject({
       status: "blocked",
@@ -640,6 +641,47 @@ describe("POST /api/admin/users/{id}/block and /unblock", () => {
     expect(await res.json()).toMatchObject({ code: "BLOCK_SELF" });
     expect(await auditOf(admin.id)).toEqual([]);
     expect(await sessionOf(adminCookie)).toMatchObject({ user: { email: adminEmail } });
+  });
+
+  it("refuses another admin, writing nothing", async () => {
+    const other = await access.createAccount({
+      email: newEmail(),
+      password: PASSWORD,
+      role: "admin",
+    });
+    const res = await block(other.id);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "BLOCK_ADMIN" });
+    expect(await auditOf(other.id)).toEqual([]);
+    expect((await db.user.findUniqueOrThrow({ where: { id: other.id } })).blockedAt).toBeNull();
+  });
+
+  it("refuses a sign-in whose session is stored just after a block deleted the others", async () => {
+    const { id, email } = await newUser();
+    // Test-only: the block lands between the sign-in's check and its session insert, as a
+    // concurrent block could. Without the check after the insert, the new session would live.
+    await db.$executeRawUnsafe(`
+      CREATE OR REPLACE FUNCTION test_block_during_sign_in() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF NEW.user_id = '${id}' THEN
+          UPDATE "user" SET blocked_at = now() WHERE id = NEW.user_id;
+          DELETE FROM session WHERE user_id = NEW.user_id;
+        END IF;
+        RETURN NEW;
+      END $$`);
+    await db.$executeRawUnsafe(`
+      CREATE OR REPLACE TRIGGER test_block_during_sign_in BEFORE INSERT ON session
+      FOR EACH ROW EXECUTE FUNCTION test_block_during_sign_in()`);
+    try {
+      const res = await call("/api/auth/sign-in/email", { body: { email, password: PASSWORD } });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ code: USER_BLOCKED.code });
+      expect(res.headers.getSetCookie().some((c) => /session_token=[^;]/.test(c))).toBe(false);
+      expect(await db.session.count({ where: { userId: id } })).toBe(0);
+    } finally {
+      await db.$executeRawUnsafe("DROP TRIGGER IF EXISTS test_block_during_sign_in ON session");
+      await db.$executeRawUnsafe("DROP FUNCTION IF EXISTS test_block_during_sign_in()");
+    }
   });
 
   it("answers 404 for an unknown account and for an invite", async () => {

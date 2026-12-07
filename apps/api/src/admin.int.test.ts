@@ -93,6 +93,9 @@ const webWrites = [
   { method: "POST", path: "/api/me/entitlements" },
 ];
 
+/** Admin writes that take no body. */
+const BODILESS = new Set(["/api/admin/users/x/block", "/api/admin/users/x/unblock"]);
+
 describe("writes bound to an origin", () => {
   it("are found in the route table", () => {
     expect(adminWrites.length).toBeGreaterThan(0);
@@ -114,11 +117,11 @@ describe("writes bound to an origin", () => {
         origin: ADMIN_ORIGIN,
         body: {},
       });
-      // Past the origin check: an empty body fails the route's own validation, and a route that
-      // takes no body finds no account "x".
-      expect([400, 404]).toContain(res.status);
-      const { code } = (await res.json()) as { code: string };
-      expect(code).toBe(res.status === 400 ? "BAD_REQUEST" : "USER_NOT_FOUND");
+      // Past the origin check, the route answers for itself: an empty body fails its validation,
+      // and a route that takes no body finds no account "x".
+      const expected = BODILESS.has(path) ? "USER_NOT_FOUND" : "BAD_REQUEST";
+      expect(res.status).toBe(expected === "BAD_REQUEST" ? 400 : 404);
+      expect(await res.json()).toMatchObject({ code: expected });
     },
   );
 

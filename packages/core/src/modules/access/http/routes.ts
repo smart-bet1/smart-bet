@@ -134,7 +134,8 @@ const blockRoute = (
       404: errorResponse("No such account (USER_NOT_FOUND), or accounts are off"),
       409: errorResponse(
         action === "block"
-          ? "The admin's own account (BLOCK_SELF), or already blocked (USER_ALREADY_BLOCKED)"
+          ? "The admin's own account (BLOCK_SELF), another admin (BLOCK_ADMIN), or already " +
+              "blocked (USER_ALREADY_BLOCKED)"
           : "Not blocked (USER_NOT_BLOCKED)",
       ),
       415: errorResponse("Body is not JSON"),
@@ -144,6 +145,7 @@ const blockRoute = (
 const blockRefusals: Record<BlockProblem, { status: 404 | 409; code: string }> = {
   noAccount: { status: 404, code: "USER_NOT_FOUND" },
   self: { status: 409, code: "BLOCK_SELF" },
+  admin: { status: 409, code: "BLOCK_ADMIN" },
   alreadyBlocked: { status: 409, code: "USER_ALREADY_BLOCKED" },
   notBlocked: { status: 409, code: "USER_NOT_BLOCKED" },
 };

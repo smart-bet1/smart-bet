@@ -1,8 +1,9 @@
-import type { BlockStore, Clock } from "./ports.ts";
+import { hasPermission } from "../domain/permissions.ts";
+import type { BlockStore, Clock, SignInGate } from "./ports.ts";
 
 export type BlockDeps = { store: BlockStore; now: Clock };
 
-export type BlockProblem = "noAccount" | "self" | "alreadyBlocked" | "notBlocked";
+export type BlockProblem = "noAccount" | "self" | "admin" | "alreadyBlocked" | "notBlocked";
 
 export class BlockRefused extends Error {
   override name = "BlockRefused";
@@ -12,6 +13,7 @@ export class BlockRefused extends Error {
       {
         noAccount: "No account has this ID",
         self: "An admin cannot block themselves",
+        admin: "An admin cannot be blocked; admins are managed by the operator commands",
         alreadyBlocked: "This account is already blocked",
         notBlocked: "This account is not blocked",
       }[problem],
@@ -32,6 +34,8 @@ export async function blockUser(deps: BlockDeps, input: BlockInput) {
   if (input.userId === input.actorId) throw new BlockRefused("self");
   const user = await deps.store.findById(input.userId);
   if (!user) throw new BlockRefused("noAccount");
+  // Admin accounts stay with the operator commands, like their access dates.
+  if (hasPermission(user.role, "admin.access")) throw new BlockRefused("admin");
   if (user.blockedAt) throw new BlockRefused("alreadyBlocked");
   const blockedAt = deps.now();
   const blocked = await deps.store.setBlocked(user.id, blockedAt, {
@@ -61,4 +65,19 @@ export async function unblockUser(deps: BlockDeps, input: BlockInput) {
   });
   if (!unblocked) throw new BlockRefused("notBlocked");
   return { userId: user.id, blockedAt: null };
+}
+
+export class SignInBlocked extends Error {
+  override name = "SignInBlocked";
+  constructor() {
+    super("This account is blocked; ask the administrator");
+  }
+}
+
+/**
+ * Whether the account may have a session: refused while it is blocked. Asked before a session is
+ * created and again after, so a block that lands in between still ends it.
+ */
+export async function assertMaySignIn(deps: { gate: SignInGate }, userId: string) {
+  if (await deps.gate.isBlocked(userId)) throw new SignInBlocked();
 }

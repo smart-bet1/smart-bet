@@ -99,7 +99,7 @@ export type InviteRedemptionStore = InviteLookup & {
 };
 
 /** An account as far as blocking is concerned. */
-export type BlockTarget = { id: string; blockedAt: Date | null };
+export type BlockTarget = { id: string; role: Role; blockedAt: Date | null };
 
 export type BlockStore = {
   findById: (id: string) => Promise<BlockTarget | null>;
@@ -109,6 +109,14 @@ export type BlockStore = {
    * already in that state (another admin was faster).
    */
   setBlocked: (id: string, blockedAt: Date | null, audit: AuditEntry) => Promise<boolean>;
+};
+
+export type SignInGate = {
+  /**
+   * Whether the account is blocked, read under a share lock: a block that is being written is
+   * waited for, so its result is seen. False for an unknown account.
+   */
+  isBlocked: (userId: string) => Promise<boolean>;
 };
 
 /** The signed-in user as far as authorization is concerned. */
