@@ -1,4 +1,4 @@
-import type { Feature } from "@smart-bet/contracts";
+import type { Feature, UserStatus } from "@smart-bet/contracts";
 
 // Who may use what, now (ADR-003, "Users, Access and Billing": feature access is decided in one
 // place). v1 has one rule for every feature: access lasts until the user's access-until date.
@@ -40,4 +40,13 @@ export const applyChange = (
   return hasAccess(holder, now)
     ? { ok: true, accessUntil: now }
     : { ok: false, problem: "alreadyEnded" };
+};
+
+/**
+ * Where an entry of the users screen stands: an unused invite is `invited`; an account is
+ * `active` while it has access and `accessEnded` after. The one place this is decided.
+ */
+export const statusOf = (entry: { kind: "user" | "invite" } & Holder, now: Date): UserStatus => {
+  if (entry.kind === "invite") return "invited";
+  return hasAccess(entry, now) ? "active" : "accessEnded";
 };

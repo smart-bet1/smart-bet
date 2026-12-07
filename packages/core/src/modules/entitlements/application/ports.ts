@@ -24,6 +24,7 @@ export type EntitlementStore = {
   accessUntilOf: (userId: string) => Promise<Date | null>;
   /** By an email address normalized with normalizeEmail. */
   findByEmail: (email: string) => Promise<AccessHolder | null>;
+  findById: (id: string) => Promise<AccessHolder | null>;
   /**
    * Sets the date and writes the audit record in one transaction, unless the date is no longer
    * `before` (another change won the race): then it writes nothing and returns false.

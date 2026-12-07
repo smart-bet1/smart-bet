@@ -7,6 +7,7 @@ import {
   changeAccess,
   checkEntitlement,
   entitlementsOf,
+  listUsers,
 } from "./application/entitlements.ts";
 import type { Clock } from "./application/ports.ts";
 import { createRequireEntitlement } from "./http/policy.ts";
@@ -35,8 +36,12 @@ export type EntitlementsDeps = {
   db: Db;
   flags: Flags;
   requirePermission: Access["requirePermission"];
-  /** The only origin allowed to send cookie-authenticated writes. */
+  /** Accounts and pending invites, for the admin users screen. */
+  listAccounts: Access["listAccounts"];
+  /** The only origin allowed to send cookie-authenticated writes, outside /api/admin/*. */
   webOrigin: string;
+  /** The only origin allowed to send cookie-authenticated writes to /api/admin/*. */
+  adminOrigin: string;
   now?: Clock;
 };
 
@@ -44,7 +49,9 @@ export function createEntitlements({
   db,
   flags,
   requirePermission,
+  listAccounts,
   webOrigin,
+  adminOrigin,
   now = () => new Date(),
 }: EntitlementsDeps) {
   const deps = { store: createPrismaEntitlementStore(db), now };
@@ -56,15 +63,19 @@ export function createEntitlements({
   const routes = createEntitlementRoutes({
     flagGate: requireFlag(flags, "accounts"),
     sameOriginJson: sameOriginJson(webOrigin),
+    adminSameOriginJson: sameOriginJson(adminOrigin),
     requirePermission,
     entitlementsOf: (user) => entitlementsOf(deps, user),
+    listUsers: (page) => listUsers({ listAccounts, now }, page),
+    // The same use case as the operator command, with the signed-in admin as the actor.
+    changeAccess: (input) => changeAccess(deps, input),
   });
 
   /**
-   * Operator command, never an HTTP route yet: gives a user's access a new end date or ends it,
-   * with an audit record in the same transaction. SMA-42 adds the same to the admin area.
+   * Operator command: gives a user's access a new end date or ends it, with an audit record in
+   * the same transaction. The admin area does the same through its route.
    */
-  const changeUserAccess = (input: Omit<ChangeAccessInput, "actorId">) =>
+  const changeUserAccess = (input: { email: string; change: ChangeAccessInput["change"] }) =>
     changeAccess(deps, { ...input, actorId: null });
 
   return { routes, requireEntitlement, changeAccess: changeUserAccess };

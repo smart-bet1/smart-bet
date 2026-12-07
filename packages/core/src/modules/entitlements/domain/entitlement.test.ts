@@ -1,6 +1,6 @@
 import { features } from "@smart-bet/contracts";
 import { describe, expect, it } from "vitest";
-import { applyChange, decide } from "./entitlement.ts";
+import { applyChange, decide, statusOf } from "./entitlement.ts";
 
 const now = new Date("2026-12-07T12:00:00Z");
 const until = new Date("2027-01-01T00:00:00Z");
@@ -76,5 +76,24 @@ describe("applyChange", () => {
       ok: false,
       problem: "permanent",
     });
+  });
+});
+
+describe("statusOf", () => {
+  it("calls an unused invite invited, whatever its date", () => {
+    expect(statusOf({ kind: "invite", ...user }, now)).toBe("invited");
+    expect(statusOf({ kind: "invite", ...user }, until)).toBe("invited");
+  });
+
+  it("keeps a user active until the access-until instant, and ended from it on", () => {
+    expect(statusOf({ kind: "user", ...user }, new Date(until.getTime() - 1))).toBe("active");
+    expect(statusOf({ kind: "user", ...user }, until)).toBe("accessEnded");
+  });
+
+  it("counts a user without a date as ended, and an admin as active", () => {
+    expect(statusOf({ kind: "user", permanent: false, accessUntil: null }, now)).toBe(
+      "accessEnded",
+    );
+    expect(statusOf({ kind: "user", ...admin }, new Date("2100-01-01T00:00:00Z"))).toBe("active");
   });
 });

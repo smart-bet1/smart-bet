@@ -22,13 +22,15 @@ const accessConfig = loadAccessConfigOrExit();
 const log = createLogger({ service: "access", level: config.logLevel });
 const flags = createFlags(flagList, config.flags);
 const db = createDb(config.databaseUrl);
-// Entitlements needs access only for its permission middleware; no mail is sent here.
+// Entitlements needs access only for its routes' wiring; no mail is sent here.
 const access = createAccess({ db, config: accessConfig, flags, mailer: unconfiguredMailer, log });
 const entitlements = createEntitlements({
   db,
   flags,
   requirePermission: access.requirePermission,
+  listAccounts: access.listAccounts,
   webOrigin: accessConfig.webOrigin,
+  adminOrigin: accessConfig.adminOrigin,
 });
 
 try {

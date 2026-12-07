@@ -1,5 +1,11 @@
-import { type Feature, features } from "@smart-bet/contracts";
-import { hasPermission, normalizeEmail, type SessionUser } from "../../access/index.ts";
+import { type Feature, features, type UserStatus } from "@smart-bet/contracts";
+import {
+  type AccountCursor,
+  type AccountEntry,
+  hasPermission,
+  normalizeEmail,
+  type SessionUser,
+} from "../../access/index.ts";
 import {
   type AccessChange,
   applyChange,
@@ -7,6 +13,7 @@ import {
   type Decision,
   decide,
   type Holder,
+  statusOf,
 } from "../domain/entitlement.ts";
 import type { Clock, EntitlementStore } from "./ports.ts";
 
@@ -51,7 +58,7 @@ export class AccessChangeRefused extends Error {
   constructor(problem: AccessChangeProblem) {
     super(
       {
-        noAccount: "No account has this email address",
+        noAccount: "No such account",
         permanent: "This account's access never ends; it cannot be changed",
         inPast: "The access-until date has already passed",
         alreadyEnded: "This account's access has already ended",
@@ -62,16 +69,23 @@ export class AccessChangeRefused extends Error {
   }
 }
 
-export type ChangeAccessInput = { email: string; change: AccessChange; actorId: string | null };
+/** The account by its email address (operator command) or its ID (admin area). */
+export type ChangeAccessInput = ({ email: string } | { userId: string }) & {
+  change: AccessChange;
+  actorId: string | null;
+};
 
 /**
- * Operator use case: give a user's access a new end date, or end it now. The change and its audit
+ * Operator and admin use case: give a user's access a new end date, or end it now. The change and its audit
  * record commit together. Throws AccessChangeRefused, writing nothing, when the change does not
  * apply.
  */
 export async function changeAccess(deps: EntitlementDeps, input: ChangeAccessInput) {
   const now = deps.now();
-  const user = await deps.store.findByEmail(normalizeEmail(input.email));
+  const user =
+    "userId" in input
+      ? await deps.store.findById(input.userId)
+      : await deps.store.findByEmail(normalizeEmail(input.email));
   if (!user) throw new AccessChangeRefused("noAccount");
   const result = applyChange(
     { permanent: isPermanent(user), accessUntil: user.accessUntil },
@@ -94,4 +108,32 @@ export async function changeAccess(deps: EntitlementDeps, input: ChangeAccessInp
   );
   if (!changed) throw new AccessChangeRefused("conflict");
   return { userId: user.id, accessUntil: result.accessUntil };
+}
+
+/** An entry of the users screen, with where it stands now. */
+export type UserListing = AccountEntry & { status: UserStatus };
+
+/**
+ * Admin use case: one page of accounts and pending invites from the access module, each with its
+ * status, decided here like every other access decision.
+ */
+export async function listUsers(
+  deps: {
+    listAccounts: (page: {
+      cursor?: AccountCursor | undefined;
+      limit: number;
+    }) => Promise<{ entries: AccountEntry[]; more: boolean }>;
+    now: Clock;
+  },
+  page: { cursor?: AccountCursor | undefined; limit: number },
+): Promise<{ users: UserListing[]; more: boolean }> {
+  const now = deps.now();
+  const { entries, more } = await deps.listAccounts(page);
+  return {
+    users: entries.map((entry) => ({
+      ...entry,
+      status: statusOf({ ...entry, permanent: isPermanent(entry) }, now),
+    })),
+    more,
+  };
 }
