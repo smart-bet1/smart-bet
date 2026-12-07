@@ -22,7 +22,12 @@
   "plugins": [
     {
       "path": "./biome-plugins/no-hardcoded-ui-text.grit",
-      "includes": ["apps/web/src/**/*.tsx", "packages/ui/src/**/*.tsx", "!**/*.test.tsx"]
+      "includes": [
+        "apps/web/src/**/*.tsx",
+        "apps/admin/src/**/*.tsx",
+        "packages/ui/src/**/*.tsx",
+        "!**/*.test.tsx"
+      ]
     },
     {
       "path": "./biome-plugins/no-bare-openapi-hono.grit",
@@ -55,6 +60,7 @@
       "includes": [
         "packages/core/src/platform/config/**",
         "apps/web/src/config.ts",
+        "apps/admin/src/config.ts",
         "scripts/**",
         "**/*.config.ts",
         "**/*.config.{js,cjs,mjs}"
