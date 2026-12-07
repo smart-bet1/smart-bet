@@ -129,6 +129,19 @@ describe("grid density", () => {
     expect(readDensity()).toBe("comfortable");
   });
 
+  it("follows another tab without the init script", async () => {
+    const browser = stubBrowser({ stored: "compact" });
+    const { readDensity, subscribeToDensity } = await load(browser);
+    const onChange = vi.fn();
+    subscribeToDensity(onChange);
+    browser.otherTabWrites(KEY, "comfortable");
+    expect(browser.attribute()).toBe("comfortable");
+    expect(readDensity()).toBe("comfortable");
+    expect(onChange).toHaveBeenCalledTimes(1);
+    browser.otherTabWrites(KEY, "garbage");
+    expect(readDensity()).toBe("compact");
+  });
+
   it("follows another tab through the init script and ignores other keys", async () => {
     const browser = stubBrowser({ stored: "compact" });
     const { densityInitScript, readDensity, subscribeToDensity } = await load(browser);

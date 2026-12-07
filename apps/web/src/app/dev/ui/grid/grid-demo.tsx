@@ -120,7 +120,8 @@ function matches(
   });
 }
 
-// Odds sort by exact decimal value; text (teams, scores, ISO dates) by numeric-aware collation.
+// oddsPrefix columns sort by exact decimal value; the rest (teams, scores, ISO dates) by
+// numeric-aware collation.
 const collator = new Intl.Collator("ru", { numeric: true });
 
 function compareValues(column: DataGridColumn<DemoMatch>, a: DemoMatch, b: DemoMatch): number {

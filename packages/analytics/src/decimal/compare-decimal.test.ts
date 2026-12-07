@@ -10,6 +10,7 @@ describe("compareDecimal", () => {
     ["575.79", "6.50", 1],
     ["1.0104", "1.01", 1],
     ["-1.5", "0", -1],
+    ["-2.5", "-10", 1],
   ])("%s vs %s → %i", (a, b, expected) => {
     expect(compareDecimal(a, b)).toBe(expected);
   });

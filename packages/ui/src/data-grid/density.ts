@@ -43,8 +43,23 @@ export function readDensity(): Density {
   return parseDensity(document.documentElement.dataset.gridDensity) ?? DEFAULT_DENSITY;
 }
 
-export function chooseDensity(density: Density): void {
+function applyDensity(density: Density): void {
   document.documentElement.dataset.gridDensity = density;
+}
+
+/** Same rule as the init script's apply(): the stored density, or the default. */
+function applyStoredDensity(): void {
+  let stored: Density | undefined;
+  try {
+    stored = parseDensity(window.localStorage.getItem(DENSITY_STORAGE_KEY));
+  } catch {
+    // Storage is blocked: fall back to the default, like the init script.
+  }
+  applyDensity(stored ?? DEFAULT_DENSITY);
+}
+
+export function chooseDensity(density: Density): void {
+  applyDensity(density);
   try {
     window.localStorage.setItem(DENSITY_STORAGE_KEY, density);
   } catch {
@@ -55,9 +70,12 @@ export function chooseDensity(density: Density): void {
 
 /** Calls onChange when this page or another tab changes the density. */
 export function subscribeToDensity(onChange: () => void): () => void {
-  // The init script has already copied another tab's write to <html>: it listened first.
+  // Applies another tab's write itself rather than rely on the init script having run first;
+  // applying the same value twice is harmless.
   const onStorage = (event: StorageEvent) => {
-    if (event.key === DENSITY_STORAGE_KEY) onChange();
+    if (event.key !== DENSITY_STORAGE_KEY) return;
+    applyStoredDensity();
+    onChange();
   };
   window.addEventListener(CHANGE_EVENT, onChange);
   window.addEventListener("storage", onStorage);

@@ -166,7 +166,8 @@ const CONTROL_SIZE = "h-(--grid-control-height) text-(length:--grid-font-size)";
 // Rows rendered before the first measurement and beyond each edge of the viewport.
 const FIRST_RENDER_ROWS = 60;
 const OVERSCAN_ROWS = 10;
-// Compact row height in px, until a real row is measured.
+// Compact row height in px until a real row is measured: --grid-row-height in globals.css
+// (1.75rem at a 16px root font size).
 const ESTIMATED_ROW_HEIGHT = 28;
 
 export function DataGrid<TRow extends RowData>(props: DataGridProps<TRow>) {
