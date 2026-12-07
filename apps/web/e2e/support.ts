@@ -1,8 +1,8 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-import messages from "../messages/ru.json" with { type: "json" };
+import ru from "../messages/ru.json" with { type: "json" };
 
 // UI text comes from the catalogue, so a copy change does not break the tests.
-export const ru = messages;
+export { ru };
 
 /**
  * Opens a /dev/ui page and waits for React to hydrate it: the theme toggle presses an option

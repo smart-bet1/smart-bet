@@ -17,16 +17,18 @@ function dataRows(table: Locator): Locator {
 }
 
 /** Raw cell values of a column: a numeric cell's title holds its value, others their text. */
-function columnValues(table: Locator, header: string): Promise<string[]> {
-  return table.evaluate((element, name) => {
-    const headers = Array.from(element.querySelectorAll("thead tr:first-child th"));
-    const index = headers.findIndex((th) => th.textContent?.replace(/[▲▼]/g, "").trim() === name);
-    if (index === -1) throw new Error(`No column "${name}"`);
-    return Array.from(element.querySelectorAll("tbody tr[data-row]"), (row) => {
-      const cell = row.children[index] as HTMLElement;
-      return cell.title || (cell.textContent ?? "");
-    });
-  }, header);
+async function columnValues(table: Locator, header: string): Promise<string[]> {
+  const index = await table
+    .getByRole("columnheader", { name: header, exact: true })
+    .evaluate((th) => (th as HTMLTableCellElement).cellIndex);
+  return dataRows(table).evaluateAll(
+    (rows, i) =>
+      rows.map((row) => {
+        const cell = (row as HTMLTableRowElement).cells[i] as HTMLTableCellElement;
+        return cell.title || (cell.textContent ?? "");
+      }),
+    index,
+  );
 }
 
 test.describe("filters, sorting and density", () => {
