@@ -1,16 +1,16 @@
 "use client";
 
-import { Button } from "@smart-bet/ui";
+import { Button, Field, FormMessage } from "@smart-bet/ui";
+import { postAuth } from "@smart-bet/web-platform";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { postAuth } from "./client.ts";
-import { Field, FormMessage } from "./form-parts.tsx";
+import { authErrorKey } from "./errors.ts";
 import { useAuthForm } from "./use-auth-form.ts";
 
 export function ForgotPasswordForm() {
   const t = useTranslations("Access");
   const { state, onSubmit, pending } = useAuthForm(({ email }) =>
-    postAuth("request-password-reset", { email }),
+    postAuth("request-password-reset", { email }, authErrorKey),
   );
   if (state.status === "done")
     // The same answer whether or not the address has an account.

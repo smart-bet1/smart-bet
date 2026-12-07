@@ -1,7 +1,7 @@
+import { AuthCard } from "@smart-bet/ui";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { AccountActions } from "../../../features/access/account-actions.tsx";
-import { AuthCard } from "../../../features/access/auth-card.tsx";
 import { getEntitlements } from "../../../features/access/session.ts";
 
 // Shown instead of every signed-in page once the API says the user's access has ended.

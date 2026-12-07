@@ -1,12 +1,11 @@
 "use client";
 
-import { Button } from "@smart-bet/ui";
+import { Button, Field, FormMessage } from "@smart-bet/ui";
+import { postAuth } from "@smart-bet/web-platform";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useState } from "react";
-import { postAuth } from "./client.ts";
-import type { AuthErrorKey } from "./errors.ts";
-import { Field, FormMessage } from "./form-parts.tsx";
+import { type AuthErrorKey, authErrorKey } from "./errors.ts";
 
 export function SignInForm() {
   const t = useTranslations("Access");
@@ -18,10 +17,14 @@ export function SignInForm() {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     setPending(true);
-    const result = await postAuth("sign-in/email", {
-      email: String(data.get("email") ?? ""),
-      password: String(data.get("password") ?? ""),
-    });
+    const result = await postAuth(
+      "sign-in/email",
+      {
+        email: String(data.get("email") ?? ""),
+        password: String(data.get("password") ?? ""),
+      },
+      authErrorKey,
+    );
     setPending(false);
     if (!result.ok) return setError(result.error);
     // The home page runs the admin check, which refuses a user who is not an admin.

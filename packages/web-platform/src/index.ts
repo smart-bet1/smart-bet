@@ -1,4 +1,11 @@
-// Code that runs anywhere. Code that reads the incoming request or calls the API is in server.ts.
+// Code that runs anywhere, the browser included. Code that reads the incoming request or calls
+// the API with the browser's cookies is in server.ts.
 export { type ApiRequest, apiHeaders } from "./api-headers.ts";
+export { type AuthResult, postAuth } from "./auth-client.ts";
 export type { ClientIpSource } from "./client-ip.ts";
-export type { WebPlatformSettings } from "./settings.ts";
+export {
+  parseWebPlatformSettings,
+  type SettingsResult,
+  type WebPlatformEnv,
+  type WebPlatformSettings,
+} from "./settings.ts";

@@ -1,12 +1,11 @@
 "use client";
 
-import { Button } from "@smart-bet/ui";
+import { Button, FormMessage } from "@smart-bet/ui";
+import { postAuth } from "@smart-bet/web-platform";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { postAuth } from "./client.ts";
-import type { AuthErrorKey } from "./errors.ts";
-import { FormMessage } from "./form-parts.tsx";
+import { type AuthErrorKey, authErrorKey } from "./errors.ts";
 
 /** Ends this admin session only; a session on the web origin is a separate one. */
 export function SignOutButton() {
@@ -17,7 +16,7 @@ export function SignOutButton() {
 
   const signOut = async () => {
     setPending(true);
-    const result = await postAuth("sign-out");
+    const result = await postAuth("sign-out", {}, authErrorKey);
     setPending(false);
     if (!result.ok) return setError(result.error);
     router.replace("/sign-in");

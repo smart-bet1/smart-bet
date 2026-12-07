@@ -6,7 +6,6 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
 import { adminConfig } from "../../config.ts";
-import { signInPath } from "./notices.ts";
 
 // The admin check (docs/adr/007-admin-app.md, "Sessions"): every admin page asks the API whether
 // the signed-in user may use the admin app, and renders nothing else until it says yes. The API
@@ -47,12 +46,13 @@ export async function checkAdmin(): Promise<AdminCheck> {
 
 /**
  * Call first in every admin page, before anything else renders: returns the admin, or sends the
- * visitor to sign-in. A signed-in user who is not an admin lands on sign-in with a refusal, which
- * ends that session there (cookies can change only in the browser's own request, not a render).
+ * visitor to sign-in. A signed-in user who is not an admin lands on sign-in with a refusal, where
+ * the browser ends that session (a render cannot change cookies).
  */
 export const requireAdmin = cache(async (): Promise<AdminMe> => {
   const check = await checkAdmin();
   if (check.kind === "admin") return check.me;
-  if (check.kind === "signedOut") redirect(signInPath());
-  redirect(signInPath(check.kind));
+  if (check.kind === "signedOut") redirect("/sign-in");
+  // The sign-in page asks the API again before it acts on a refusal.
+  redirect(`/sign-in?notice=${check.kind}`);
 });

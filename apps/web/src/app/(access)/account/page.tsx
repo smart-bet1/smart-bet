@@ -1,6 +1,6 @@
+import { AuthCard } from "@smart-bet/ui";
 import { getTranslations } from "next-intl/server";
 import { AccountActions } from "../../../features/access/account-actions.tsx";
-import { AuthCard } from "../../../features/access/auth-card.tsx";
 import { requireActiveAccount } from "../../../features/access/session.ts";
 
 export default async function AccountPage() {
