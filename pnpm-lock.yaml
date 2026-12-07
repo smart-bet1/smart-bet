@@ -217,9 +217,6 @@ importers:
       '@smart-bet/web-platform':
         specifier: workspace:*
         version: link:../../packages/web-platform
-      hono:
-        specifier: 4.13.23
-        version: 4.13.23
       next:
         specifier: 16.4.6
         version: 16.4.6(@opentelemetry/api@1.10.0)(@playwright/test@1.65.1)(@types/node@24.19.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

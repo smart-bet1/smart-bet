@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1 --port 3002",
     "build": "next build",
-    "start": "next start --hostname 127.0.0.1 --port 3002",
+    "start": "next start --port 3002",
     "typecheck": "next typegen && tsc --noEmit",
     "test:e2e": "playwright test"
   },
@@ -14,7 +14,6 @@
     "@smart-bet/contracts": "workspace:*",
     "@smart-bet/ui": "workspace:*",
     "@smart-bet/web-platform": "workspace:*",
-    "hono": "4.13.23",
     "next": "16.4.6",
     "next-intl": "4.15.1",
     "react": "19.3.1",

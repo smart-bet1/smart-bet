@@ -167,6 +167,8 @@ upgrade makes it wrong. Until scoped files exist, rules go here:
 - Next.js 16 `next dev`: keep `agentRules: false` in `apps/web/next.config.ts` and
   `apps/admin/next.config.ts`, not the default — run by an AI agent (e2e tests included), it
   writes its own `AGENTS.md` into the app.
+- server-only: alias it to its empty entry in Vitest, not import it raw — it throws outside the
+  `react-server` condition, which only Next's server build sets.
 - Playwright WebKit on macOS: press `Alt+Tab` to move focus to buttons, not `Tab` — it follows
   Safari's default, where Tab skips buttons.
 - @hono/zod-openapi 1.x: build route apps with `createOpenApiRoutes()` (`platform/http`), not a
