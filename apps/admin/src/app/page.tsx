@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { requireAdmin } from "../features/access/admin-gate.ts";
 import { getSession } from "../features/access/session.ts";
@@ -10,6 +11,11 @@ export default async function AdminHomePage() {
     <main className="mx-auto flex min-h-dvh max-w-3xl flex-col gap-4 bg-background p-6 text-foreground">
       <h1 className="font-semibold text-xl">{t("title")}</h1>
       {session && <p className="text-sm">{t("signedInAs", { email: session.user.email })}</p>}
+      <nav>
+        <Link href="/users" className="text-sm underline underline-offset-4">
+          {t("usersLink")}
+        </Link>
+      </nav>
       <div className="w-fit">
         <SignOutButton />
       </div>

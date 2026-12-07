@@ -17,3 +17,10 @@ test("an admin page without a session shows sign-in", async ({ page }) => {
   await expect(page.getByRole("heading", { name: ru.Access.signIn.title })).toBeVisible();
   await expect(page.getByRole("heading", { name: ru.AdminHome.title, exact: true })).toHaveCount(0);
 });
+
+test("the users page without a session shows sign-in", async ({ page }) => {
+  await page.goto("/users");
+  await expect(page).toHaveURL(/\/sign-in$/);
+  await expect(page.getByRole("heading", { name: ru.Access.signIn.title })).toBeVisible();
+  await expect(page.getByRole("heading", { name: ru.Users.title, exact: true })).toHaveCount(0);
+});

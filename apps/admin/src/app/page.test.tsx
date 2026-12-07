@@ -27,6 +27,7 @@ describe("the admin home page", () => {
     requireAdmin.mockResolvedValue({ id: "u1", role: "admin" });
     getSession.mockResolvedValue({ user: { email: "ann@example.com" } });
     const html = renderToStaticMarkup(await AdminHomePage());
-    for (const key of ["title", "signedInAs", "signOut"]) expect(html).toContain(key);
+    for (const key of ["title", "signedInAs", "signOut", "usersLink"]) expect(html).toContain(key);
+    expect(html).toContain('href="/users"');
   });
 });
