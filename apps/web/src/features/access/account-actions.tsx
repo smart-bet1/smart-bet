@@ -8,8 +8,8 @@ import { postAuth } from "./client.ts";
 import type { AuthErrorKey } from "./errors.ts";
 import { FormMessage } from "./form-parts.tsx";
 
-/** Sign out here, or end every session of the account on all devices. */
-export function AccountActions() {
+/** Sign out here, or (unless `everywhere` is false) end every session on all devices. */
+export function AccountActions({ everywhere = true }: { everywhere?: boolean }) {
   const t = useTranslations("Access");
   const router = useRouter();
   const [error, setError] = useState<AuthErrorKey | null>(null);
@@ -29,9 +29,11 @@ export function AccountActions() {
       <Button variant="outline" disabled={pending} onClick={() => run("sign-out")}>
         {t("account.signOut")}
       </Button>
-      <Button variant="destructive" disabled={pending} onClick={() => run("revoke-sessions")}>
-        {t("account.signOutEverywhere")}
-      </Button>
+      {everywhere && (
+        <Button variant="destructive" disabled={pending} onClick={() => run("revoke-sessions")}>
+          {t("account.signOutEverywhere")}
+        </Button>
+      )}
       {error && <FormMessage tone="error">{t(`errors.${error}`)}</FormMessage>}
     </div>
   );

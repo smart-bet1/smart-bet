@@ -150,6 +150,9 @@ upgrade makes it wrong. Until scoped files exist, rules go here:
   `getCurrentAdapter(ctx.context.adapter)` (models declared as plugin `schema`, Prisma adapter
   with `transaction: true`), not a separate Prisma client — that commits outside sign-up's
   transaction.
+- Better Auth 1.7 Prisma adapter: declare a jsonb column written through the adapter as
+  `type: "string"` in a plugin `schema`, not `"json"` — the adapter reports no JSON support and
+  stores a `"json"` object as a JSON string.
 - Better Auth Prisma adapter: keep Prisma model names equal to Better Auth's (`User`,
   `RateLimit`) and rename tables with `@@map`, not the models — the adapter looks up
   `prisma.user`, `prisma.rateLimit` by Better Auth's names.
