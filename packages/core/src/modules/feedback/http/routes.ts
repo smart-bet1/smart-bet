@@ -4,6 +4,7 @@ import { bodyLimit } from "hono/body-limit";
 import { validator } from "hono/validator";
 import { z } from "zod";
 import { asMiddleware, type Permission } from "../../access/index.ts";
+import { noEntitlement } from "../../entitlements/index.ts";
 import type { submitFeedback } from "../application/submit-feedback.ts";
 
 const PATH = "/api/feedback";
@@ -49,7 +50,8 @@ export const createFeedbackRoutes = ({
       asMiddleware(sameOriginJson),
       asMiddleware(bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => c.json(tooLarge, 413) })),
     )
-    .post(PATH, requirePermission("feedback.create"), validBody, async (c) => {
+    // No entitlement: a user whose access has ended may still tell us about it.
+    .post(PATH, requirePermission("feedback.create"), noEntitlement(), validBody, async (c) => {
       const { id } = await submit({ authorId: c.get("user").id, request: c.req.valid("json") });
       return c.json({ id }, 201);
     });

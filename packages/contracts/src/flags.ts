@@ -13,7 +13,7 @@ export type FlagDefinition = {
 export type FlagList = Readonly<Record<string, FlagDefinition>>;
 
 export const flags = {
-  /** Invite-only accounts: sign-in, invites, password reset and the admin invite route. */
+  /** Invite-only accounts: sign-in, invites, password reset, access expiry and their routes. */
   accounts: { webVisible: true, removeWith: "https://linear.app/smart-bet/issue/SMA-19" },
 } as const satisfies FlagList;
 

@@ -14,6 +14,7 @@ const app = createApp({
   flags: createFlags(list, { newBacktestEngine: true, newProvider: true }),
   log: createLogger({ service: "api", level: "silent" }),
   access: { routes: new Hono() },
+  entitlements: { routes: new Hono() },
   feedback: { routes: new Hono() },
 });
 

@@ -1,4 +1,4 @@
-import type { Role } from "./permissions.ts";
+import { hasPermission, type Role } from "./permissions.ts";
 
 export type Invite = {
   id: string;
@@ -7,6 +7,40 @@ export type Invite = {
   role: Role;
   expiresAt: Date;
   usedAt: Date | null;
+  /** The first moment the account will have no access; null for a role whose access never ends. */
+  accessUntil: Date | null;
+};
+
+export type AccessUntilProblem = "required" | "inPast" | "notAllowed";
+
+/** Refuses an invite whose access-until date the account could not use. */
+export class AccessUntilInvalid extends Error {
+  override name = "AccessUntilInvalid";
+  readonly problem: AccessUntilProblem;
+  constructor(problem: AccessUntilProblem) {
+    super(
+      {
+        required: "An invite needs an access-until date",
+        inPast: "The access-until date has already passed",
+        notAllowed: "Access for this role never ends; it takes no access-until date",
+      }[problem],
+    );
+    this.problem = problem;
+  }
+}
+
+/**
+ * An invite for a role whose access ends must say when, in the future; a role whose access never
+ * ends takes no date. Keep in step with applyChange in entitlements/domain/entitlement.ts.
+ */
+export const accessUntilProblem = (
+  role: Role,
+  accessUntil: Date | null,
+  now: Date,
+): AccessUntilProblem | null => {
+  if (hasPermission(role, "access.permanent")) return accessUntil === null ? null : "notAllowed";
+  if (accessUntil === null) return "required";
+  return accessUntil.getTime() > now.getTime() ? null : "inPast";
 };
 
 /** Email addresses compare case-insensitively, as Better Auth stores them in lower case. */

@@ -19,6 +19,7 @@ import {
 // Billing"). Other modules guard their routes with `requirePermission` from here.
 
 export type { SessionUser } from "./application/ports.ts";
+export { AccessUntilInvalid, normalizeEmail } from "./domain/invite.ts";
 export {
   hasPermission,
   type Permission,
@@ -32,6 +33,7 @@ export {
   publicRoute,
   type RoutePolicy,
   routePolicy,
+  UNAUTHENTICATED,
 } from "./http/policy.ts";
 export { INVITE_INVALID } from "./infrastructure/better-auth.ts";
 
@@ -75,22 +77,27 @@ export function createAccess({
     webOrigin: config.webOrigin,
     requirePermission,
     handleAuth: (request) => auth.handler(request),
-    inviteUser: ({ email, actorId }) =>
-      sendInvite(sendInviteDeps, { email, actorId, role: "user" }),
+    inviteUser: (input) => sendInvite(sendInviteDeps, { ...input, role: "user" }),
   });
 
   /**
    * Operator command: emails an invite to register as a user, the same way the admin route does.
    * No signed-in user acts, so the audit record has no actor. The token only travels in the mail.
    */
-  const inviteUser = (input: { email: string }) =>
-    sendInvite(sendInviteDeps, { email: input.email, actorId: null, role: "user" });
+  const inviteUser = (input: { email: string; accessUntil: Date }) =>
+    sendInvite(sendInviteDeps, { ...input, actorId: null, role: "user" });
 
   /**
    * Operator command, never an HTTP route: creates an account with the given role through the same
-   * invite path a person would take, without sending or printing the invite.
+   * invite path a person would take, without sending or printing the invite. `accessUntil` is
+   * required for a role whose access ends and refused for one whose access never ends.
    */
-  const createAccount = async (input: { email: string; password: string; role: Role }) => {
+  const createAccount = async (input: {
+    email: string;
+    password: string;
+    role: Role;
+    accessUntil?: Date;
+  }) => {
     // Checked before the invite exists, so a mistake does not leave an unused invite behind.
     if (await accountExists(input.email))
       throw new Error("This email address already has an account");
@@ -99,7 +106,12 @@ export function createAccess({
       throw new Error(
         `Password must be ${config.auth.passwordMinLength} to ${PASSWORD_MAX_LENGTH} characters`,
       );
-    const { token } = await issueInvite(inviteDeps, { ...input, actorId: null });
+    const { token } = await issueInvite(inviteDeps, {
+      email: input.email,
+      role: input.role,
+      accessUntil: input.accessUntil ?? null,
+      actorId: null,
+    });
     // inviteToken is read by the invite hooks, so it is not part of Better Auth's body type.
     const body = { email: input.email, password: input.password, name: "", inviteToken: token };
     const created = await auth.api.signUpEmail({ body });

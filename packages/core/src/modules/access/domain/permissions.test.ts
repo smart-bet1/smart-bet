@@ -10,6 +10,11 @@ describe("hasPermission", () => {
     expect(hasPermission("user", "users.invite")).toBe(false);
   });
 
+  it("gives only an admin access that never ends", () => {
+    expect(hasPermission("admin", "access.permanent")).toBe(true);
+    expect(hasPermission("user", "access.permanent")).toBe(false);
+  });
+
   it("lets a user send feedback", () => {
     expect(hasPermission("user", "feedback.create")).toBe(true);
   });

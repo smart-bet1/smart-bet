@@ -29,12 +29,18 @@ export async function apiRequest(): Promise<ApiRequest> {
   };
 }
 
-/** Headers for the API call; null when the origin or the client address is unknown. */
-export function apiHeaders(request: ApiRequest): Record<string, string> | null {
-  if (!request.origin || !request.clientIp) return null;
+/**
+ * Headers for the API call; null when the client address is unknown, or for a write when the origin
+ * is. A page render sends no Origin, and the API checks it on writes only.
+ */
+export function apiHeaders(
+  request: ApiRequest,
+  kind: "read" | "write",
+): Record<string, string> | null {
+  if (!request.clientIp || (kind === "write" && !request.origin)) return null;
   return {
     cookie: request.cookie,
-    origin: request.origin,
+    ...(request.origin ? { origin: request.origin } : {}),
     [FORWARDED_CLIENT_IP_HEADER]: request.clientIp,
     "x-request-id": request.requestId,
   };

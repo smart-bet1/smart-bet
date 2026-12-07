@@ -26,7 +26,7 @@ export async function postFeedback(draft: unknown, deps: Deps): Promise<SendResu
       parsed.error.issues.some((i) => i.path[0] === "text") ? "invalidText" : "invalidContext",
     );
   if (!deps.request.cookie) return failed("signedOut");
-  const headers = apiHeaders(deps.request);
+  const headers = apiHeaders(deps.request, "write");
   if (!headers) return failed("unexpected");
   const { requestId } = deps.request;
   try {

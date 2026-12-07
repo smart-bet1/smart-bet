@@ -3,7 +3,7 @@ import { FORWARDED_CLIENT_IP_HEADER } from "@smart-bet/contracts";
 import { hasPermission, INVITE_INVALID, routePolicy } from "@smart-bet/core";
 import { loadConfigOrExit } from "@smart-bet/core/platform/config";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createTestApp, NOW, WEB_ORIGIN } from "./test-access.ts";
+import { ACCESS_UNTIL, createTestApp, NOW, WEB_ORIGIN } from "./test-access.ts";
 
 const databaseUrl = loadConfigOrExit().databaseUrl;
 const { app, db, access, mails } = createTestApp({ databaseUrl });
@@ -72,9 +72,15 @@ const sessionCookie = async (email: string) => {
   return cookieFrom(res);
 };
 
+/** The last day of access an admin enters; access ends at the start of ACCESS_UNTIL (UTC). */
+const ACCESS_UNTIL_DATE = "2026-12-31";
+
 /** Invites through the admin route and returns the token from the emailed link. */
 const inviteAs = async (adminCookie: string, email: string) => {
-  const res = await call("/api/admin/invites", { cookie: adminCookie, body: { email } });
+  const res = await call("/api/admin/invites", {
+    cookie: adminCookie,
+    body: { email, accessUntil: ACCESS_UNTIL_DATE },
+  });
   expect(res.status).toBe(201);
   const mail = mails.findLast((m) => m.to === email);
   const token = new URL(mail?.text.match(/https?:\/\/\S+/)?.[0] ?? "").searchParams.get("token");
@@ -85,7 +91,12 @@ const inviteAs = async (adminCookie: string, email: string) => {
 const adminEmail = newEmail();
 const userEmail = newEmail();
 await access.createAccount({ email: adminEmail, password: PASSWORD, role: "admin" });
-await access.createAccount({ email: userEmail, password: PASSWORD, role: "user" });
+await access.createAccount({
+  email: userEmail,
+  password: PASSWORD,
+  role: "user",
+  accessUntil: ACCESS_UNTIL,
+});
 const operatorSessions = await db.session.count({
   where: { user: { email: { in: [adminEmail, userEmail] } } },
 });
@@ -107,7 +118,7 @@ describe("the operator commands", () => {
 
   it("invite by email: the link works, the invite is audited with no actor", async () => {
     const email = newEmail();
-    await access.inviteUser({ email });
+    await access.inviteUser({ email, accessUntil: ACCESS_UNTIL });
 
     const mail = mails.findLast((m) => m.to === email);
     const token = new URL(mail?.text.match(/https?:\/\/\S+/)?.[0] ?? "").searchParams.get("token");
@@ -120,6 +131,29 @@ describe("the operator commands", () => {
       }),
     ).toEqual([{ action: "invite.created", actorId: null }]);
     expect((await signUp(email, token ?? "")).status).toBe(200);
+  });
+
+  it("create an admin with no access-until date, and refuse one with a date", async () => {
+    const email = newEmail();
+    await access.createAccount({ email, password: PASSWORD, role: "admin" });
+    expect((await db.user.findUniqueOrThrow({ where: { email } })).accessUntil).toBeNull();
+
+    await expect(
+      access.createAccount({
+        email: newEmail(),
+        password: PASSWORD,
+        role: "admin",
+        accessUntil: ACCESS_UNTIL,
+      }),
+    ).rejects.toThrow(/never ends/);
+  });
+
+  it("refuse to invite a user without an access-until date, writing nothing", async () => {
+    const email = newEmail();
+    await expect(access.createAccount({ email, password: PASSWORD, role: "user" })).rejects.toThrow(
+      /needs an access-until date/,
+    );
+    expect(await db.invite.count({ where: { email } })).toBe(0);
   });
 });
 
@@ -158,6 +192,25 @@ describe("registration needs a valid invite", () => {
     expect(invite.usedAt).not.toBeNull();
     const audit = await db.auditRecord.findMany({ where: { targetId: invite.id } });
     expect(audit.map((record) => record.action).sort()).toEqual(["invite.created", "invite.used"]);
+  });
+
+  it("gives the account the invite's access-until date, and audits it on both records", async () => {
+    const email = newEmail();
+    const token = await inviteAs(adminCookie, email);
+    const invite = await db.invite.findFirstOrThrow({ where: { email } });
+    // "2026-12-31" means access through that whole UTC day.
+    expect(invite.accessUntil).toEqual(new Date("2027-01-01T00:00:00Z"));
+
+    expect((await signUp(email, token)).status).toBe(200);
+
+    const user = await db.user.findUniqueOrThrow({ where: { email } });
+    expect(user.accessUntil).toEqual(invite.accessUntil);
+    const audit = await db.auditRecord.findMany({
+      where: { targetId: invite.id },
+      orderBy: { at: "asc" },
+    });
+    for (const record of audit)
+      expect(record.after).toMatchObject({ accessUntil: "2027-01-01T00:00:00.000Z" });
   });
 
   it("creates one account and one invite.used record from two simultaneous sign-ups with one invite", async () => {
@@ -301,6 +354,43 @@ describe("admin routes", () => {
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ code: "BAD_REQUEST" });
   });
+
+  it.each([
+    ["missing", {}],
+    ["not a date", { accessUntil: "31.12.2026" }],
+    ["a timestamp", { accessUntil: "2026-12-31T23:59:59Z" }],
+  ])("refuses an invite whose access-until date is %s, writing nothing", async (_name, extra) => {
+    const email = newEmail();
+    const res = await call("/api/admin/invites", {
+      cookie: adminCookie,
+      body: { email, ...extra },
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({
+      code: "BAD_REQUEST",
+      details: { accessUntil: expect.any(Array) },
+    });
+    expect(await db.invite.count({ where: { email } })).toBe(0);
+  });
+
+  it("refuses an access-until date that has passed, writing nothing", async () => {
+    const email = newEmail();
+    // NOW is 2026-12-07 12:00 UTC: the 6th has ended, the 7th has not.
+    const past = await call("/api/admin/invites", {
+      cookie: adminCookie,
+      body: { email, accessUntil: "2026-12-06" },
+    });
+    expect(past.status).toBe(400);
+    expect(await past.json()).toMatchObject({ code: "ACCESS_UNTIL_INVALID" });
+    expect(await db.invite.count({ where: { email } })).toBe(0);
+
+    const today = await call("/api/admin/invites", {
+      cookie: adminCookie,
+      body: { email, accessUntil: "2026-12-07" },
+    });
+    expect(today.status).toBe(201);
+    expect(await today.json()).toMatchObject({ accessUntil: "2026-12-08T00:00:00.000Z" });
+  });
 });
 
 describe("rate limiting", () => {
@@ -361,7 +451,12 @@ describe("rate limiting", () => {
 describe("password reset", () => {
   it("emails a link whose token sets a new password", async () => {
     const email = newEmail();
-    await access.createAccount({ email, password: PASSWORD, role: "user" });
+    await access.createAccount({
+      email,
+      password: PASSWORD,
+      role: "user",
+      accessUntil: ACCESS_UNTIL,
+    });
 
     expect((await call("/api/auth/request-password-reset", { body: { email } })).status).toBe(200);
     const link = mails.findLast((m) => m.to === email)?.text.match(/https?:\/\/\S+/)?.[0] ?? "";
@@ -384,7 +479,12 @@ describe("password reset", () => {
 describe("sign-out from all devices", () => {
   it("ends every session of the user", async () => {
     const email = newEmail();
-    await access.createAccount({ email, password: PASSWORD, role: "user" });
+    await access.createAccount({
+      email,
+      password: PASSWORD,
+      role: "user",
+      accessUntil: ACCESS_UNTIL,
+    });
     const laptop = await sessionCookie(email);
     const phone = await sessionCookie(email);
 

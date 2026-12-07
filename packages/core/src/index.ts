@@ -3,4 +3,5 @@
 // infrastructure lives in ./platform/<concern>/ and is imported as
 // "@smart-bet/core/platform/<concern>" (docs/adr/004-platform-code-and-flag-delivery.md).
 export * from "./modules/access/index.ts";
+export * from "./modules/entitlements/index.ts";
 export * from "./modules/feedback/index.ts";

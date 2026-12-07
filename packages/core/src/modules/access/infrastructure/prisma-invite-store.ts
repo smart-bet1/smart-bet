@@ -24,6 +24,7 @@ export const createPrismaInviteStore = (db: Db): InviteStore => ({
           tokenHash: invite.tokenHash,
           expiresAt: invite.expiresAt,
           createdById: invite.createdById,
+          accessUntil: invite.accessUntil,
         },
       }),
       db.auditRecord.create({ data: auditData(audit) }),
@@ -33,7 +34,14 @@ export const createPrismaInviteStore = (db: Db): InviteStore => ({
   findByTokenHash: async (tokenHash) =>
     db.invite.findUnique({
       where: { tokenHash },
-      select: { id: true, email: true, role: true, expiresAt: true, usedAt: true },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        expiresAt: true,
+        usedAt: true,
+        accessUntil: true,
+      },
     }),
 });
 

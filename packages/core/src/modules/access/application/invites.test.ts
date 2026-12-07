@@ -5,6 +5,7 @@ import type { AuditEntry, InviteRedemptionStore, InviteStore, NewInvite } from "
 import { hashToken } from "./tokens.ts";
 
 const now = new Date("2026-12-07T12:00:00Z");
+const accessUntil = new Date("2027-01-01T00:00:00Z");
 
 const memoryStore = () => {
   const invites = new Map<string, NewInvite>();
@@ -41,6 +42,7 @@ describe("issueInvite", () => {
     const { invite, token } = await issueInvite(deps(store), {
       email: " Ann@Example.com",
       role: "user",
+      accessUntil,
       actorId: "admin-1",
     });
 
@@ -51,14 +53,38 @@ describe("issueInvite", () => {
       email: "ann@example.com",
       expiresAt: new Date("2026-12-07T13:00:00Z"),
       createdById: "admin-1",
+      accessUntil,
     });
     expect(audit).toEqual([
       expect.objectContaining({
         actorId: "admin-1",
         action: "invite.created",
         targetId: invite.id,
+        after: {
+          role: "user",
+          expiresAt: "2026-12-07T13:00:00.000Z",
+          accessUntil: "2027-01-01T00:00:00.000Z",
+        },
       }),
     ]);
+  });
+
+  it.each([
+    ["a user invite without a date", "user", null, /needs an access-until date/],
+    ["a user invite with a past date", "user", now, /already passed/],
+    ["an admin invite with a date", "admin", accessUntil, /never ends/],
+  ] as const)("refuses %s and writes nothing", async (_name, role, date, message) => {
+    const { store, invites, audit } = memoryStore();
+    await expect(
+      issueInvite(deps(store), {
+        email: "ann@example.com",
+        role,
+        accessUntil: date,
+        actorId: null,
+      }),
+    ).rejects.toThrow(message);
+    expect(invites.size).toBe(0);
+    expect(audit).toEqual([]);
   });
 });
 
@@ -72,7 +98,7 @@ describe("sendInvite", () => {
         webOrigin: "https://app.example.com",
         mailer: { send: async (mail) => void sent.push(mail) },
       },
-      { email: "ann@example.com", role: "user", actorId: "admin-1" },
+      { email: "ann@example.com", role: "user", accessUntil, actorId: "admin-1" },
     );
 
     const token = sent[0]?.text.match(/invite\?token=([\w-]+)/)?.[1] ?? "";
@@ -86,7 +112,8 @@ describe("redeemInvite", () => {
     const memory = memoryStore();
     const { invite, token } = await issueInvite(deps(memory.store), {
       email: "ann@example.com",
-      role: "admin",
+      role: "user",
+      accessUntil,
       actorId: null,
     });
     const stored = memory.invites.get(invite.id);
@@ -94,13 +121,18 @@ describe("redeemInvite", () => {
     return { ...memory, token };
   };
 
-  it("returns the invite's role once, then refuses", async () => {
+  it("returns the invite's role and access-until date once, then refuses", async () => {
     const { store, token, audit } = await setup();
     const input = { token, email: "ann@example.com" };
 
-    expect(await redeemInvite(deps(store), input)).toBe("admin");
+    expect(await redeemInvite(deps(store), input)).toEqual({ role: "user", accessUntil });
     expect(await redeemInvite(deps(store), input)).toBeNull();
     expect(audit.map((entry) => entry.action)).toEqual(["invite.created", "invite.used"]);
+    expect(audit[1]?.after).toEqual({
+      usedAt: now.toISOString(),
+      role: "user",
+      accessUntil: accessUntil.toISOString(),
+    });
   });
 
   it("refuses and writes no audit record when another request used the invite first", async () => {
@@ -129,6 +161,7 @@ describe("checkInvite", () => {
     const { invite, token } = await issueInvite(deps(store), {
       email: "ann@example.com",
       role: "user",
+      accessUntil,
       actorId: null,
     });
 

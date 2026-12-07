@@ -85,8 +85,12 @@ implements; changing it needs an ADR (`docs/adr/TEMPLATE.md`).
   both (the module is `fixtures`); "match" is fine in UI copy.
 - **Plan** — a subscription tier (free and paid tiers; names and limits are an open product
   question).
-- **Entitlement** — what a plan allows: features, limits. Decided in one place (ADR-003, "Users,
-  Access and Billing").
+- **Entitlement** — what a user may use now: features and limits, from their plan and their
+  access-until date. Decided in one place (ADR-003, "Users, Access and Billing").
+- **Access-until date** — when a user's access ends. An admin enters the last day with access
+  (UTC); it is stored and returned as the exclusive instant, the next day at 00:00 UTC, and shown
+  as that instant minus one day. Admins have none and never expire
+  ([ADR-006](adr/006-access-expiry-and-entitlements.md#access-until-dates)).
 - **Alert** — a notification that a signal appeared.
 - **Assistant** — the AI features: strategy building from text, explanations (including of a
   settled bet), backtest critique.
