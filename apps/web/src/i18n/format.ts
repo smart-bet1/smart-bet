@@ -1,4 +1,11 @@
-import { displayOdds, displayProfit } from "@smart-bet/analytics";
+import {
+  displayOdds,
+  displayProfit,
+  displayRate,
+  type SignedDisplay,
+  signedProfit,
+  signedRoi,
+} from "@smart-bet/analytics";
 import { createFormatter } from "next-intl";
 import type { AppLocale } from "./locale.ts";
 
@@ -6,8 +13,23 @@ import type { AppLocale } from "./locale.ts";
 // decimals are defined in packages/analytics, which returns canonical dot strings.
 const DECIMAL_SEPARATOR = ".";
 
+// No-break space: what Intl.NumberFormat("ru") puts between thousands, so profit and percent
+// group exactly like sample sizes ("1 234 ставки"). format.test.ts checks the two match.
+const GROUP_SEPARATOR = "\u00a0";
+const CANONICAL_PARTS = /^([+-]?)(\d+)(\.\d+)?$/;
+
 function localizeSeparator(canonical: string): string {
   return DECIMAL_SEPARATOR === "." ? canonical : canonical.replace(".", DECIMAL_SEPARATOR);
+}
+
+// Groups the integer digits of a canonical decimal string as text: the value never becomes a JS
+// number, so no precision is lost.
+function localizeGrouped(canonical: string): string {
+  const match = CANONICAL_PARTS.exec(canonical);
+  if (match === null) throw new TypeError(`Expected a canonical decimal, got "${canonical}"`);
+  const [, sign = "", integer = "", fraction = ""] = match;
+  const grouped = integer.replace(/\B(?=(?:\d{3})+$)/g, GROUP_SEPARATOR);
+  return localizeSeparator(`${sign}${grouped}${fraction}`);
 }
 
 /** Odds from a decimal string, e.g. "1.8500" → "1.85". Throws on invalid input. */
@@ -15,9 +37,26 @@ export function formatOdds(value: string): string {
   return localizeSeparator(displayOdds(value));
 }
 
-/** Profit from a decimal string, e.g. "2.4" → "+2.40". Throws on invalid input. */
+/** Profit from a decimal string, e.g. "1234.5" → "+1 234.50". Throws on invalid input. */
 export function formatProfit(value: string): string {
-  return localizeSeparator(displayProfit(value));
+  return localizeGrouped(displayProfit(value));
+}
+
+/** Profit with its sign, for colouring by sign. Throws on invalid input. */
+export function formatSignedProfit(value: string): SignedDisplay {
+  const { text, sign } = signedProfit(value);
+  return { text: localizeGrouped(text), sign };
+}
+
+/** ROI from a fraction, in percent with its sign: "0.0412" → "+4.12". No "%" sign. */
+export function formatSignedRoi(fraction: string): SignedDisplay {
+  const { text, sign } = signedRoi(fraction);
+  return { text: localizeGrouped(text), sign };
+}
+
+/** A frequency such as hit rate, from a fraction in [0, 1]: "0.45" → "45.00". No "%" sign. */
+export function formatRate(fraction: string): string {
+  return localizeGrouped(displayRate(fraction));
 }
 
 // An instant with an explicit offset (Z or ±hh:mm); without one, Date would read it as
@@ -82,6 +121,22 @@ function formatter(locale: AppLocale) {
 export function formatDateTime(instant: string, { locale, timeZone }: DateFormatOptions): string {
   return formatter(locale).dateTime(parseInstant(instant), {
     timeZone,
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+/** Date and time with the zone's short name, e.g. "07.12.2026, 15:30 GMT+3" for ru. */
+export function formatDateTimeWithZone(
+  instant: string,
+  { locale, timeZone }: DateFormatOptions,
+): string {
+  return formatter(locale).dateTime(parseInstant(instant), {
+    timeZone,
+    timeZoneName: "short",
     day: "2-digit",
     month: "2-digit",
     year: "numeric",

@@ -1,5 +1,15 @@
+import { createFormatter } from "next-intl";
 import { describe, expect, it } from "vitest";
-import { formatDate, formatDateTime, formatOdds, formatProfit } from "./format.ts";
+import {
+  formatDate,
+  formatDateTime,
+  formatDateTimeWithZone,
+  formatOdds,
+  formatProfit,
+  formatRate,
+  formatSignedProfit,
+  formatSignedRoi,
+} from "./format.ts";
 
 describe("formatOdds", () => {
   it.each([
@@ -15,6 +25,61 @@ describe("formatOdds", () => {
   });
 });
 
+// The separator sample sizes get from ICU plurals in ru ("1 234 ставки").
+const GROUP = createFormatter({ locale: "ru" }).number(1234).charAt(1);
+
+describe("thousands grouping", () => {
+  it("uses the same separator as ru number formatting", () => {
+    expect(GROUP).toMatch(/^[\u00a0\u202f]$/);
+    expect(formatProfit("1000")).toBe(`+1${GROUP}000.00`);
+  });
+
+  it.each([
+    ["1234.50", `+1${GROUP}234.50`],
+    ["-12345678.90", `-12${GROUP}345${GROUP}678.90`],
+    ["999.99", "+999.99"],
+    ["-999.995", `-1${GROUP}000.00`],
+    [
+      "123456789012345678901.125",
+      `+123${GROUP}456${GROUP}789${GROUP}012${GROUP}345${GROUP}678${GROUP}901.13`,
+    ],
+  ])("groups profit %s as %s", (input, expected) => {
+    expect(formatProfit(input)).toBe(expected);
+    expect(formatSignedProfit(input).text).toBe(expected);
+  });
+
+  it("groups ROI in percent", () => {
+    expect(formatSignedRoi("12.3456")).toEqual({ text: `+1${GROUP}234.56`, sign: "positive" });
+  });
+
+  it("leaves hit rate below 100% ungrouped", () => {
+    expect(formatRate("0.9999")).toBe("99.99");
+    expect(formatRate("1")).toBe("100.00");
+  });
+});
+
+describe("formatSignedRoi", () => {
+  it.each([
+    ["0.0412", { text: "+4.12", sign: "positive" }],
+    ["-0.00005", { text: "-0.01", sign: "negative" }],
+    ["0", { text: "0.00", sign: "zero" }],
+  ])("shows %s as %o", (input, expected) => {
+    expect(formatSignedRoi(input)).toEqual(expected);
+  });
+});
+
+describe("formatRate", () => {
+  it("shows a fraction as an unsigned percent", () => {
+    expect(formatRate("0.45")).toBe("45.00");
+  });
+});
+
+describe("formatSignedProfit", () => {
+  it("returns the text and its sign", () => {
+    expect(formatSignedProfit("-1")).toEqual({ text: "-1.00", sign: "negative" });
+  });
+});
+
 describe("formatProfit", () => {
   it.each([
     ["2.4", "+2.40"],
@@ -26,6 +91,18 @@ describe("formatProfit", () => {
 
   it("throws on invalid input", () => {
     expect(() => formatProfit("abc")).toThrow();
+  });
+});
+
+describe("formatDateTimeWithZone", () => {
+  it("names the zone it shows the time in", () => {
+    const instant = "2026-12-07T12:30:00Z";
+    expect(formatDateTimeWithZone(instant, { locale: "ru", timeZone: "Europe/Moscow" })).toBe(
+      "07.12.2026, 15:30 GMT+3",
+    );
+    expect(formatDateTimeWithZone(instant, { locale: "ru", timeZone: "UTC" })).toBe(
+      "07.12.2026, 12:30 UTC",
+    );
   });
 });
 

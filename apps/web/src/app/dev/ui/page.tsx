@@ -175,13 +175,21 @@ export default async function DevUiPage() {
   return (
     <main className="mx-auto flex max-w-7xl flex-col gap-6 p-6">
       <header className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="font-semibold text-2xl">{t("title")}</h1>
-        <Link
-          href="/dev/ui/grid"
-          className="text-primary text-sm underline-offset-4 hover:underline"
-        >
-          {tGrid("navLabel")}
-        </Link>
+        <div className="flex flex-col gap-1">
+          <h1 className="font-semibold text-2xl">{t("title")}</h1>
+          <Link
+            href="/dev/ui/rates"
+            className="text-primary text-sm underline-offset-4 hover:underline"
+          >
+            {t("ratesLink")}
+          </Link>
+          <Link
+            href="/dev/ui/grid"
+            className="text-primary text-sm underline-offset-4 hover:underline"
+          >
+            {tGrid("navLabel")}
+          </Link>
+        </div>
         <ThemeToggle
           label={t("themeLabel")}
           optionLabels={{
