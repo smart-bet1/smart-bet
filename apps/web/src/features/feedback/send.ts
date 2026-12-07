@@ -39,8 +39,8 @@ export async function postFeedback(draft: unknown, deps: Deps): Promise<SendResu
       },
       { headers, init: { cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) } },
     );
-    // The route's type knows its handler's statuses only; middleware also answers 401 and 403.
-    const status: number = res.status;
+    // The route's contract declares the middleware statuses too (401, 403, 404, 413, 415).
+    const { status } = res;
     if (status === 201) return { ok: true };
     if (status === 401) return failed("signedOut");
     // The web server validated the same schema, so a refusal means the context did not pass.

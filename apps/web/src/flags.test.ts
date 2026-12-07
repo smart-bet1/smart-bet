@@ -43,12 +43,16 @@ describe("hideUnlessOn", () => {
 });
 
 describe("createFlagReader", () => {
-  it("asks the API's GET /flags", async () => {
+  it("asks the API's GET /flags through the typed client", async () => {
     const fetch = respond({});
     await createFlagReader({ apiUrl: api, fetch }).isOn("newBacktestEngine");
     expect(fetch).toHaveBeenCalledWith(
-      new URL("/flags", api),
-      expect.objectContaining({ cache: "no-store", signal: expect.any(AbortSignal) }),
+      `${api}/flags`,
+      expect.objectContaining({
+        method: "GET",
+        cache: "no-store",
+        signal: expect.any(AbortSignal),
+      }),
     );
   });
 

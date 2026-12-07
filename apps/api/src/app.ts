@@ -1,31 +1,73 @@
-import {
-  type Access,
-  asMiddleware,
-  type Entitlements,
-  type Feedback,
-  publicRoute,
-} from "@smart-bet/core";
-import type { Flags } from "@smart-bet/core/platform/flags";
+import { createRoute, type OpenAPIHono } from "@hono/zod-openapi";
+import { healthSchema } from "@smart-bet/contracts";
+import { asMiddleware, publicRoute } from "@smart-bet/core";
+import { createWebFlagRoutes, type Flags } from "@smart-bet/core/platform/flags";
+import { createOpenApiRoutes, jsonContent } from "@smart-bet/core/platform/http";
 import type { Logger } from "@smart-bet/core/platform/logger";
-import { Hono } from "hono";
 import { errorHandler, requestIdMiddleware, requestLogger } from "./request-context.ts";
+
+// OpenAPIHono, not plain Hono: only an OpenAPIHono sub-app brings its routes into the document.
+// biome-ignore lint/suspicious/noExplicitAny: any module's routes fit.
+type ModuleRoutes = { routes: OpenAPIHono<any, any, any> };
 
 // Only the web-visible values: GET /flags is all the app serves from flags itself.
 export type AppDeps = {
   flags: Pick<Flags, "webValues">;
   log: Logger;
-  access: Pick<Access, "routes">;
-  entitlements: Pick<Entitlements, "routes">;
-  feedback: Pick<Feedback, "routes">;
+  access: ModuleRoutes;
+  entitlements: ModuleRoutes;
+  feedback: ModuleRoutes;
+};
+
+export const OPENAPI_PATH = "/openapi.json";
+
+const documentInfo = {
+  openapi: "3.1.0",
+  info: {
+    title: "Smart Bet API",
+    version: "0.0.0",
+    description:
+      "Routes outside Better Auth. Better Auth's /api/auth/* routes keep their own contract " +
+      "(docs/adr/005-accounts-and-sessions.md).",
+  },
 };
 
 export const createApp = ({ flags, log, access, entitlements, feedback }: AppDeps) => {
-  const app = new Hono();
+  // Every route is declared with a Zod contract, so the app can describe itself at OPENAPI_PATH.
+  const app = createOpenApiRoutes();
   app.use(asMiddleware(requestIdMiddleware()), asMiddleware(requestLogger(log)));
   app.onError(errorHandler(log));
-  app.get("/health", publicRoute(), (c) => c.json({ status: "ok" }));
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/health",
+      summary: "Whether the API is up",
+      middleware: [publicRoute()] as const,
+      responses: { 200: { description: "The API is up", content: jsonContent(healthSchema) } },
+    }),
+    (c) => c.json({ status: "ok" as const }, 200),
+  );
+
+  // Public: no auth, because the API is reachable only through the web app, never from the
+  // internet (docs/adr/005-accounts-and-sessions.md). Built once, on the first request.
+  let document: ReturnType<typeof app.getOpenAPI31Document> | undefined;
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: OPENAPI_PATH,
+      summary: "This OpenAPI document",
+      middleware: [publicRoute()] as const,
+      responses: { 200: { description: "OpenAPI 3.1 document of every route above" } },
+    }),
+    (c) => {
+      document ??= app.getOpenAPI31Document(documentInfo);
+      return c.json(document, 200);
+    },
+  );
+
   // Public: these values reach the browser anyway (docs/adr/004-platform-code-and-flag-delivery.md).
-  app.get("/flags", publicRoute(), async (c) => c.json(await flags.webValues()));
+  app.route("/", createWebFlagRoutes({ flags, policy: publicRoute() }));
   app.route("/", access.routes);
   app.route("/", entitlements.routes);
   app.route("/", feedback.routes);

@@ -1,7 +1,12 @@
-import { type ApiError, accessUntilDateSchema } from "@smart-bet/contracts";
-import { Hono, type MiddlewareHandler } from "hono";
-import { z } from "zod";
-import { sameOriginJson } from "../../../platform/http/index.ts";
+import { createRoute } from "@hono/zod-openapi";
+import { type ApiError, inviteRequestSchema, inviteResponseSchema } from "@smart-bet/contracts";
+import type { MiddlewareHandler } from "hono";
+import {
+  createOpenApiRoutes,
+  errorResponse,
+  jsonContent,
+  sameOriginJson,
+} from "../../../platform/http/index.ts";
 import { AccessUntilInvalid } from "../domain/invite.ts";
 import type { Permission } from "../domain/permissions.ts";
 import { asMiddleware, publicRoute } from "./policy.ts";
@@ -22,8 +27,24 @@ export type AccessRoutesDeps = {
   }>;
 };
 
-// accessUntil: YYYY-MM-DD, access through the end of that day in UTC.
-const inviteBody = z.object({ email: z.email(), accessUntil: accessUntilDateSchema });
+const inviteRoute = (requirePermission: AccessRoutesDeps["requirePermission"]) =>
+  createRoute({
+    method: "post",
+    path: "/api/admin/invites",
+    summary: "Invite a user to the closed beta",
+    middleware: [requirePermission("users.invite")] as const,
+    request: { body: { required: true, content: jsonContent(inviteRequestSchema) } },
+    responses: {
+      201: { description: "Invite created and mailed", content: jsonContent(inviteResponseSchema) },
+      400: errorResponse(
+        "Invalid body (BAD_REQUEST) or a day that has passed (ACCESS_UNTIL_INVALID)",
+      ),
+      401: errorResponse("No session"),
+      403: errorResponse("Missing permission, or a write from another origin"),
+      404: errorResponse("Accounts are off"),
+      415: errorResponse("Body is not JSON"),
+    },
+  });
 
 export function createAccessRoutes({
   flagGate,
@@ -32,25 +53,17 @@ export function createAccessRoutes({
   handleAuth,
   inviteUser,
 }: AccessRoutesDeps) {
-  const app = new Hono();
+  const app = createOpenApiRoutes();
   app.use("/api/auth/*", asMiddleware(flagGate));
   app.use("/api/admin/*", asMiddleware(flagGate), asMiddleware(sameOriginJson(webOrigin)));
 
-  // Sign-in, sign-up with an invite, sign-out, sessions and password reset (Better Auth).
+  // Sign-in, sign-up with an invite, sign-out, sessions and password reset. Better Auth's own
+  // routes, validation and error shape, so not part of the OpenAPI document (ADR-005).
   app.on(["GET", "POST"], "/api/auth/*", publicRoute(), (c) => handleAuth(c.req.raw));
 
-  app.post("/api/admin/invites", requirePermission("users.invite"), async (c) => {
-    const parsed = inviteBody.safeParse(await c.req.json().catch(() => undefined));
-    if (!parsed.success) {
-      const error: ApiError = {
-        code: "BAD_REQUEST",
-        message: "Invalid request body",
-        details: z.flattenError(parsed.error).fieldErrors,
-      };
-      return c.json(error, 400);
-    }
+  return app.openapi(inviteRoute(requirePermission), async (c) => {
     try {
-      const invite = await inviteUser({ ...parsed.data, actorId: c.get("user").id });
+      const invite = await inviteUser({ ...c.req.valid("json"), actorId: c.get("user").id });
       return c.json(
         {
           id: invite.id,
@@ -66,6 +79,4 @@ export function createAccessRoutes({
       return c.json(refused, 400);
     }
   });
-
-  return app;
 }

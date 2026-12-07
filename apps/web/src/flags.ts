@@ -1,5 +1,7 @@
 import { type WebFlagName, type WebFlags, webFlagsSchema } from "@smart-bet/contracts";
+import type { WebFlagsClient } from "@smart-bet/core/platform/flags";
 import { notFound } from "next/navigation";
+import { apiClient } from "./api-client.ts";
 import { webConfig } from "./config.ts";
 
 // The web app learns flag values only from the API's GET /flags; it has no flag env vars
@@ -14,6 +16,7 @@ export type FlagReader = { isOn(name: string): Promise<boolean> };
 type ReaderDeps = { apiUrl: string; fetch?: typeof fetch; now?: () => number };
 
 export function createFlagReader({ apiUrl, fetch: get = fetch, now = Date.now }: ReaderDeps) {
+  const client = apiClient<WebFlagsClient>(apiUrl, get);
   let cached: { at: number; values: WebFlags } | undefined;
   // Requests that arrive while GET /flags is in flight share it instead of each calling the API.
   let pending: Promise<WebFlags | undefined> | undefined;
@@ -23,12 +26,12 @@ export function createFlagReader({ apiUrl, fetch: get = fetch, now = Date.now }:
     // logs it, so a failure printed here can be matched with the API's log lines.
     const requestId = crypto.randomUUID();
     try {
-      const res = await get(new URL("/flags", apiUrl), {
-        cache: "no-store",
+      const res = await client.flags.$get(undefined, {
         headers: { "x-request-id": requestId },
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        init: { cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) },
       });
       if (!res.ok) throw new Error(`GET /flags answered ${res.status}`);
+      // Parsed even though typed: a malformed answer must count as every flag off, not crash.
       return webFlagsSchema.parse(await res.json());
     } catch (error) {
       console.error(`flags unavailable (requestId ${requestId}); every flag counts as off`, error);

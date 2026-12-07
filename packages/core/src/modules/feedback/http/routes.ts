@@ -1,8 +1,8 @@
-import { type ApiError, feedbackRequestSchema } from "@smart-bet/contracts";
-import { Hono, type MiddlewareHandler } from "hono";
+import { createRoute } from "@hono/zod-openapi";
+import { type ApiError, feedbackRequestSchema, feedbackResponseSchema } from "@smart-bet/contracts";
+import type { MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { validator } from "hono/validator";
-import { z } from "zod";
+import { createOpenApiRoutes, errorResponse, jsonContent } from "../../../platform/http/index.ts";
 import { asMiddleware, type Permission } from "../../access/index.ts";
 import { noEntitlement } from "../../entitlements/index.ts";
 import type { submitFeedback } from "../application/submit-feedback.ts";
@@ -23,35 +23,44 @@ export type FeedbackRoutesDeps = {
 
 const tooLarge: ApiError = { code: "PAYLOAD_TOO_LARGE", message: "Request body too large" };
 
-const validBody = validator("json", (value, c) => {
-  const parsed = feedbackRequestSchema.safeParse(value);
-  if (parsed.success) return parsed.data;
-  const error: ApiError = {
-    code: "BAD_REQUEST",
-    message: "Invalid request body",
-    details: z.flattenError(parsed.error).fieldErrors,
-  };
-  return c.json(error, 400);
-});
+const feedbackRoute = (requirePermission: FeedbackRoutesDeps["requirePermission"]) =>
+  createRoute({
+    method: "post",
+    path: PATH,
+    summary: "Send feedback from a beta tester",
+    // No entitlement: a user whose access has ended may still tell us about it.
+    middleware: [requirePermission("feedback.create"), noEntitlement()] as const,
+    request: { body: { required: true, content: jsonContent(feedbackRequestSchema) } },
+    responses: {
+      201: { description: "Feedback stored", content: jsonContent(feedbackResponseSchema) },
+      400: errorResponse("Invalid body"),
+      401: errorResponse("No session"),
+      403: errorResponse("Missing permission, or a write from another origin"),
+      404: errorResponse("Accounts are off"),
+      413: errorResponse("Body larger than 64 KiB"),
+      415: errorResponse("Body is not JSON"),
+    },
+  });
 
 // Write-only: there is deliberately no route that reads feedback back. The team reads it in the
 // database until the admin inbox (https://linear.app/smart-bet/issue/SMA-42) adds one.
-// Chained, so the typed Hono client can infer the route (ADR-003, "API Conventions").
+// The value openapi() returns carries the route types for the Hono client (ADR-003, "API
+// Conventions").
 export const createFeedbackRoutes = ({
   flagGate,
   sameOriginJson,
   requirePermission,
   submit,
-}: FeedbackRoutesDeps) =>
-  new Hono()
-    .use(
-      PATH,
-      asMiddleware(flagGate),
-      asMiddleware(sameOriginJson),
-      asMiddleware(bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => c.json(tooLarge, 413) })),
-    )
-    // No entitlement: a user whose access has ended may still tell us about it.
-    .post(PATH, requirePermission("feedback.create"), noEntitlement(), validBody, async (c) => {
-      const { id } = await submit({ authorId: c.get("user").id, request: c.req.valid("json") });
-      return c.json({ id }, 201);
-    });
+}: FeedbackRoutesDeps) => {
+  const app = createOpenApiRoutes();
+  app.use(
+    PATH,
+    asMiddleware(flagGate),
+    asMiddleware(sameOriginJson),
+    asMiddleware(bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => c.json(tooLarge, 413) })),
+  );
+  return app.openapi(feedbackRoute(requirePermission), async (c) => {
+    const { id } = await submit({ authorId: c.get("user").id, request: c.req.valid("json") });
+    return c.json({ id }, 201);
+  });
+};

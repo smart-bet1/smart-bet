@@ -124,3 +124,6 @@ export function createAccess({
 }
 
 export type Access = ReturnType<typeof createAccess>;
+
+/** The access routes' type, for the typed Hono client: `hc<AccessClient>(apiUrl)`. */
+export type AccessClient = Access["routes"];
