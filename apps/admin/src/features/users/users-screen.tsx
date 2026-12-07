@@ -42,14 +42,21 @@ import {
   screenReducer,
   writeFor,
 } from "./flow.ts";
-import { actionsFor, confirmedActions, lastDayOf, rowKey } from "./view.ts";
+import {
+  actionsFor,
+  confirmedActions,
+  isInvite,
+  lastDayOf,
+  rowKey,
+  type UserAction,
+} from "./view.ts";
 
 type Send = Dispatch<ScreenEvent>;
 
 const DIALOG_ACTIONS = { resendUserInvite, setLastDay, endAccess, blockUser, unblockUser };
 
 /** Ends or takes away something the user has: drawn as a destructive button. */
-const DESTRUCTIVE: ReadonlySet<string> = new Set(["endAccess", "block"]);
+const DESTRUCTIVE: ReadonlySet<UserAction> = new Set(["endAccess", "block"]);
 
 /** Runs a server action and reports it; a thrown action (admin server unreachable) as failed. */
 async function perform(send: Send, target: "invite" | "dialog", write: () => Promise<Outcome>) {
@@ -119,7 +126,7 @@ function useColumns(send: Send): readonly DataGridColumn<AdminUser>[] {
         value: (row) =>
           row.lastSignInAt
             ? formatInstant(row.lastSignInAt)
-            : row.status === "invited" || row.status === "expired"
+            : isInvite(row)
               ? ""
               : t("lastSignIn.never"),
         width: 180,

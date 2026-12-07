@@ -1,6 +1,6 @@
 import type { AdminUser } from "@smart-bet/contracts";
 import { describe, expect, it } from "vitest";
-import { actionsFor, lastDayOf, rowKey, todayUtc } from "./view.ts";
+import { actionsFor, isInvite, lastDayOf, rowKey, todayUtc } from "./view.ts";
 
 const row = (fields: Partial<AdminUser>): AdminUser => ({
   id: "u1",
@@ -38,6 +38,18 @@ describe("lastDayOf", () => {
   it("names an admin's access permanent and a missing date as none", () => {
     expect(lastDayOf(row({ role: "admin", accessUntil: null }))).toBe("permanent");
     expect(lastDayOf(row({ accessUntil: null }))).toBe("none");
+  });
+});
+
+describe("isInvite", () => {
+  it.each([
+    ["invited", true],
+    ["expired", true],
+    ["active", false],
+    ["accessEnded", false],
+    ["blocked", false],
+  ] as const)("%s → %s", (status, expected) => {
+    expect(isInvite(row({ status }))).toBe(expected);
   });
 });
 

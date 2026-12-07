@@ -20,6 +20,7 @@ describe("usersErrorKey", () => {
     [409, { code: "ACCESS_ALREADY_ENDED" }, "accessAlreadyEnded"],
     [409, { code: "ACCESS_CHANGE_CONFLICT" }, "accessChangeConflict"],
     [409, { code: "BLOCK_SELF" }, "blockSelf"],
+    [409, { code: "BLOCK_ADMIN" }, "blockAdmin"],
     [409, { code: "USER_ALREADY_BLOCKED" }, "userAlreadyBlocked"],
     [409, { code: "USER_NOT_BLOCKED" }, "userNotBlocked"],
     [409, { code: "SOMETHING_NEW" }, "unexpected"],
