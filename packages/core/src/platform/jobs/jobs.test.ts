@@ -119,6 +119,19 @@ describe("handleJobs", () => {
     });
   });
 
+  it("fails a job whose payload is null", async () => {
+    const { log } = captureLogs("worker", "silent");
+    const handler = vi.fn(async () => {});
+    const broken = { ...fakeJob({ payload: { matchId: "x" } }), data: { payload: null } };
+
+    const results = await handleJobs(log, ping, handler)([broken as unknown as Job<JobData<Ping>>]);
+
+    expect(handler).not.toHaveBeenCalled();
+    expect(results).toEqual([
+      { id: "job-1", status: "failed", output: { message: "job data has no payload" } },
+    ]);
+  });
+
   it("redacts the failure message it hands to pg-boss for storage", async () => {
     const { log } = captureLogs("worker", "silent");
     const results = await handleJobs(log, ping, async () => {

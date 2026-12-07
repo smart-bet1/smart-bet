@@ -48,8 +48,8 @@ it("settles each job of a real pg-boss batch on its own", async () => {
       .toEqual(["completed", "failed", "completed"]);
     expect(handled).toBe(3);
     expect((await state(failing))?.output).toEqual({ message: "no account for [Redacted]" });
-    await boss.offWork(job.name);
   } finally {
+    await boss.offWork(job.name);
     await boss.deleteQueue(job.name);
     await boss.stop();
   }

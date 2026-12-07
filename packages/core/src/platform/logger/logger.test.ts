@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { captureLogs } from "./capture.ts";
+import { redactString } from "./redact.ts";
 
 function capture(level: "info" | "warn" = "info") {
   const logs = captureLogs("test", level);
@@ -242,5 +243,79 @@ describe("redaction", () => {
     log.info("saving %s and %j", user, { token: "tok-j" });
     expect(raw()).not.toContain("obj-pw");
     expect(raw()).not.toContain("tok-j");
+  });
+
+  it.each([
+    ["single quotes", "Host=db;Password='p w';Port=5432", "Host=db;Password=[Redacted];Port=5432"],
+    ["double quotes", 'retry token="abc def" now', "retry token=[Redacted] now"],
+    [
+      "inspect output",
+      "got { q: 'https://h/p?token=abc' }",
+      "got { q: 'https://h/p?token=[Redacted]' }",
+    ],
+    ["a quoted pair", "args 'api_key=k1' ok", "args 'api_key=[Redacted]' ok"],
+  ])("censors a quoted or quote-bounded value whole (%s)", (_case, message, expected) => {
+    const { log, records } = capture();
+    log.info(message);
+    expect(records()[0]?.msg).toBe(expected);
+  });
+});
+
+describe("message formatting", () => {
+  it("keeps %% literal without arguments and turns it into % with them", () => {
+    const { log, records } = capture();
+    log.info("100%% done");
+    log.info("%d%% of %s", 50, "jobs");
+    expect(records().map((r) => r.msg)).toEqual(["100%% done", "50% of jobs"]);
+  });
+
+  it("appends and redacts arguments that have no placeholder", () => {
+    const { log, records } = capture();
+    // pino's types reject arguments without a placeholder; callers can still pass them.
+    const info = log.info.bind(log) as (...args: unknown[]) => void;
+    info("login failed", "fan@example.com", { password: "x-pw" });
+    expect(records()[0]?.msg).toBe("login failed [Redacted] { password: '[Redacted]' }");
+  });
+
+  it("prints %o as one-line JSON, like pino", () => {
+    const { log, records } = capture();
+    log.info("payload %o", { a: { b: [1, 2] }, token: "t-1" });
+    expect(records()[0]?.msg).toBe('payload {"a":{"b":[1,2]},"token":"[Redacted]"}');
+  });
+
+  it("prints an Error given to %s on one line, redacted", () => {
+    const { log, lines, records } = capture();
+    log.warn("retrying after %s", new Error("no account for fan@example.com"));
+    const msg = String(records()[0]?.msg);
+    expect(msg).toMatch(/^retrying after \{ type: 'Error', message: 'no account for \[Redacted\]'/);
+    expect(msg).not.toContain("\n");
+    expect(lines()).toHaveLength(1);
+  });
+
+  it("keeps a large object given to %s on one line", () => {
+    const { log, records } = capture();
+    const big = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`field${i}`, i]));
+    log.info("state %s", big);
+    expect(String(records()[0]?.msg)).not.toContain("\n");
+  });
+});
+
+describe("redaction cost", () => {
+  // A loose 100 ms budget: linear code takes a few ms here; the quadratic version took 0.3 s on
+  // the path and over 9 s on the 100k strings.
+  const inputs = [
+    ["a 100k-character word", "a".repeat(100_000)],
+    ["a 100k hex string", "0123456789abcdef".repeat(6_250)],
+    ["a 16 KB path", `/${"ab.cd-".repeat(2_731)}`],
+    ["100k of quote openers", ' a="'.repeat(25_000)],
+    ["100k of @ signs", "a@".repeat(50_000)],
+  ] as const;
+
+  it.each(inputs)("redacts %s in linear time", (_name, input) => {
+    const { log } = captureLogs("test", "info");
+    const started = performance.now();
+    redactString(input);
+    log.info({ path: input }, input);
+    expect(performance.now() - started).toBeLessThan(100);
   });
 });

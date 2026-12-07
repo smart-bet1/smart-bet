@@ -32,15 +32,23 @@ const SENSITIVE_KEY_PARTS = [
 ];
 const SENSITIVE_KEYS = new Set(["auth", "pass"]);
 
-// "%40" is "@" inside a URL-encoded query string.
-const EMAIL = /[\w.+%-]+(?:@|%40)[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/gi;
+// Every pattern below runs on untrusted text (paths, payloads), so each one may start only at
+// a boundary (a lookbehind or a delimiter) and every open-ended run is capped: no pattern can
+// rescan a long run from each position, which made the first version quadratic.
+
+// "%40" is "@" inside a URL-encoded query string. 64 is the RFC 5321 local-part limit.
+const EMAIL =
+  /(?<![\w.+%-])[\w.+%-]{1,64}(?:@|%40)[\w-]{1,63}(?:\.[\w-]{1,63}){0,8}\.[a-z]{2,24}(?![\w-])/gi;
 // scheme://user:password@host: the password part of a connection string.
-const URL_CREDENTIALS = /\b([a-z][\w+.-]*:\/\/)[^\s/:@]*:[^\s/@]*@/gi;
+const URL_CREDENTIALS = /(?<![\w+.-])([a-z][\w+.-]{0,31}:\/\/)[^\s/:@]{0,256}:[^\s/@]{0,256}@/gi;
 // An Authorization header value copied into a message.
-const AUTH_SCHEME = /\b(Bearer|Basic)\s+[\w.~+/=-]+/gi;
-// key=value in a query string (`?token=…&email=…`), a connection string (`Password=…;`) or
-// free text (`api_key=…`); the value is censored when the key is sensitive.
-const KEY_VALUE = /(^|[?&;\s])([^=&\s;?]+)=([^&\s#;]*)/g;
+const AUTH_SCHEME = /(?<![\w-])(Bearer|Basic)\s{1,8}[\w.~+/=-]{1,4096}/gi;
+// key=value in a query string (`?token=…&email=…`), a connection string (`Password=…;`), free
+// text (`api_key=…`) or a quoted string in inspect output; a quoted value is taken whole.
+// JSON-style `"password":"x"` and `password: x` in free text are not covered: log such data as
+// fields, where the key rule applies.
+const KEY_VALUE =
+  /(^|[?&;\s"'(,])([^=&\s;?"']{1,64})=("[^"\n]{0,256}"|'[^'\n]{0,256}'|[^&\s#;"']{0,4096})/g;
 const MAX_DEPTH = 10;
 
 export function isSensitiveKey(key: string): boolean {

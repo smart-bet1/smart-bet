@@ -1,4 +1,4 @@
-import { format } from "node:util";
+import { formatWithOptions } from "node:util";
 import pino from "pino";
 import type { LogLevel } from "../config/index.ts";
 import { redact, redactString } from "./redact.ts";
@@ -63,12 +63,20 @@ export function createLogger({ service, level, destination }: LoggerOptions): Lo
   return logger;
 }
 
+const SINGLE_LINE = { breakLength: Number.POSITIVE_INFINITY, compact: true } as const;
+
 /**
- * Interpolates `%s`, `%d`, `%j`, `%o` here rather than in pino, so the finished message is
- * redacted: a secret split across the template and an argument ("postgres://u:%s@db") is caught,
- * and an object argument is redacted before its text is taken.
+ * Interpolates here rather than in pino, so the finished message is redacted: a secret split
+ * across the template and an argument ("postgres://u:%s@db") is caught. Arguments are redacted
+ * first, so an object's fields are censored before its text is taken; the result is redacted
+ * again because only then can such a split secret be seen. Differences from pino:
+ * - `%o` and `%O` print JSON like `%j` (as pino does), not util.inspect output;
+ * - arguments without a placeholder are appended, as util.format does (pino drops them);
+ * - objects for `%s` print on one line via util.inspect; `%%` stays as is when there are no
+ *   arguments, as in pino.
  */
 function formatMessage(template: string, params: unknown[]): string {
   if (params.length === 0) return redactString(template);
-  return redactString(format(template, ...params.map(redact)));
+  const jsonTemplate = template.replace(/%%|%[oO]/g, (token) => (token === "%%" ? token : "%j"));
+  return redactString(formatWithOptions(SINGLE_LINE, jsonTemplate, ...params.map(redact)));
 }

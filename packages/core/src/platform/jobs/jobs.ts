@@ -74,16 +74,17 @@ export function handleJobs<T extends object>(
       let jobLog = log.child({ jobId: job.id, queue: job.name });
       const started = performance.now();
       try {
-        // A job sent outside sendJob can carry null or foreign data; it fails alone.
+        // A job sent outside sendJob can carry null or foreign data; it fails alone. A payload
+        // is always an object (sendJob's type), so null counts as missing too.
         const { payload, requestId } = job.data ?? ({} as Partial<JobData<T>>);
-        if (payload === undefined) throw new Error("job data has no payload");
-        const context: LogContext = {
+        if (payload == null) throw new Error("job data has no payload");
+        const context = {
           jobId: job.id,
           ...(requestId === undefined ? {} : { requestId }),
-        };
+        } satisfies LogContext;
         if (requestId !== undefined) jobLog = jobLog.child({ requestId });
         jobLog.info({ retryCount: job.retryCount }, "job started");
-        await handler(payload, { ...context, log: jobLog, jobId: job.id });
+        await handler(payload, { ...context, log: jobLog });
         jobLog.info({ durationMs: elapsed(started) }, "job completed");
         results.push({ id: job.id, status: "completed" });
       } catch (err) {

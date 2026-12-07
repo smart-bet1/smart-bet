@@ -53,7 +53,6 @@ it("an API request that enqueues a job yields API and worker lines with one requ
     expect(res.status).toBe(202);
     expect(res.headers.get("x-request-id")).toBe("it-req-1");
     await handled;
-    await boss.offWork(ping.name);
 
     const apiRecords = api.records();
     const workerRecords = worker.records();
@@ -73,6 +72,7 @@ it("an API request that enqueues a job yields API and worker lines with one requ
       db: "postgres://[Redacted]@db:5432/x",
     });
   } finally {
+    await boss.offWork(ping.name);
     await boss.deleteQueue(ping.name);
     await boss.stop();
   }
