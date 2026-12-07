@@ -10,7 +10,8 @@ taken. Plans and specs live in Linear, not here (see [AGENTS.md](AGENTS.md)).
 3. [adr/003-architecture-principles.md](adr/003-architecture-principles.md) — architecture principles (code structure, analytics correctness), amended by
    [adr/004-platform-code-and-flag-delivery.md](adr/004-platform-code-and-flag-delivery.md) (platform code, flags) and
    [adr/005-accounts-and-sessions.md](adr/005-accounts-and-sessions.md) (accounts, auth routes, mail); both ADR-003 and ADR-005 are amended by
-   [adr/006-access-expiry-and-entitlements.md](adr/006-access-expiry-and-entitlements.md) (access expiry, entitlements); ADR-003, ADR-004 and ADR-005 are amended by
+   [adr/006-access-expiry-and-entitlements.md](adr/006-access-expiry-and-entitlements.md) (access expiry, entitlements);
+   ADR-003, ADR-004, ADR-005 and ADR-006 are amended by
    [adr/007-admin-app.md](adr/007-admin-app.md) (the admin app on its own origin)
 4. [../AGENTS.md](../AGENTS.md) — how agents and humans work in this repo
 
