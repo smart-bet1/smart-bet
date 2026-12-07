@@ -160,6 +160,10 @@ upgrade makes it wrong. Until scoped files exist, rules go here:
 - TanStack Table 9 sorting: give a sortable column an `accessorFn` (or key) and set
   `sortDescFirst` explicitly, not rely on `enableSorting` alone — `getCanSort()` is false without
   an accessor, and the first direction is otherwise guessed from the first row's value.
+- Next.js 16 `next dev`: keep `agentRules: false` in `apps/web/next.config.ts`, not the default
+  — run by an AI agent (e2e tests included), it writes its own `apps/web/AGENTS.md`.
+- Playwright WebKit on macOS: press `Alt+Tab` to move focus to buttons, not `Tab` — it follows
+  Safari's default, where Tab skips buttons.
 
 ## Domain Principles
 
