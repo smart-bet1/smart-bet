@@ -1,6 +1,6 @@
 # ADR-005: Accounts, sessions and invites
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-07
 **Deciders:** Artsiom, Klim, Oleh (Smart Bet team)
 
