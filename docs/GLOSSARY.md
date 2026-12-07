@@ -58,9 +58,12 @@ implements; changing it needs an ADR (`docs/adr/TEMPLATE.md`).
 - **Drawdown** — the largest peak-to-trough fall of cumulative profit.
 - **Sample size** — the number of settled bets (for strategy and backtest results) or matches (for
   twins, corridor and trend frequencies) behind a rate; shown with every rate.
-- **Small sample** — a sample below the threshold at which a rate is flagged as unreliable. The
-  threshold is an open product question (`docs/product/vision.md`); until decided, code takes it as
-  a named configuration value, never a literal.
+- **Small sample** — a sample below the threshold at which a rate is flagged as unreliable. One
+  threshold applies to every sample, whether counted in bets or matches. It comes from the
+  `SMALL_SAMPLE_THRESHOLD` configuration value and is passed in as a parameter (ADR-004), never
+  written as a literal. Its v1 value is that variable's default
+  ([SMA-27](https://linear.app/smart-bet/issue/SMA-27)); whether it changes after the beta is an
+  open product question (`docs/product/vision.md`, "Open Product Questions").
 - **Confidence interval** — the range a rate is likely to lie in given its sample size. Method and
   level are an open product question; until decided, nothing in the UI claims a confidence.
 - **Bank / bankroll** (банк) — the money a user sets aside for betting.
