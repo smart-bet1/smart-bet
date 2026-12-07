@@ -27,6 +27,7 @@ const secret = "s".repeat(32);
 const production = {
   NODE_ENV: "production",
   WEB_ORIGIN: "https://app.example.com",
+  ADMIN_ORIGIN: "https://admin.example.com",
   AUTH_SECRET: secret,
 };
 
@@ -142,6 +143,7 @@ describe("parseAccessConfig", () => {
   it("applies defaults outside production", () => {
     expect(dev({})).toEqual({
       webOrigin: "http://localhost:3000",
+      adminOrigin: "http://127.0.0.1:3002",
       auth: defaultAuth,
       mail: { transport: "none" },
     });
@@ -151,6 +153,7 @@ describe("parseAccessConfig", () => {
     expect(
       dev({
         WEB_ORIGIN: "https://app.example.com/",
+        ADMIN_ORIGIN: "https://admin.example.com/",
         AUTH_SECRET: secret,
         AUTH_SESSION_TTL_SECONDS: "3600",
         AUTH_PASSWORD_MIN_LENGTH: "12",
@@ -164,6 +167,7 @@ describe("parseAccessConfig", () => {
       }),
     ).toEqual({
       webOrigin: "https://app.example.com",
+      adminOrigin: "https://admin.example.com",
       auth: {
         secret,
         sessionTtlSeconds: 3600,
@@ -181,7 +185,7 @@ describe("parseAccessConfig", () => {
 
   it("requires the web origin and the auth secret in production", () => {
     expect(() => parseAccessConfig({ NODE_ENV: "production" })).toThrow(
-      /WEB_ORIGIN: required in production.*\n {2}AUTH_SECRET: required in production/,
+      /WEB_ORIGIN: required in production.*\n {2}ADMIN_ORIGIN: required in production.*\n {2}AUTH_SECRET: required in production/,
     );
     expect(parseAccessConfig(production).webOrigin).toBe("https://app.example.com");
   });
@@ -197,6 +201,25 @@ describe("parseAccessConfig", () => {
       parseAccessConfig({ ...production, WEB_ORIGIN: "http://app.example.com" }),
     ).toThrow(/WEB_ORIGIN: expected https in production/);
   });
+
+  it("requires the admin origin in production, over https, on a host other than web's", () => {
+    const { ADMIN_ORIGIN: _, ...withoutAdmin } = production;
+    expect(() => parseAccessConfig(withoutAdmin)).toThrow(/ADMIN_ORIGIN: required in production/);
+    expect(() =>
+      parseAccessConfig({ ...production, ADMIN_ORIGIN: "http://admin.example.com" }),
+    ).toThrow(/ADMIN_ORIGIN: expected https in production/);
+    expect(() =>
+      parseAccessConfig({ ...production, ADMIN_ORIGIN: "https://app.example.com:8443" }),
+    ).toThrow(/ADMIN_ORIGIN: expected a host other than WEB_ORIGIN's in production/);
+    expect(parseAccessConfig(production).adminOrigin).toBe("https://admin.example.com");
+  });
+
+  it.each(["admin.example.com", "https://admin.example.com/path"])(
+    "rejects ADMIN_ORIGIN=%j",
+    (value) => {
+      expect(() => dev({ ADMIN_ORIGIN: value })).toThrow(/ADMIN_ORIGIN: expected/);
+    },
+  );
 
   it.each(["production", undefined])(
     "refuses to print emails to the log with NODE_ENV=%s",

@@ -24,6 +24,7 @@ export {
   hasPermission,
   type Permission,
   permissions,
+  permissionsOf,
   type Role,
   roles,
 } from "./domain/permissions.ts";
@@ -39,7 +40,7 @@ export { INVITE_INVALID } from "./infrastructure/better-auth.ts";
 
 export type AccessDeps = {
   db: Db;
-  config: Pick<AccessConfig, "auth" | "webOrigin">;
+  config: Pick<AccessConfig, "auth" | "webOrigin" | "adminOrigin">;
   flags: Flags;
   mailer: Mailer;
   log: Logger;
@@ -62,6 +63,7 @@ export function createAccess({
     db,
     config: config.auth,
     webOrigin: config.webOrigin,
+    adminOrigin: config.adminOrigin,
     mailer,
     log,
     now,
@@ -74,7 +76,7 @@ export function createAccess({
 
   const routes = createAccessRoutes({
     flagGate: requireFlag(flags, "accounts"),
-    webOrigin: config.webOrigin,
+    adminOrigin: config.adminOrigin,
     requirePermission,
     handleAuth: (request) => auth.handler(request),
     inviteUser: (input) => sendInvite(sendInviteDeps, { ...input, role: "user" }),
