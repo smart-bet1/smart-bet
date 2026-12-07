@@ -2,14 +2,12 @@
 
 import { Button, Field, FormMessage } from "@smart-bet/ui";
 import { postAuth } from "@smart-bet/web-platform";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useState } from "react";
 import { type AuthErrorKey, authErrorKey } from "./errors.ts";
 
 export function SignInForm() {
   const t = useTranslations("Access");
-  const router = useRouter();
   const [error, setError] = useState<AuthErrorKey | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -25,11 +23,15 @@ export function SignInForm() {
       },
       authErrorKey,
     );
-    setPending(false);
-    if (!result.ok) return setError(result.error);
+    if (!result.ok) {
+      setPending(false);
+      return setError(result.error);
+    }
+    // One full navigation, so the server renders the next page once and with the new cookie:
+    // replace() plus refresh() could render a refused sign-in page twice, ending a session the
+    // first render already ended, and the client router might replay "/" as a cached redirect.
     // The home page runs the admin check, which refuses a user who is not an admin.
-    router.replace("/");
-    router.refresh();
+    window.location.assign("/");
   };
 
   return (

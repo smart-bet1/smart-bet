@@ -18,6 +18,12 @@ const named = (name: string) =>
   files.filter((path) => new RegExp(`(?:^|/)${name}\\.[jt]sx?$`).test(path));
 const pages = named("page");
 const routes = named("route");
+const layouts = named("layout");
+
+/** Next renders a layout in parallel with its page, before the page's admin check can stop it. */
+const ALLOWED_LAYOUTS = ["layout.tsx"];
+const API_CALL =
+  /\b(?:apiClient|apiReadHeaders|apiRequest|checkAdmin|requireAdmin|readSession|getSession|fetch)\b/;
 
 // The function's body starts with the check: nothing renders or loads before it.
 const checkFirst = (declaration: string) =>
@@ -51,6 +57,17 @@ describe("admin pages", () => {
       expect(problems(sourceOf(page))).toEqual([]);
     },
   );
+
+  it("have no layout but the root one, and it asks the API nothing", () => {
+    expect(layouts).toEqual(ALLOWED_LAYOUTS);
+    for (const layout of layouts) expect(sourceOf(layout)).not.toMatch(API_CALL);
+  });
+
+  it("catches a layout that asks the API", () => {
+    for (const call of ["await getSession()", "apiClient<X>(url)", 'await fetch("/x")'])
+      expect(call).toMatch(API_CALL);
+    expect('import "@smart-bet/ui/globals.css";').not.toMatch(API_CALL);
+  });
 
   it("include no route handler other than the auth proxy", () => {
     expect(routes).toEqual(ALLOWED_ROUTES);

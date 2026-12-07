@@ -14,15 +14,17 @@ import { authErrorKey } from "./errors.ts";
  */
 export function EndSession() {
   const t = useTranslations("Access");
-  const [ended, setEnded] = useState(false);
+  const [state, setState] = useState<"pending" | "ended" | "failed">("pending");
   useEffect(() => {
     let mounted = true;
     void postAuth("sign-out", {}, authErrorKey).then((result) => {
-      if (mounted && result.ok) setEnded(true);
+      if (mounted) setState(result.ok ? "ended" : "failed");
     });
     return () => {
       mounted = false;
     };
   }, []);
-  return ended ? <FormMessage tone="info">{t("notices.sessionEnded")}</FormMessage> : null;
+  if (state === "ended") return <FormMessage tone="info">{t("notices.sessionEnded")}</FormMessage>;
+  if (state === "failed") return <FormMessage tone="error">{t("errors.unexpected")}</FormMessage>;
+  return null;
 }
