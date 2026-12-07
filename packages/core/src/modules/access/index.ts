@@ -3,12 +3,13 @@ import type { Db } from "../../platform/db/index.ts";
 import { type Flags, requireFlag } from "../../platform/flags/index.ts";
 import type { Logger } from "../../platform/logger/index.ts";
 import type { Mailer } from "../../platform/mail/index.ts";
-import { issueInvite, redeemInvite, sendInvite } from "./application/invites.ts";
-import type { Clock } from "./application/ports.ts";
+import { issueInvite, sendInvite } from "./application/invites.ts";
+import type { Clock, Random } from "./application/ports.ts";
+import { systemRandom } from "./application/tokens.ts";
 import type { Role } from "./domain/permissions.ts";
 import { createRequirePermission } from "./http/policy.ts";
 import { createAccessRoutes } from "./http/routes.ts";
-import { createAuth, sessionUserFrom } from "./infrastructure/better-auth.ts";
+import { createAuth, PASSWORD_MAX_LENGTH, sessionUserFrom } from "./infrastructure/better-auth.ts";
 import { createPrismaInviteStore } from "./infrastructure/prisma-invite-store.ts";
 
 // Access module: accounts, sessions, invites, roles and permissions (ADR-003, "Users, Access and
@@ -22,7 +23,13 @@ export {
   type Role,
   roles,
 } from "./domain/permissions.ts";
-export { publicRoute, type RoutePolicy, routePolicy } from "./http/policy.ts";
+export {
+  asMiddleware,
+  isMiddleware,
+  publicRoute,
+  type RoutePolicy,
+  routePolicy,
+} from "./http/policy.ts";
 export { INVITE_INVALID } from "./infrastructure/better-auth.ts";
 
 export type AccessDeps = {
@@ -32,6 +39,7 @@ export type AccessDeps = {
   mailer: Mailer;
   log: Logger;
   now?: Clock;
+  random?: Random;
 };
 
 export function createAccess({
@@ -41,21 +49,24 @@ export function createAccess({
   mailer,
   log,
   now = () => new Date(),
+  random = systemRandom,
 }: AccessDeps) {
   const store = createPrismaInviteStore(db);
-  const inviteDeps = { store, now, ttlSeconds: config.auth.inviteTtlSeconds };
+  const inviteDeps = { store, now, random, ttlSeconds: config.auth.inviteTtlSeconds };
   const auth = createAuth({
     db,
     config: config.auth,
     webOrigin: config.webOrigin,
     mailer,
     log,
-    redeemInvite: (input) => redeemInvite(inviteDeps, input),
+    now,
+    random,
   });
   const requirePermission = createRequirePermission(sessionUserFrom(auth));
 
   const routes = createAccessRoutes({
     flagGate: requireFlag(flags, "accounts"),
+    webOrigin: config.webOrigin,
     requirePermission,
     handleAuth: (request) => auth.handler(request),
     inviteUser: ({ email, actorId }) =>
@@ -71,13 +82,18 @@ export function createAccess({
    */
   const createAccount = async (input: { email: string; password: string; role: Role }) => {
     // Checked before the invite exists, so a typo does not leave an unused invite behind.
-    if (input.password.length < config.auth.passwordMinLength)
-      throw new Error(`Password must be at least ${config.auth.passwordMinLength} characters`);
+    const { length } = input.password;
+    if (length < config.auth.passwordMinLength || length > PASSWORD_MAX_LENGTH)
+      throw new Error(
+        `Password must be ${config.auth.passwordMinLength} to ${PASSWORD_MAX_LENGTH} characters`,
+      );
     const { token } = await issueInvite(inviteDeps, { ...input, actorId: null });
-    // inviteToken is read by the user-creation hook, so it is not part of Better Auth's body type.
+    // inviteToken is read by the invite hooks, so it is not part of Better Auth's body type.
     const body = { email: input.email, password: input.password, name: "", inviteToken: token };
-    const { user } = await auth.api.signUpEmail({ body });
-    return { id: user.id, email: user.email };
+    const created = await auth.api.signUpEmail({ body });
+    // Sign-up also signs in; nobody will use that session, so it is ended at once.
+    if (created.token) await (await auth.$context).internalAdapter.deleteSession(created.token);
+    return { id: created.user.id, email: created.user.email };
   };
 
   return { routes, requirePermission, createAccount };

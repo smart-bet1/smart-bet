@@ -34,16 +34,4 @@ export const createPrismaInviteStore = (db: Db): InviteStore => ({
       where: { tokenHash },
       select: { id: true, email: true, role: true, expiresAt: true, usedAt: true },
     }),
-
-  markUsed: async (id, at, audit) =>
-    db.$transaction(async (tx) => {
-      // The usedAt condition makes the claim atomic: of two concurrent requests, one updates.
-      const { count } = await tx.invite.updateMany({
-        where: { id, usedAt: null },
-        data: { usedAt: at },
-      });
-      if (count === 0) return false;
-      await tx.auditRecord.create({ data: auditData(audit) });
-      return true;
-    }),
 });

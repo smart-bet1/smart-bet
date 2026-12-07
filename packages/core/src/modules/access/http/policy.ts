@@ -28,6 +28,18 @@ const tag = (handler: MiddlewareHandler, policy: RoutePolicy): Tagged =>
 export const routePolicy = (handler: unknown): RoutePolicy | undefined =>
   typeof handler === "function" && POLICY in handler ? (handler as Tagged)[POLICY] : undefined;
 
+const MIDDLEWARE = Symbol("middleware");
+
+/**
+ * Marks a handler registered with `use` (method ALL) as middleware, not a route: the route-policy
+ * test refuses any other ALL entry without a policy.
+ */
+export const asMiddleware = (handler: MiddlewareHandler): MiddlewareHandler =>
+  Object.assign(handler, { [MIDDLEWARE]: true });
+
+export const isMiddleware = (handler: unknown): boolean =>
+  typeof handler === "function" && MIDDLEWARE in handler;
+
 /** Marks a route as callable without a session. */
 export const publicRoute = (): MiddlewareHandler =>
   tag(async (_c, next) => next(), { kind: "public" });

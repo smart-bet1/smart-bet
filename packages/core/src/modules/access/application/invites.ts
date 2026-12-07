@@ -1,15 +1,15 @@
-import { randomUUID } from "node:crypto";
 import type { Mailer } from "../../../platform/mail/index.ts";
 import { canRegisterWith, inviteExpiresAt, normalizeEmail } from "../domain/invite.ts";
 import type { Role } from "../domain/permissions.ts";
 import { inviteMail } from "./mails.ts";
-import type { Clock, InviteStore } from "./ports.ts";
-import { generateToken, hashToken } from "./tokens.ts";
+import type { Clock, InviteLookup, InviteRedemptionStore, InviteStore, Random } from "./ports.ts";
+import { hashToken, systemRandom } from "./tokens.ts";
 
 export type InviteDeps = {
   store: InviteStore;
   now: Clock;
   ttlSeconds: number;
+  random?: Random;
 };
 
 export type IssueInviteInput = { email: string; role: Role; actorId: string | null };
@@ -17,9 +17,10 @@ export type IssueInviteInput = { email: string; role: Role; actorId: string | nu
 /** Creates an invite and returns its token. The token exists only in this return value. */
 export async function issueInvite(deps: InviteDeps, input: IssueInviteInput) {
   const now = deps.now();
-  const token = generateToken();
+  const random = deps.random ?? systemRandom;
+  const token = random.token();
   const invite = {
-    id: randomUUID(),
+    id: random.id(),
     email: normalizeEmail(input.email),
     role: input.role,
     expiresAt: inviteExpiresAt(now, deps.ttlSeconds),
@@ -53,18 +54,31 @@ export async function sendInvite(deps: SendInviteDeps, input: IssueInviteInput) 
 export const inviteLink = (webOrigin: string, token: string): string =>
   `${webOrigin}/invite?token=${encodeURIComponent(token)}`;
 
+type InviteInput = { token: string; email: string };
+
+/** Whether the token is a usable invite for this address; uses nothing up. */
+export async function checkInvite(
+  deps: { store: InviteLookup; now: Clock },
+  input: InviteInput,
+): Promise<boolean> {
+  const invite = await deps.store.findByTokenHash(hashToken(input.token));
+  return invite !== null && canRegisterWith(invite, input.email, deps.now());
+}
+
 /**
- * Called while an account is being created: uses up the invite and returns the role it grants,
- * or null when the token is unknown, used, expired or meant for another address.
+ * Called while an account is being created, inside its transaction: uses up the invite, writes
+ * the audit record and returns the role it grants, or null when the token is unknown, used,
+ * expired or meant for another address.
  */
 export async function redeemInvite(
-  deps: Pick<InviteDeps, "store" | "now">,
-  input: { token: string; email: string },
+  deps: { store: InviteRedemptionStore; now: Clock },
+  input: InviteInput,
 ): Promise<Role | null> {
   const now = deps.now();
   const invite = await deps.store.findByTokenHash(hashToken(input.token));
   if (!invite || !canRegisterWith(invite, input.email, now)) return null;
-  const used = await deps.store.markUsed(invite.id, now, {
+  if (!(await deps.store.markUsed(invite.id, now))) return null;
+  await deps.store.appendAudit({
     actorId: null,
     action: "invite.used",
     targetType: "invite",
@@ -72,5 +86,5 @@ export async function redeemInvite(
     before: { usedAt: null },
     after: { usedAt: now.toISOString(), role: invite.role },
   });
-  return used ? invite.role : null;
+  return invite.role;
 }

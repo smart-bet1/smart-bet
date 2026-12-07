@@ -1,16 +1,22 @@
 import { randomBytes } from "node:crypto";
-import { betterAuth } from "better-auth";
+import { type BetterAuthPlugin, betterAuth, getCurrentAdapter } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { APIError } from "better-auth/api";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import type { AuthConfig, RateLimitRule } from "../../../platform/config/index.ts";
 import type { Db } from "../../../platform/db/index.ts";
 import type { Logger } from "../../../platform/logger/index.ts";
 import type { Mailer } from "../../../platform/mail/index.ts";
+import { checkInvite, redeemInvite } from "../application/invites.ts";
 import { resetPasswordMail } from "../application/mails.ts";
-import type { Role, SessionUser } from "../application/ports.ts";
+import type { Clock, Random, SessionUser } from "../application/ports.ts";
 import { isRole } from "../domain/permissions.ts";
+import { adapterInviteLookup, adapterInviteRedemptionStore } from "./better-auth-invite-store.ts";
+import { inviteSchema } from "./invite-schema.ts";
 
 export const AUTH_BASE_PATH = "/api/auth";
+
+/** Better Auth's own limit, not configurable; checked early by the operator CLI. */
+export const PASSWORD_MAX_LENGTH = 128;
 
 export type AuthDeps = {
   db: Db;
@@ -18,8 +24,8 @@ export type AuthDeps = {
   webOrigin: string;
   mailer: Mailer;
   log: Logger;
-  /** Uses up the invite for this address and returns the role it grants, or null. */
-  redeemInvite: (input: { token: string; email: string }) => Promise<Role | null>;
+  now: Clock;
+  random: Random;
 };
 
 export const INVITE_INVALID = {
@@ -29,7 +35,66 @@ export const INVITE_INVALID = {
 
 const rule = ({ windowSeconds, max }: RateLimitRule) => ({ window: windowSeconds, max });
 
-export function createAuth({ db, config, webOrigin, mailer, log, redeemInvite }: AuthDeps) {
+const inviteFrom = (body: unknown) => {
+  const { inviteToken, email } = (body ?? {}) as { inviteToken?: unknown; email?: unknown };
+  return typeof inviteToken === "string" && typeof email === "string"
+    ? { token: inviteToken, email }
+    : null;
+};
+
+/**
+ * Invite-only sign-up. The before-hook answers INVITE_INVALID for every request without a usable
+ * invite, before Better Auth looks the address up, so sign-up cannot reveal which addresses have
+ * accounts. The user-creation hook then uses the invite up inside the sign-up transaction.
+ */
+const invites = ({ now, random }: Pick<AuthDeps, "now" | "random">) =>
+  ({
+    id: "smart-bet-invites",
+    schema: inviteSchema,
+    hooks: {
+      before: [
+        {
+          matcher: (context) => context.path === "/sign-up/email",
+          handler: createAuthMiddleware(async (ctx) => {
+            const invite = inviteFrom(ctx.body);
+            const usable =
+              invite !== null &&
+              (await checkInvite({ store: adapterInviteLookup(ctx.context.adapter), now }, invite));
+            if (!usable) throw new APIError("FORBIDDEN", INVITE_INVALID);
+          }),
+        },
+      ],
+    },
+    init: () => ({
+      options: {
+        databaseHooks: {
+          user: {
+            create: {
+              // Runs for every user creation, so it denies by default. Sign-up runs in a
+              // transaction, and getCurrentAdapter returns the adapter bound to it.
+              before: async (user, context) => {
+                const invite = inviteFrom({ ...context?.body, email: user.email });
+                const adapter = context ? await getCurrentAdapter(context.context.adapter) : null;
+                const role =
+                  invite && adapter
+                    ? await redeemInvite(
+                        { store: adapterInviteRedemptionStore(adapter, random), now },
+                        invite,
+                      )
+                    : null;
+                if (!role) throw new APIError("FORBIDDEN", INVITE_INVALID);
+                return { data: { ...user, role } };
+              },
+            },
+          },
+        },
+      },
+    }),
+  }) satisfies BetterAuthPlugin;
+
+const LOG_LEVELS = new Set(["debug", "info", "warn", "error"]);
+
+export function createAuth({ db, config, webOrigin, mailer, log, now, random }: AuthDeps) {
   return betterAuth({
     appName: "Smart Bet",
     // The browser reaches the API through the web app's /api/auth proxy, so links and the trusted
@@ -39,11 +104,14 @@ export function createAuth({ db, config, webOrigin, mailer, log, redeemInvite }:
     // Without a configured secret (development and tests only; config requires one in production)
     // sessions simply do not survive a restart.
     secret: config.secret ?? randomBytes(32).toString("base64url"),
+    // Sign-up writes the user, its credentials, its session and the used invite in one transaction.
     database: prismaAdapter(db, { provider: "postgresql", transaction: true }),
     emailAndPassword: {
       enabled: true,
       minPasswordLength: config.passwordMinLength,
       resetPasswordTokenExpiresIn: config.resetTokenTtlSeconds,
+      // A reset ends every session, so a stolen session does not outlive the new password.
+      revokeSessionsOnPasswordReset: true,
       // Better Auth's own link goes through a redirect endpoint; the web page takes the token.
       sendResetPassword: async ({ user, token }) => {
         const link = `${webOrigin}/reset-password?token=${encodeURIComponent(token)}`;
@@ -57,21 +125,7 @@ export function createAuth({ db, config, webOrigin, mailer, log, redeemInvite }:
         role: { type: "string", required: false, defaultValue: "user", input: false },
       },
     },
-    databaseHooks: {
-      user: {
-        create: {
-          // Sign-up is open in Better Auth's sense, but every account needs a valid invite: this
-          // hook runs for every user creation and denies by default.
-          before: async (user, context) => {
-            const token: unknown = context?.body?.inviteToken;
-            const role =
-              typeof token === "string" ? await redeemInvite({ token, email: user.email }) : null;
-            if (!role) throw new APIError("FORBIDDEN", INVITE_INVALID);
-            return { data: { ...user, role } };
-          },
-        },
-      },
-    },
+    plugins: [invites({ now, random })],
     rateLimit: {
       // Better Auth enables it only in production by default; tests must see the same behaviour.
       enabled: true,
@@ -87,7 +141,11 @@ export function createAuth({ db, config, webOrigin, mailer, log, redeemInvite }:
       // Better Auth logs emails at info level ("Sign-up attempt for existing email"); our logger
       // redacts them, and warn keeps the noise down.
       level: "warn",
-      log: (level, message, ...args) => log[level]({ args }, `better-auth: ${message}`),
+      log: (level, message, ...args) => {
+        // Better Auth also has "success"; anything pino does not know is logged as info.
+        const target = LOG_LEVELS.has(level) ? level : "info";
+        log[target]({ args }, `better-auth: ${message}`);
+      },
     },
   });
 }

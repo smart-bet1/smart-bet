@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { hasPermission, INVITE_INVALID, routePolicy } from "@smart-bet/core";
 import { loadConfigOrExit } from "@smart-bet/core/platform/config";
-import { afterAll, describe, expect, it } from "vitest";
-import { createTestApp, WEB_ORIGIN } from "./test-access.ts";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createTestApp, NOW, WEB_ORIGIN } from "./test-access.ts";
 
 const databaseUrl = loadConfigOrExit().databaseUrl;
 const { app, db, access, mails } = createTestApp({ databaseUrl });
@@ -14,16 +14,33 @@ const PASSWORD = "correct horse battery";
 const newIp = () => `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 250) + 1).join(".")}`;
 const newEmail = () => `${randomUUID()}@example.com`;
 
-type Call = { ip?: string; cookie?: string; body?: unknown; method?: string };
+type Call = {
+  ip?: string;
+  cookie?: string;
+  body?: unknown;
+  method?: string;
+  origin?: string;
+  contentType?: string;
+};
 
-const call = (path: string, { ip = newIp(), cookie, body, method = "POST" }: Call = {}) =>
+const call = (
+  path: string,
+  {
+    ip = newIp(),
+    cookie,
+    body,
+    method = "POST",
+    origin = WEB_ORIGIN,
+    contentType = "application/json",
+  }: Call = {},
+) =>
   app.request(path, {
     method,
     headers: {
-      "content-type": "application/json",
+      "content-type": contentType,
       "x-forwarded-for": ip,
       // Better Auth checks the origin of every request that carries cookies.
-      origin: WEB_ORIGIN,
+      origin,
       ...(cookie ? { cookie } : {}),
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -64,8 +81,17 @@ const adminEmail = newEmail();
 const userEmail = newEmail();
 await access.createAccount({ email: adminEmail, password: PASSWORD, role: "admin" });
 await access.createAccount({ email: userEmail, password: PASSWORD, role: "user" });
+const operatorSessions = await db.session.count({
+  where: { user: { email: { in: [adminEmail, userEmail] } } },
+});
 const adminCookie = await sessionCookie(adminEmail);
 const userCookie = await sessionCookie(userEmail);
+
+describe("the operator command", () => {
+  it("leaves no session behind", () => {
+    expect(operatorSessions).toBe(0);
+  });
+});
 
 describe("registration needs a valid invite", () => {
   it("fails without an invite and creates no user", async () => {
@@ -117,10 +143,22 @@ describe("registration needs a valid invite", () => {
   it("fails with an expired invite", async () => {
     const email = newEmail();
     const token = await inviteAs(adminCookie, email);
-    await db.invite.updateMany({ where: { email }, data: { expiresAt: new Date(Date.now() - 1) } });
+    // The invite clock is fixed at NOW; an invite expiring at that moment is expired.
+    await db.invite.updateMany({ where: { email }, data: { expiresAt: NOW } });
 
     const res = await signUp(email, token);
     expect(res.status).toBe(403);
+  });
+
+  it("does not reveal whether an address has an account", async () => {
+    const res = await signUp(userEmail);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: INVITE_INVALID.code });
+
+    const otherInvite = await inviteAs(adminCookie, newEmail());
+    const withOtherInvite = await signUp(userEmail, otherInvite);
+    expect(withOtherInvite.status).toBe(403);
+    expect(await withOtherInvite.json()).toMatchObject({ code: INVITE_INVALID.code });
   });
 
   it("does not let the sign-up body choose a role", async () => {
@@ -133,6 +171,42 @@ describe("registration needs a valid invite", () => {
     // The invite decides the role; a role in the body is ignored.
     expect(res.status).toBe(200);
     expect((await db.user.findUniqueOrThrow({ where: { email } })).role).toBe("user");
+  });
+});
+
+describe("an account that fails to be created", () => {
+  // Makes the credentials insert fail for these addresses, after the user row is written in the
+  // same sign-up transaction.
+  beforeAll(async () => {
+    await db.$executeRawUnsafe(`
+      CREATE OR REPLACE FUNCTION test_fail_account() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF EXISTS (SELECT 1 FROM "user" WHERE id = NEW.user_id AND email LIKE 'rollback-%') THEN
+          RAISE EXCEPTION 'forced failure';
+        END IF;
+        RETURN NEW;
+      END $$`);
+    await db.$executeRawUnsafe(`
+      CREATE OR REPLACE TRIGGER test_fail_account BEFORE INSERT ON account
+      FOR EACH ROW EXECUTE FUNCTION test_fail_account()`);
+  });
+  afterAll(async () => {
+    await db.$executeRawUnsafe("DROP TRIGGER IF EXISTS test_fail_account ON account");
+    await db.$executeRawUnsafe("DROP FUNCTION IF EXISTS test_fail_account()");
+  });
+
+  it("leaves the invite unused and unaudited", async () => {
+    const email = `rollback-${randomUUID()}@example.com`;
+    const token = await inviteAs(adminCookie, email);
+
+    const res = await signUp(email, token);
+    expect(res.status).toBeGreaterThanOrEqual(400);
+
+    expect(await db.user.findUnique({ where: { email } })).toBeNull();
+    const invite = await db.invite.findFirstOrThrow({ where: { email } });
+    expect(invite.usedAt).toBeNull();
+    const audit = await db.auditRecord.findMany({ where: { targetId: invite.id } });
+    expect(audit.map((record) => record.action)).toEqual(["invite.created"]);
   });
 });
 
@@ -158,6 +232,24 @@ describe("admin routes", () => {
   it.each(adminRoutes)("$method $path answers 401 without a session", async ({ method, path }) => {
     const res = await call(path, { method, body: {} });
     expect(res.status).toBe(401);
+  });
+
+  it("refuses a write from another origin", async () => {
+    const res = await call("/api/admin/invites", {
+      cookie: adminCookie,
+      origin: "https://evil.example",
+      body: { email: newEmail() },
+    });
+    expect(res.status).toBe(403);
+  });
+
+  it("refuses a body that is not JSON", async () => {
+    const res = await call("/api/admin/invites", {
+      cookie: adminCookie,
+      contentType: "text/plain",
+      body: { email: newEmail() },
+    });
+    expect(res.status).toBe(415);
   });
 
   it("rejects an invalid invite body in the standard error shape", async () => {
@@ -214,9 +306,14 @@ describe("password reset", () => {
     expect(link.startsWith(`${WEB_ORIGIN}/reset-password?token=`)).toBe(true);
     const token = new URL(link).searchParams.get("token");
 
+    const before = await sessionCookie(email);
     const newPassword = "another long password";
     const reset = await call("/api/auth/reset-password", { body: { token, newPassword } });
     expect(reset.status).toBe(200);
+
+    // A session from before the reset has ended.
+    const old = await call("/api/auth/get-session", { method: "GET", cookie: before });
+    expect(await old.json()).toBeNull();
     expect((await signIn(email, PASSWORD)).status).toBe(401);
     expect((await signIn(email, newPassword)).status).toBe(200);
   });

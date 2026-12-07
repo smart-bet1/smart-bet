@@ -23,9 +23,12 @@ export const testAuthConfig: AuthConfig = {
   },
 };
 
+/** The invite clock in tests (ADR-003, "Testing": fixed clock). */
+export const NOW = new Date("2026-12-07T12:00:00Z");
+
 type Options = { databaseUrl: string; accounts?: boolean; now?: () => Date };
 
-export function createTestApp({ databaseUrl, accounts = true, now }: Options) {
+export function createTestApp({ databaseUrl, accounts = true, now = () => NOW }: Options) {
   const db = createDb(databaseUrl);
   const log = createLogger({ service: "api", level: "silent" });
   const flags = createFlags(flagList, { accounts });
@@ -36,7 +39,7 @@ export function createTestApp({ databaseUrl, accounts = true, now }: Options) {
     flags,
     mailer: { send: async (mail) => void mails.push(mail) },
     log,
-    ...(now ? { now } : {}),
+    now,
   });
   const app = createApp({ flags, log, access });
   return { app, db, access, mails };

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Invite } from "../domain/invite.ts";
-import { issueInvite, redeemInvite, sendInvite } from "./invites.ts";
-import type { AuditEntry, InviteStore, NewInvite } from "./ports.ts";
+import { checkInvite, issueInvite, redeemInvite, sendInvite } from "./invites.ts";
+import type { AuditEntry, InviteRedemptionStore, InviteStore, NewInvite } from "./ports.ts";
 import { hashToken } from "./tokens.ts";
 
 const now = new Date("2026-12-07T12:00:00Z");
@@ -9,25 +9,31 @@ const now = new Date("2026-12-07T12:00:00Z");
 const memoryStore = () => {
   const invites = new Map<string, NewInvite>();
   const audit: AuditEntry[] = [];
-  const store: InviteStore = {
+  const store: InviteStore & InviteRedemptionStore = {
     create: async (invite, entry) => {
       invites.set(invite.id, invite);
       audit.push(entry);
     },
     findByTokenHash: async (hash) =>
       [...invites.values()].find((invite) => invite.tokenHash === hash) ?? null,
-    markUsed: async (id, at, entry) => {
+    markUsed: async (id, at) => {
       const invite = invites.get(id);
       if (!invite || invite.usedAt) return false;
       invites.set(id, { ...invite, usedAt: at });
-      audit.push(entry);
       return true;
     },
+    appendAudit: async (entry) => void audit.push(entry),
   };
   return { store, invites, audit };
 };
 
-const deps = (store: InviteStore) => ({ store, now: () => now, ttlSeconds: 3600 });
+const random = { token: () => "fixed-token", id: () => "invite-1" };
+const deps = <S extends InviteStore>(store: S) => ({
+  store,
+  now: () => now,
+  ttlSeconds: 3600,
+  random,
+});
 
 describe("issueInvite", () => {
   it("stores only the token hash, a normalized email and an audit record", async () => {
@@ -106,5 +112,20 @@ describe("redeemInvite", () => {
     expect(
       await redeemInvite(deps(expired.store), { token: expired.token, email: "ann@example.com" }),
     ).toBeNull();
+  });
+});
+
+describe("checkInvite", () => {
+  it("accepts a usable invite without using it up", async () => {
+    const { store, invites } = memoryStore();
+    const { invite, token } = await issueInvite(deps(store), {
+      email: "ann@example.com",
+      role: "user",
+      actorId: null,
+    });
+
+    expect(await checkInvite(deps(store), { token, email: "ann@example.com" })).toBe(true);
+    expect(await checkInvite(deps(store), { token, email: "bob@example.com" })).toBe(false);
+    expect(invites.get(invite.id)?.usedAt).toBeNull();
   });
 });

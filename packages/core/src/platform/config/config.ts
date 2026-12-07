@@ -61,7 +61,9 @@ const baseSchema = z.object({
   // Default 10 is the v1 decision in https://linear.app/smart-bet/issue/SMA-27.
   SMALL_SAMPLE_THRESHOLD: positiveInt().default(10),
   LOG_LEVEL: z.enum(logLevels, `expected one of ${logLevels.join(", ")}`).default("info"),
-  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  // No default: an unset NODE_ENV counts as production, so a forgotten variable can only make the
+  // checks stricter. `pnpm dev` and the test runner set it.
+  NODE_ENV: z.enum(["development", "test", "production"]).optional(),
   ...authSchema,
 });
 
@@ -109,18 +111,25 @@ export function parseConfig<L extends FlagList>(env: Env, list: L): Config<keyof
 
   const base = baseSchema
     .superRefine((values, ctx) => {
-      if (values.NODE_ENV !== "production") return;
-      // Production must say where the web app is and how cookies are signed, and must never print
-      // email links (they carry tokens) to the logs.
+      if (values.NODE_ENV !== undefined && values.NODE_ENV !== "production") return;
+      // Production must say where the web app is and how cookies are signed, must serve cookies
+      // over https, and must never print email links (they carry tokens).
+      const inProduction = `in production (NODE_ENV=production or unset)`;
       for (const name of ["WEB_ORIGIN", "AUTH_SECRET"] as const) {
         if (values[name] === undefined)
-          ctx.addIssue({ code: "custom", path: [name], message: "required in production" });
+          ctx.addIssue({ code: "custom", path: [name], message: `required ${inProduction}` });
       }
+      if (values.WEB_ORIGIN?.startsWith("http:"))
+        ctx.addIssue({
+          code: "custom",
+          path: ["WEB_ORIGIN"],
+          message: `expected https ${inProduction}`,
+        });
       if (values.MAIL_TRANSPORT === "log")
         ctx.addIssue({
           code: "custom",
           path: ["MAIL_TRANSPORT"],
-          message: '"log" is not allowed in production',
+          message: `"log" is not allowed ${inProduction}`,
         });
     })
     .superRefine((values, ctx) => {
@@ -142,7 +151,7 @@ export function parseConfig<L extends FlagList>(env: Env, list: L): Config<keyof
 
   const values = base.data;
   return {
-    environment: values.NODE_ENV,
+    environment: values.NODE_ENV ?? "production",
     apiPort: values.API_PORT,
     databaseUrl: values.DATABASE_URL,
     smallSampleThreshold: values.SMALL_SAMPLE_THRESHOLD,

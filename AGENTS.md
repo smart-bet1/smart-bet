@@ -145,6 +145,10 @@ upgrade makes it wrong. Until scoped files exist, rules go here:
   proxies it resolves no IP, and every client shares one rate-limit bucket.
 - Better Auth 1.7 invite-only sign-up: deny in `databaseHooks.user.create.before`, not with
   `emailAndPassword.disableSignUp` — that flag also blocks the server-side `auth.api.signUpEmail`.
+- Better Auth 1.7 writes that must commit with a new account: in `databaseHooks`, write through
+  `getCurrentAdapter(ctx.context.adapter)` (models declared as plugin `schema`, Prisma adapter
+  with `transaction: true`), not a separate Prisma client — that commits outside sign-up's
+  transaction.
 - Better Auth Prisma adapter: keep Prisma model names equal to Better Auth's (`User`,
   `RateLimit`) and rename tables with `@@map`, not the models — the adapter looks up
   `prisma.user`, `prisma.rateLimit` by Better Auth's names.

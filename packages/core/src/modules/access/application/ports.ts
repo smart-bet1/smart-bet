@@ -19,15 +19,23 @@ export type AuditEntry = {
 
 export type NewInvite = Invite & { tokenHash: string; createdById: string | null };
 
-export type InviteStore = {
+export type InviteLookup = {
+  findByTokenHash: (tokenHash: string) => Promise<Invite | null>;
+};
+
+export type InviteStore = InviteLookup & {
   /** Stores the invite and its audit record in one transaction. */
   create: (invite: NewInvite, audit: AuditEntry) => Promise<void>;
-  findByTokenHash: (tokenHash: string) => Promise<Invite | null>;
-  /**
-   * Marks the invite used and writes the audit record in one transaction, only if nobody used it
-   * first. Returns false when another request won the race.
-   */
-  markUsed: (id: string, at: Date, audit: AuditEntry) => Promise<boolean>;
+};
+
+/**
+ * Used while an account is being created, bound to that account's transaction: the invite is
+ * used up and audited if and only if the account is created.
+ */
+export type InviteRedemptionStore = InviteLookup & {
+  /** Marks the invite used unless another request already did; false when it lost the race. */
+  markUsed: (id: string, at: Date) => Promise<boolean>;
+  appendAudit: (entry: AuditEntry) => Promise<void>;
 };
 
 /** The signed-in user as far as authorization is concerned. */
@@ -36,5 +44,8 @@ export type SessionUser = { id: string; role: Role };
 export type GetSessionUser = (headers: Headers) => Promise<SessionUser | null>;
 
 export type Clock = () => Date;
+
+/** Random values: invite tokens and record IDs. A port so tests can fix them. */
+export type Random = { token: () => string; id: () => string };
 
 export type { Role };

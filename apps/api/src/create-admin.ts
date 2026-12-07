@@ -23,7 +23,8 @@ async function readPassword(): Promise<string> {
   const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: tty });
   if (tty) {
     process.stdout.write("Password: ");
-    // Echo nothing while the password is typed.
+    // readline has no public "hide input" option; replacing its internal _writeToOutput is the
+    // usual workaround, so the typed password is never echoed. The prompt was written above.
     (rl as unknown as { _writeToOutput: (s: string) => void })._writeToOutput = () => {};
   }
   const password = await rl.question("");

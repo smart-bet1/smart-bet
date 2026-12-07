@@ -6,10 +6,9 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.ts";
+import { errorHandler } from "./request-context.ts";
 
 const noAccess = { routes: new Hono() };
-
-import { errorHandler } from "./request-context.ts";
 
 function setup() {
   const api = captureLogs("api");

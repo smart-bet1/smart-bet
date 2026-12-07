@@ -131,7 +131,8 @@ ALTER TABLE "session" ADD CONSTRAINT "session_user_id_fkey" FOREIGN KEY ("user_i
 -- AddForeignKey
 ALTER TABLE "account" ADD CONSTRAINT "account_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "user"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
--- The audit log is append-only (ADR-003, "Users, Access and Billing"): reject edits and deletes.
+-- The audit log is append-only (ADR-003, "Users, Access and Billing"): reject edits, deletes and
+-- TRUNCATE (which skips row triggers).
 CREATE FUNCTION "audit_record_append_only"() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   RAISE EXCEPTION 'audit_record is append-only';
@@ -141,3 +142,7 @@ $$;
 CREATE TRIGGER "audit_record_append_only"
   BEFORE UPDATE OR DELETE ON "audit_record"
   FOR EACH ROW EXECUTE FUNCTION "audit_record_append_only"();
+
+CREATE TRIGGER "audit_record_no_truncate"
+  BEFORE TRUNCATE ON "audit_record"
+  FOR EACH STATEMENT EXECUTE FUNCTION "audit_record_append_only"();

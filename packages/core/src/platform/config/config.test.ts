@@ -6,9 +6,10 @@ const list = {
 } as const;
 
 const databaseUrl = "postgres://u:p@localhost:5432/db";
-// DATABASE_URL is required, so every case sets it unless it tests that variable.
+// DATABASE_URL is required, so every case sets it unless it tests that variable. Cases run as
+// development unless they set NODE_ENV: an unset NODE_ENV counts as production.
 const parse = (env: Record<string, string>) =>
-  parseConfig({ DATABASE_URL: databaseUrl, ...env }, list);
+  parseConfig({ DATABASE_URL: databaseUrl, NODE_ENV: "development", ...env }, list);
 
 const defaultAuth = {
   secret: undefined,
@@ -96,16 +97,34 @@ describe("parseConfig", () => {
 
   it("requires the web origin and the auth secret in production", () => {
     expect(() => parse({ NODE_ENV: "production" })).toThrow(
-      /WEB_ORIGIN: required in production\n {2}AUTH_SECRET: required in production/,
+      /WEB_ORIGIN: required in production.*\n {2}AUTH_SECRET: required in production/,
     );
     expect(parse(production)).toMatchObject({ environment: "production" });
   });
 
-  it("refuses to print emails to the log in production", () => {
-    expect(() => parse({ ...production, MAIL_TRANSPORT: "log" })).toThrow(
-      /MAIL_TRANSPORT: "log" is not allowed in production/,
+  it("treats an unset NODE_ENV as production", () => {
+    const unset = { DATABASE_URL: databaseUrl };
+    expect(() => parseConfig(unset, list)).toThrow(/AUTH_SECRET: required in production/);
+    const { NODE_ENV: _, ...rest } = production;
+    expect(parseConfig({ ...unset, ...rest }, list)).toMatchObject({ environment: "production" });
+  });
+
+  it("requires an https web origin in production", () => {
+    expect(() => parse({ ...production, WEB_ORIGIN: "http://app.example.com" })).toThrow(
+      /WEB_ORIGIN: expected https in production/,
     );
   });
+
+  it.each(["production", undefined])(
+    "refuses to print emails to the log with NODE_ENV=%s",
+    (nodeEnv) => {
+      const { NODE_ENV: _, ...rest } = production;
+      const env = { DATABASE_URL: databaseUrl, ...rest, MAIL_TRANSPORT: "log" };
+      expect(() => parseConfig(nodeEnv ? { ...env, NODE_ENV: nodeEnv } : env, list)).toThrow(
+        /MAIL_TRANSPORT: "log" is not allowed in production/,
+      );
+    },
+  );
 
   it("requires a mail transport while accounts are on, so emails are never dropped", () => {
     expect(() => parse({ FLAG_ACCOUNTS: "true" })).toThrow(
