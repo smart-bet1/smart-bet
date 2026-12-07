@@ -2,6 +2,21 @@
 // Exports what apps use; deep imports (./components/*, ./lib/*) reach the rest.
 export { Badge } from "./components/badge.tsx";
 export { Button } from "./components/button.tsx";
+export {
+  DataGrid,
+  type DataGridCellTone,
+  type DataGridColumn,
+  type DataGridFilter,
+  type DataGridFilterValue,
+  type DataGridFilterValues,
+  type DataGridLabels,
+  type DataGridPagination,
+  type DataGridProps,
+  type DataGridSelectOption,
+  type DataGridSorting,
+  type DateRangeFilterValue,
+} from "./components/data-grid.tsx";
+export { DensityToggle } from "./components/density-toggle.tsx";
 export { HistoryNote } from "./components/history-note.tsx";
 export { Rate, type RateProps, type RateTone } from "./components/rate.tsx";
 export { type RateCard, RateCardGrid } from "./components/rate-card-grid.tsx";
@@ -14,4 +29,5 @@ export {
   TableRow,
 } from "./components/table.tsx";
 export { ThemeToggle } from "./components/theme-toggle.tsx";
+export { type Density, densityInitScript } from "./data-grid/density.ts";
 export { themeInitScript } from "./theme/theme.ts";

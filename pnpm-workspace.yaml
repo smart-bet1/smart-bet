@@ -19,3 +19,8 @@ allowBuilds:
   "@prisma/engines": true
   "@swc/core": false
   prisma: true
+
+# Agent skills bundled in packages stay off; the repository keeps its own in .agents/skills.
+permissions:
+  "@tanstack/react-table":
+    skills: false

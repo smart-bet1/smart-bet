@@ -138,6 +138,13 @@ upgrade makes it wrong. Until scoped files exist, rules go here:
   throwing — a throw from a batch handler fails every job in the batch.
 - pino 10 `redact`: walk the value yourself (`platform/logger`) for keys at any depth, not
   `redact` paths — paths are fixed-depth and case-sensitive, so `user.Email` slips through.
+- pnpm 12 permissions: decide a package's pending request (e.g. the agent skills it ships) with
+  `pnpm approve '<pkg>'` or `'!<pkg>'`, which records it under `permissions` in
+  `pnpm-workspace.yaml`, not by leaving it pending — every install then reports it as awaiting
+  approval.
+- TanStack Table 9 sorting: give a sortable column an `accessorFn` (or key) and set
+  `sortDescFirst` explicitly, not rely on `enableSorting` alone — `getCanSort()` is false without
+  an accessor, and the first direction is otherwise guessed from the first row's value.
 
 ## Domain Principles
 
