@@ -9,6 +9,10 @@ describe("hasPermission", () => {
   it("does not let a user invite", () => {
     expect(hasPermission("user", "users.invite")).toBe(false);
   });
+
+  it("lets a user send feedback", () => {
+    expect(hasPermission("user", "feedback.create")).toBe(true);
+  });
 });
 
 describe("isRole", () => {

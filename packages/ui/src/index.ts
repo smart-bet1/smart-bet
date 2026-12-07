@@ -17,9 +17,20 @@ export {
   type DateRangeFilterValue,
 } from "./components/data-grid.tsx";
 export { DensityToggle } from "./components/density-toggle.tsx";
+export {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "./components/dialog.tsx";
 export { HistoryNote } from "./components/history-note.tsx";
 export { Input } from "./components/input.tsx";
 export { Label } from "./components/label.tsx";
+export { NativeSelect, NativeSelectOption } from "./components/native-select.tsx";
 export { Rate, type RateProps, type RateTone } from "./components/rate.tsx";
 export { type RateCard, RateCardGrid } from "./components/rate-card-grid.tsx";
 export {
@@ -30,6 +41,7 @@ export {
   TableHeader,
   TableRow,
 } from "./components/table.tsx";
+export { Textarea } from "./components/textarea.tsx";
 export { ThemeToggle } from "./components/theme-toggle.tsx";
 export { type Density, densityInitScript } from "./data-grid/density.ts";
 export { themeInitScript } from "./theme/theme.ts";

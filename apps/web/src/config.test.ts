@@ -9,7 +9,15 @@ describe("parseWebConfig", () => {
       apiUrl: "http://localhost:3001",
       clientIp: { kind: "local" },
       isDevelopment: true,
+      appVersion: "unknown",
     });
+  });
+
+  it("reads APP_VERSION", () => {
+    expect(parseWebConfig({ ...dev, APP_VERSION: "1.2.0+abc1234" }).appVersion).toBe(
+      "1.2.0+abc1234",
+    );
+    expect(() => parseWebConfig({ ...dev, APP_VERSION: "1.2 beta" })).toThrow(/APP_VERSION/);
   });
 
   it("requires API_URL in production and names it", () => {
@@ -67,6 +75,7 @@ describe("parseWebConfig", () => {
       apiUrl: "https://api.example.test",
       clientIp: { kind: "header", name: "x-real-ip" },
       isDevelopment: false,
+      appVersion: "unknown",
     });
   });
 

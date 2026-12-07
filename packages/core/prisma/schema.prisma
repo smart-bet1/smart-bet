@@ -128,3 +128,46 @@ model AuditRecord {
   @@index([targetType, targetId])
   @@map("audit_record")
 }
+
+// --- feedback module (packages/core/src/modules/feedback) ---
+
+enum FeedbackCategory {
+  bug
+  idea
+  data
+
+  @@map("feedback_category")
+}
+
+enum FeedbackStatus {
+  new
+  in_progress
+  done
+
+  @@map("feedback_status")
+}
+
+// What a beta tester reported, with what the team needs to rebuild their view. The author is a
+// plain ID, not a foreign key: feedback outlives the account. The URL never holds secret query
+// parameters (packages/contracts/src/feedback.ts drops them before anything is stored).
+model Feedback {
+  id         String            @id @default(uuid()) @db.Uuid
+  authorId   String            @map("author_id")
+  text       String
+  category   FeedbackCategory?
+  status     FeedbackStatus    @default(new)
+  url        String
+  filters    Json
+  theme      String
+  appVersion String            @map("app_version")
+  // Set when the URL or the filter state was cut to fit the limits.
+  truncated  Boolean           @default(false) @map("context_truncated")
+  // By the tester's clock; createdAt is the server's.
+  clientTime DateTime          @map("client_time") @db.Timestamptz(3)
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([status, createdAt])
+  @@index([authorId])
+  @@map("feedback")
+}

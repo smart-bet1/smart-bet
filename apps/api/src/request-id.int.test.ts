@@ -38,7 +38,12 @@ it("an API request that enqueues a job yields API and worker lines with one requ
     );
 
     // Test-only route: the API has no real job yet.
-    const app = createApp({ flags: createFlags(flagList, {}), log: api.log, access: noAccess });
+    const app = createApp({
+      flags: createFlags(flagList, {}),
+      log: api.log,
+      access: noAccess,
+      feedback: noAccess,
+    });
     app.post("/enqueue", async (c) => {
       const jobId = await sendJob(
         boss,

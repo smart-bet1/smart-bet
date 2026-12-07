@@ -14,6 +14,7 @@
     "@smart-bet/analytics": "workspace:*",
     "@smart-bet/contracts": "workspace:*",
     "@smart-bet/ui": "workspace:*",
+    "hono": "4.13.23",
     "next": "16.4.6",
     "next-intl": "4.15.1",
     "react": "19.3.1",
@@ -22,6 +23,7 @@
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
+    "@smart-bet/core": "workspace:*",
     "@tailwindcss/postcss": "4.3.5",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0"

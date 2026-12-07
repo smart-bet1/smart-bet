@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { getTranslations } from "next-intl/server";
 import { webConfig } from "../../../../config.ts";
+import { DevFeedbackButton } from "../dev-feedback-button.tsx";
 import { GridDemo, type GridDemoMode } from "./grid-demo.tsx";
 
 // Development-only showcase of the data grid: both themes, both densities, and a 1,000-row grid.
@@ -56,6 +57,7 @@ export default async function DevUiGridPage({
       </header>
       <p className="text-muted-foreground text-sm">{t("randomNote")}</p>
       <GridDemo mode={mode} />
+      <DevFeedbackButton />
     </main>
   );
 }

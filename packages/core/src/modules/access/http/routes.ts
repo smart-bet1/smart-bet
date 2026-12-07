@@ -1,6 +1,7 @@
 import type { ApiError } from "@smart-bet/contracts";
 import { Hono, type MiddlewareHandler } from "hono";
 import { z } from "zod";
+import { sameOriginJson } from "../../../platform/http/index.ts";
 import type { Permission } from "../domain/permissions.ts";
 import { asMiddleware, publicRoute } from "./policy.ts";
 
@@ -20,30 +21,6 @@ export type AccessRoutesDeps = {
 };
 
 const inviteBody = z.object({ email: z.email() });
-
-const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
-
-const unsupportedMediaType: ApiError = {
-  code: "UNSUPPORTED_MEDIA_TYPE",
-  message: "Send the body as application/json",
-};
-
-const crossOrigin: ApiError = { code: "FORBIDDEN", message: "Cross-origin request refused" };
-
-/**
- * Admin routes authenticate with the session cookie, so a write must name the web origin and
- * carry JSON: a cross-site page can post a form without asking, but a JSON request needs a CORS
- * preflight, which the API never grants. Hono's csrf() is not used: it checks form bodies only.
- */
-const sameOriginJson =
-  (webOrigin: string): MiddlewareHandler =>
-  async (c, next) => {
-    if (SAFE_METHODS.has(c.req.method)) return next();
-    if (c.req.header("origin") !== webOrigin) return c.json(crossOrigin, 403);
-    const type = c.req.header("content-type") ?? "";
-    if (!/^application\/json\b/i.test(type)) return c.json(unsupportedMediaType, 415);
-    return next();
-  };
 
 export function createAccessRoutes({
   flagGate,
