@@ -107,9 +107,9 @@ upgrade makes it wrong. Until scoped files exist, rules go here:
 - Node type stripping (api, worker, packages): import relative files with the `.ts` extension
   and use only erasable syntax (no `enum`, `namespace`, parameter properties), not `.js`
   specifiers — Node runs the source directly and `erasableSyntaxOnly` enforces it.
-- Next.js 16 instrumentation: to stop startup on bad config, exit in a Node-only file imported
-  behind a literal `process.env.NEXT_RUNTIME === "nodejs"` check, not by throwing from
-  `register()` — Next logs the error and keeps serving 500s.
+- Next.js 16 instrumentation (web, admin): to stop startup on bad config, exit in a Node-only
+  file imported behind a literal `process.env.NEXT_RUNTIME === "nodejs"` check, not by throwing
+  from `register()` — Next logs the error and keeps serving 500s.
 - Zod 4 `z.url()`: pass `protocol` (e.g. `/^https?$/`), not a bare `z.url()` — it accepts any
   scheme, so `api:3001` passes.
 - Tailwind CSS 4 in this workspace: keep `@source "../"` in `packages/ui/src/styles/globals.css`,
@@ -142,9 +142,9 @@ upgrade makes it wrong. Until scoped files exist, rules go here:
   `redact` paths — paths are fixed-depth and case-sensitive, so `user.Email` slips through.
 - Better Auth 1.7 `rateLimit`: set `enabled: true` and `storage: "database"` explicitly, not
   rely on the defaults — it is off outside production and kept in process memory.
-- Better Auth 1.7 client IP: set `advanced.ipAddress.ipAddressHeaders` to the one header web
-  sets (`FORWARDED_CLIENT_IP_HEADER`), not the default `x-forwarded-for` — a proxy that appends
-  to it leaves several entries, which resolve to no IP, and every client shares one bucket.
+- Better Auth 1.7 client IP: set `advanced.ipAddress.ipAddressHeaders` to the one header web and
+  admin set (`FORWARDED_CLIENT_IP_HEADER`), not the default `x-forwarded-for` — a proxy that
+  appends to it leaves several entries, which resolve to no IP, and every client shares one bucket.
 - Better Auth 1.7 invite-only sign-up: deny in `databaseHooks.user.create.before`, not with
   `emailAndPassword.disableSignUp` — that flag also blocks the server-side `auth.api.signUpEmail`.
 - Better Auth 1.7 writes that must commit with a new account: in `databaseHooks`, write through
@@ -164,8 +164,9 @@ upgrade makes it wrong. Until scoped files exist, rules go here:
 - TanStack Table 9 sorting: give a sortable column an `accessorFn` (or key) and set
   `sortDescFirst` explicitly, not rely on `enableSorting` alone — `getCanSort()` is false without
   an accessor, and the first direction is otherwise guessed from the first row's value.
-- Next.js 16 `next dev`: keep `agentRules: false` in `apps/web/next.config.ts`, not the default
-  — run by an AI agent (e2e tests included), it writes its own `apps/web/AGENTS.md`.
+- Next.js 16 `next dev`: keep `agentRules: false` in `apps/web/next.config.ts` and
+  `apps/admin/next.config.ts`, not the default — run by an AI agent (e2e tests included), it
+  writes its own `AGENTS.md` into the app.
 - Playwright WebKit on macOS: press `Alt+Tab` to move focus to buttons, not `Tab` — it follows
   Safari's default, where Tab skips buttons.
 - @hono/zod-openapi 1.x: build route apps with `createOpenApiRoutes()` (`platform/http`), not a

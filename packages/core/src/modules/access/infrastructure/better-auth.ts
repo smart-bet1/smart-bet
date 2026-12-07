@@ -153,7 +153,7 @@ export function createAuth({
         "/request-password-reset": rule(config.rateLimit.passwordReset),
       },
     },
-    // Rate limits count per client address, read only from the header the web app sets. Never
+    // Rate limits count per client address, read only from the header the frontends set. Never
     // x-forwarded-for: a proxy in front of the API could append to it and merge every client.
     advanced: { ipAddress: { ipAddressHeaders: [FORWARDED_CLIENT_IP_HEADER] } },
     telemetry: { enabled: false },

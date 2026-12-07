@@ -49,7 +49,7 @@ export const createApp = ({ flags, log, access, entitlements, feedback }: AppDep
     (c) => c.json({ status: "ok" as const }, 200),
   );
 
-  // Public: no auth, because the API is reachable only through the web app, never from the
+  // Public: no auth, because the API is reachable only through web and admin, never from the
   // internet (docs/adr/005-accounts-and-sessions.md). Built once, on the first request.
   let document: ReturnType<typeof app.getOpenAPI31Document> | undefined;
   app.openapi(
