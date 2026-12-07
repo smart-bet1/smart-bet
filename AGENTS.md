@@ -83,10 +83,11 @@ scripts and checkers rather than in prose.
 ## Architecture
 
 `docs/adr/003-architecture-principles.md`, as amended by
-`docs/adr/004-platform-code-and-flag-delivery.md` and `docs/adr/005-accounts-and-sessions.md`,
-governs code structure: where modules and platform code live, layers, analytics correctness
-(`asOf`), jobs, API, AI, frontend, feature flags, accounts. Read all three before adding a module,
-a job, an endpoint, a flag or analytics code.
+`docs/adr/004-platform-code-and-flag-delivery.md`, `docs/adr/005-accounts-and-sessions.md` and
+`docs/adr/006-access-expiry-and-entitlements.md`, governs code structure: where modules and
+platform code live, layers, analytics correctness (`asOf`), jobs, API, AI, frontend, feature
+flags, accounts, access expiry. Read all four before adding a module, a job, an endpoint, a flag
+or analytics code.
 
 An ADR is binding for new code unless it is Deprecated or Superseded; read an amended ADR with
 the ADRs that amend it (`docs/adr/TEMPLATE.md`, "Status and lifecycle").
