@@ -10,12 +10,35 @@ const databaseUrl = "postgres://u:p@localhost:5432/db";
 const parse = (env: Record<string, string>) =>
   parseConfig({ DATABASE_URL: databaseUrl, ...env }, list);
 
+const defaultAuth = {
+  secret: undefined,
+  sessionTtlSeconds: 604_800,
+  passwordMinLength: 8,
+  resetTokenTtlSeconds: 3_600,
+  inviteTtlSeconds: 604_800,
+  rateLimit: {
+    signIn: { windowSeconds: 10, max: 3 },
+    passwordReset: { windowSeconds: 60, max: 3 },
+  },
+};
+
+const secret = "s".repeat(32);
+const production = {
+  NODE_ENV: "production",
+  WEB_ORIGIN: "https://app.example.com",
+  AUTH_SECRET: secret,
+};
+
 describe("parseConfig", () => {
   it("applies defaults when only the required variable is set", () => {
     expect(parse({})).toEqual({
+      environment: "development",
       apiPort: 3001,
       databaseUrl,
       smallSampleThreshold: 10,
+      webOrigin: "http://localhost:3000",
+      auth: defaultAuth,
+      mail: { transport: "none" },
       flags: { newBacktestEngine: false },
     });
   });
@@ -32,14 +55,73 @@ describe("parseConfig", () => {
         API_PORT: "4000",
         DATABASE_URL: "postgresql://other:secret@db.internal:6543/smartbet",
         SMALL_SAMPLE_THRESHOLD: "30",
+        NODE_ENV: "test",
+        WEB_ORIGIN: "https://app.example.com/",
+        AUTH_SECRET: secret,
+        AUTH_SESSION_TTL_SECONDS: "3600",
+        AUTH_PASSWORD_MIN_LENGTH: "12",
+        AUTH_RESET_TOKEN_TTL_SECONDS: "900",
+        AUTH_INVITE_TTL_SECONDS: "86400",
+        AUTH_RATE_LIMIT_SIGN_IN_WINDOW_SECONDS: "30",
+        AUTH_RATE_LIMIT_SIGN_IN_MAX: "5",
+        AUTH_RATE_LIMIT_RESET_WINDOW_SECONDS: "120",
+        AUTH_RATE_LIMIT_RESET_MAX: "2",
+        MAIL_TRANSPORT: "log",
         FLAG_NEW_BACKTEST_ENGINE: "true",
       }),
     ).toEqual({
+      environment: "test",
       apiPort: 4000,
       databaseUrl: "postgresql://other:secret@db.internal:6543/smartbet",
       smallSampleThreshold: 30,
+      webOrigin: "https://app.example.com",
+      auth: {
+        secret,
+        sessionTtlSeconds: 3600,
+        passwordMinLength: 12,
+        resetTokenTtlSeconds: 900,
+        inviteTtlSeconds: 86400,
+        rateLimit: {
+          signIn: { windowSeconds: 30, max: 5 },
+          passwordReset: { windowSeconds: 120, max: 2 },
+        },
+      },
+      mail: { transport: "log" },
       flags: { newBacktestEngine: true },
     });
+  });
+
+  it("requires the web origin and the auth secret in production", () => {
+    expect(() => parse({ NODE_ENV: "production" })).toThrow(
+      /WEB_ORIGIN: required in production\n {2}AUTH_SECRET: required in production/,
+    );
+    expect(parse(production)).toMatchObject({ environment: "production" });
+  });
+
+  it("refuses to print emails to the log in production", () => {
+    expect(() => parse({ ...production, MAIL_TRANSPORT: "log" })).toThrow(
+      /MAIL_TRANSPORT: "log" is not allowed in production/,
+    );
+  });
+
+  it("requires a mail transport while accounts are on, so emails are never dropped", () => {
+    expect(() => parse({ FLAG_ACCOUNTS: "true" })).toThrow(
+      /MAIL_TRANSPORT: required while FLAG_ACCOUNTS=true/,
+    );
+  });
+
+  it.each(["app.example.com", "ftp://app.example.com", "https://app.example.com/path"])(
+    "rejects WEB_ORIGIN=%j",
+    (value) => {
+      expect(() => parse({ WEB_ORIGIN: value })).toThrow(/WEB_ORIGIN: expected/);
+    },
+  );
+
+  it("rejects a short AUTH_SECRET without echoing it", () => {
+    expect(() => parse({ AUTH_SECRET: "too-short" })).toThrow(
+      /AUTH_SECRET: expected at least 32 characters/,
+    );
+    expect(() => parse({ AUTH_SECRET: "too-short" })).not.toThrow(/too-short/);
   });
 
   it("treats an empty value as unset", () => {

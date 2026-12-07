@@ -13,6 +13,37 @@ const positiveInt = (max = Number.MAX_SAFE_INTEGER) =>
     .transform(Number)
     .pipe(z.number().max(max, `expected at most ${max}`));
 
+const origin = z
+  .url({ protocol: /^https?$/, error: "expected an http(s) origin", abort: true })
+  .refine((value) => new URL(value).origin === value.replace(/\/$/, ""), {
+    error: "expected an origin: scheme, host and port, no path",
+  })
+  .transform((value) => new URL(value).origin);
+
+// Access module settings (packages/core/src/modules/access). Defaults marked "Better Auth" are
+// that library's own defaults; the rest are product decisions recorded in
+// https://linear.app/smart-bet/issue/SMA-32.
+const authSchema = {
+  // Origin of the web app: links in emails point here and Better Auth trusts it for cookies.
+  WEB_ORIGIN: origin.optional(),
+  // Signs session cookies. Required in production; elsewhere a random one per process is used.
+  AUTH_SECRET: z.string().min(32, "expected at least 32 characters").optional(),
+  AUTH_SESSION_TTL_SECONDS: positiveInt().default(604_800), // Better Auth: 7 days
+  AUTH_PASSWORD_MIN_LENGTH: positiveInt(128).default(8), // Better Auth
+  AUTH_RESET_TOKEN_TTL_SECONDS: positiveInt().default(3_600), // Better Auth: 1 hour
+  AUTH_INVITE_TTL_SECONDS: positiveInt().default(604_800), // 7 days
+  AUTH_RATE_LIMIT_SIGN_IN_WINDOW_SECONDS: positiveInt().default(10), // Better Auth
+  AUTH_RATE_LIMIT_SIGN_IN_MAX: positiveInt().default(3), // Better Auth
+  AUTH_RATE_LIMIT_RESET_WINDOW_SECONDS: positiveInt().default(60), // Better Auth
+  AUTH_RATE_LIMIT_RESET_MAX: positiveInt().default(3), // Better Auth
+  // "log" prints emails, links included, to the console: development only. Unset means no
+  // transport, and sending fails. The real provider comes with
+  // https://linear.app/smart-bet/issue/SMA-10.
+  MAIL_TRANSPORT: z.enum(["log"], 'expected "log" or unset').optional(),
+};
+
+const DEV_WEB_ORIGIN = "http://localhost:3000";
+
 const baseSchema = z.object({
   API_PORT: positiveInt(65535).default(3001),
   DATABASE_URL: z.url({
@@ -25,6 +56,8 @@ const baseSchema = z.object({
   // Below this many bets or matches a rate is flagged as a small sample (GLOSSARY, "Small sample").
   // Default 10 is the v1 decision in https://linear.app/smart-bet/issue/SMA-27.
   SMALL_SAMPLE_THRESHOLD: positiveInt().default(10),
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  ...authSchema,
 });
 
 const flagValue = z
@@ -32,10 +65,27 @@ const flagValue = z
   .transform((value) => value === "true")
   .default(false);
 
+export type RateLimitRule = { windowSeconds: number; max: number };
+
+export type AuthConfig = {
+  /** Undefined outside production when unset; the access module then uses a random one. */
+  secret: string | undefined;
+  sessionTtlSeconds: number;
+  passwordMinLength: number;
+  resetTokenTtlSeconds: number;
+  inviteTtlSeconds: number;
+  rateLimit: { signIn: RateLimitRule; passwordReset: RateLimitRule };
+};
+
 export type Config<N extends string = FlagName> = {
+  environment: "development" | "test" | "production";
   apiPort: number;
   databaseUrl: string;
   smallSampleThreshold: number;
+  /** Origin of the web app, e.g. https://app.example.com. */
+  webOrigin: string;
+  auth: AuthConfig;
+  mail: { transport: "log" | "none" };
   /** Flag values from env; platform/flags resolves them. */
   flags: Readonly<Record<N, boolean>>;
 };
@@ -51,7 +101,32 @@ export function parseConfig<L extends FlagList>(env: Env, list: L): Config<keyof
     Object.fromEntries(Object.keys(list).map((name) => [flagEnvName(name), flagValue])),
   );
 
-  const base = baseSchema.safeParse(input);
+  const base = baseSchema
+    .superRefine((values, ctx) => {
+      if (values.NODE_ENV !== "production") return;
+      // Production must say where the web app is and how cookies are signed, and must never print
+      // email links (they carry tokens) to the logs.
+      for (const name of ["WEB_ORIGIN", "AUTH_SECRET"] as const) {
+        if (values[name] === undefined)
+          ctx.addIssue({ code: "custom", path: [name], message: "required in production" });
+      }
+      if (values.MAIL_TRANSPORT === "log")
+        ctx.addIssue({
+          code: "custom",
+          path: ["MAIL_TRANSPORT"],
+          message: '"log" is not allowed in production',
+        });
+    })
+    .superRefine((values, ctx) => {
+      // Accounts send invite and reset emails; without a transport they would be dropped.
+      if (input[flagEnvName("accounts")] === "true" && values.MAIL_TRANSPORT === undefined)
+        ctx.addIssue({
+          code: "custom",
+          path: ["MAIL_TRANSPORT"],
+          message: `required while ${flagEnvName("accounts")}=true`,
+        });
+    })
+    .safeParse(input);
   const flagValues = flagSchema.safeParse(input);
   if (!base.success || !flagValues.success) {
     const issues = [...(base.error?.issues ?? []), ...(flagValues.error?.issues ?? [])];
@@ -59,11 +134,31 @@ export function parseConfig<L extends FlagList>(env: Env, list: L): Config<keyof
     throw new ConfigError(`Invalid configuration:\n${lines.join("\n")}`);
   }
 
-  const { API_PORT, DATABASE_URL, SMALL_SAMPLE_THRESHOLD } = base.data;
+  const values = base.data;
   return {
-    apiPort: API_PORT,
-    databaseUrl: DATABASE_URL,
-    smallSampleThreshold: SMALL_SAMPLE_THRESHOLD,
+    environment: values.NODE_ENV,
+    apiPort: values.API_PORT,
+    databaseUrl: values.DATABASE_URL,
+    smallSampleThreshold: values.SMALL_SAMPLE_THRESHOLD,
+    webOrigin: values.WEB_ORIGIN ?? DEV_WEB_ORIGIN,
+    auth: {
+      secret: values.AUTH_SECRET,
+      sessionTtlSeconds: values.AUTH_SESSION_TTL_SECONDS,
+      passwordMinLength: values.AUTH_PASSWORD_MIN_LENGTH,
+      resetTokenTtlSeconds: values.AUTH_RESET_TOKEN_TTL_SECONDS,
+      inviteTtlSeconds: values.AUTH_INVITE_TTL_SECONDS,
+      rateLimit: {
+        signIn: {
+          windowSeconds: values.AUTH_RATE_LIMIT_SIGN_IN_WINDOW_SECONDS,
+          max: values.AUTH_RATE_LIMIT_SIGN_IN_MAX,
+        },
+        passwordReset: {
+          windowSeconds: values.AUTH_RATE_LIMIT_RESET_WINDOW_SECONDS,
+          max: values.AUTH_RATE_LIMIT_RESET_MAX,
+        },
+      },
+    },
+    mail: { transport: values.MAIL_TRANSPORT ?? "none" },
     flags: Object.fromEntries(
       Object.keys(list).map((name) => [name, flagValues.data[flagEnvName(name)] === true]),
     ) as Record<keyof L & string, boolean>,
