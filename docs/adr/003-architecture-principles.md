@@ -1,6 +1,7 @@
 # ADR-003: Architecture principles
 
-**Status:** Accepted, amended by [ADR-004](004-platform-code-and-flag-delivery.md)
+**Status:** Accepted, amended by [ADR-004](004-platform-code-and-flag-delivery.md),
+[ADR-005](005-accounts-and-sessions.md)
 **Date:** 2026-12-06 (proposed 2026-12-05)
 **Deciders:** Artsiom, Klim, Oleh (Smart Bet team)
 
