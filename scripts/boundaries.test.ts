@@ -13,7 +13,16 @@ const P = "packages/core/src/platform";
 const GENERATED = "packages/core/src/generated/prisma/client.ts";
 
 // Stand-ins for npm packages, so the fixture never touches the real node_modules.
-const FAKE_PACKAGES = ["pg-boss", "@prisma/client", "hono", "decimal.js", "zod", "vitest"];
+const FAKE_PACKAGES = [
+  "pg-boss",
+  "@prisma/client",
+  "hono",
+  "decimal.js",
+  "zod",
+  "vitest",
+  "@playwright/test",
+  "playwright-core",
+];
 
 // Files that are only import targets.
 const TARGETS: Record<string, string> = {
@@ -91,6 +100,18 @@ const CASES: Case[] = [
     source: 'import "vitest";',
     rule: "vitest-only-in-tests",
   },
+  {
+    file: "apps/web/src/to-playwright.ts",
+    source: 'import "@playwright/test";',
+    rule: "playwright-only-in-e2e",
+  },
+  {
+    file: "packages/ui/src/to-playwright-core.ts",
+    source: 'import "playwright-core";',
+    rule: "playwright-only-in-e2e",
+  },
+  { file: "apps/web/e2e/grid.spec.ts", source: 'import "@playwright/test";', rule: null },
+  { file: "apps/web/playwright.config.ts", source: 'import "@playwright/test";', rule: null },
   {
     file: "packages/analytics/src/to-fs.ts",
     source: 'import "node:fs";',

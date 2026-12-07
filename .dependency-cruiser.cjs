@@ -157,6 +157,13 @@ module.exports = {
       to: { path: TEST_RUNNER },
     },
     {
+      name: "playwright-only-in-e2e",
+      severity: "error",
+      comment: "The end-to-end test runner stays in apps/web/e2e and its config.",
+      from: { pathNot: ["^apps/web/e2e/", "^apps/web/playwright\\.config\\.ts$"] },
+      to: { path: "node_modules/(@playwright/test|playwright|playwright-core)/" },
+    },
+    {
       name: "domain-no-node-builtins",
       severity: "error",
       from: { path: `${MODULES}domain/` },
