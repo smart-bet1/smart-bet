@@ -25,6 +25,8 @@ vi.mock("./actions.ts", () => ({
   resendUserInvite: vi.fn(),
   setLastDay: vi.fn(),
   endAccess: vi.fn(),
+  blockUser: vi.fn(),
+  unblockUser: vi.fn(),
 }));
 
 const { UsersScreen } = await import("./users-screen.tsx");
@@ -46,6 +48,13 @@ const row = (fields: Partial<AdminUser>): AdminUser => ({
 const rows = [
   row({}),
   row({ id: "u2", email: "bob@example.com", status: "accessEnded" }),
+  row({
+    id: "u3",
+    email: "max@example.com",
+    status: "blocked",
+    blockedAt: "2026-12-08T09:00:00.000Z",
+    lastSignInAt: "2026-12-08T08:15:00.000Z",
+  }),
   row({ id: "i1", email: "eve@example.com", status: "expired", invitedBy: "boss@example.com" }),
   row({ id: "a1", email: "boss@example.com", role: "admin", accessUntil: null }),
 ];
@@ -70,15 +79,29 @@ describe("UsersScreen", () => {
     expect(rowOf(html, "ann@example.com")).toContain(messages.Users.statuses.active);
     expect(rowOf(html, "bob@example.com")).toContain(messages.Users.statuses.accessEnded);
     expect(rowOf(html, "eve@example.com")).toContain("истекло");
+    expect(rowOf(html, "max@example.com")).toContain(messages.Users.statuses.blocked);
+  });
+
+  it("shows the last sign-in in UTC, or that there was none", () => {
+    expect(rowOf(html, "max@example.com")).toContain("08.12.2026, 08:15 UTC");
+    expect(rowOf(html, "ann@example.com")).toContain(messages.Users.lastSignIn.never);
+    expect(rowOf(html, "eve@example.com")).not.toContain(messages.Users.lastSignIn.never);
   });
 
   it("offers the actions each row allows", () => {
-    const { resend, setLastDay, endAccess } = messages.Users;
+    const { resend, setLastDay, endAccess, block, unblock } = messages.Users;
     const ann = rowOf(html, "ann@example.com");
     expect(ann).toContain(setLastDay.open);
     expect(ann).toContain(endAccess.open);
+    expect(ann).toContain(block.open);
     expect(ann).not.toContain(resend.open);
+    expect(ann).not.toContain(unblock.open);
     expect(rowOf(html, "bob@example.com")).not.toContain(endAccess.open);
+    expect(rowOf(html, "bob@example.com")).toContain(block.open);
+    const max = rowOf(html, "max@example.com");
+    expect(max).toContain(unblock.open);
+    expect(max).not.toContain(`>${block.open}<`);
+    expect(max).not.toContain(endAccess.open);
     expect(rowOf(html, "eve@example.com")).toContain(resend.open);
     expect(rowOf(html, "boss@example.com")).not.toContain("<button");
   });

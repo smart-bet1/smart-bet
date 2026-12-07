@@ -18,8 +18,9 @@ const row = (fields: Partial<AdminUser>): AdminUser => ({
 
 describe("actionsFor", () => {
   it.each([
-    [{ status: "active" }, ["setLastDay", "endAccess"]],
-    [{ status: "accessEnded" }, ["setLastDay"]],
+    [{ status: "active" }, ["setLastDay", "endAccess", "block"]],
+    [{ status: "accessEnded" }, ["setLastDay", "block"]],
+    [{ status: "blocked", blockedAt: "2026-12-07T12:00:00.000Z" }, ["setLastDay", "unblock"]],
     [{ status: "invited" }, ["resend"]],
     [{ status: "expired" }, ["resend"]],
     [{ role: "admin", status: "active", accessUntil: null }, []],
@@ -44,6 +45,7 @@ describe("rowKey", () => {
   it("tells an account from an invite with the same ID, whatever its status", () => {
     expect(rowKey(row({ status: "active" }))).toBe("user:u1");
     expect(rowKey(row({ status: "accessEnded" }))).toBe("user:u1");
+    expect(rowKey(row({ status: "blocked" }))).toBe("user:u1");
     expect(rowKey(row({ status: "invited" }))).toBe("invite:u1");
     expect(rowKey(row({ status: "expired" }))).toBe("invite:u1");
   });

@@ -57,7 +57,7 @@ export const initialScreen: ScreenState = {
 };
 
 /**
- * Opening a dialog only asks: for end access it is the confirmation step, and nothing is sent
+ * Opening a dialog only asks: for end access, block and unblock it is the confirmation step, and nothing is sent
  * until it is confirmed (a "submitted" event). A success closes the dialog and replaces every
  * error and notice with its own; a failure stays where it happened.
  */
@@ -117,6 +117,8 @@ export function noticeMessage(
 const STALE_LIST: ReadonlySet<UsersErrorKey> = new Set([
   "accessAlreadyEnded",
   "accessChangeConflict",
+  "userAlreadyBlocked",
+  "userNotBlocked",
   "inviteUsed",
   "inviteReplaced",
   "inviteNotFound",
@@ -133,11 +135,13 @@ export type DialogActions = {
   resendUserInvite: (id: string, email: string, lastDay: string) => Promise<Outcome>;
   setLastDay: (id: string, email: string, lastDay: string) => Promise<Outcome>;
   endAccess: (id: string, email: string) => Promise<Outcome>;
+  blockUser: (id: string, email: string) => Promise<Outcome>;
+  unblockUser: (id: string, email: string) => Promise<Outcome>;
 };
 
 /**
  * The write a dialog sends when it is submitted: the day typed for resend and set-day; for end
- * access, which is confirmed rather than filled in, none.
+ * access, block and unblock, which are confirmed rather than filled in, none.
  */
 export function writeFor(
   dialog: Pick<Dialog, "action" | "row">,
@@ -152,6 +156,10 @@ export function writeFor(
       return () => actions.setLastDay(id, email, day);
     case "endAccess":
       return () => actions.endAccess(id, email);
+    case "block":
+      return () => actions.blockUser(id, email);
+    case "unblock":
+      return () => actions.unblockUser(id, email);
   }
 }
 

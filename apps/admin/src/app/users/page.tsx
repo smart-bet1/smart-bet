@@ -25,7 +25,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/users">) {
     getTranslations("Users"),
   ]);
   return (
-    <main className="mx-auto flex min-h-dvh max-w-[1500px] flex-col gap-4 bg-background p-6 text-foreground">
+    <main className="mx-auto flex min-h-dvh max-w-[1700px] flex-col gap-4 bg-background p-6 text-foreground">
       <nav className="text-sm">
         <Link href="/" className="text-muted-foreground hover:underline">
           {t("back")}

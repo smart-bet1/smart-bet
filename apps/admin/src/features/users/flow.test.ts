@@ -83,6 +83,8 @@ describe("the notice after each action", () => {
     ["setLastDay", "2027-04-30", "Последний день доступа ann@example.com: 30.04.2027."],
     ["setLastDay", null, "Последний день доступа ann@example.com изменён."],
     ["endAccess", null, "Доступ ann@example.com закрыт."],
+    ["block", null, "ann@example.com заблокирован: все его сеансы завершены."],
+    ["unblock", null, "ann@example.com разблокирован и снова может войти."],
   ] as const)("%s (day %s) → %s", (action, day, expected) => {
     expect(text({ action, email: "ann@example.com", day })).toBe(expected);
   });
@@ -214,6 +216,8 @@ describe("refreshesAfter", () => {
   const stale = [
     "accessAlreadyEnded",
     "accessChangeConflict",
+    "userAlreadyBlocked",
+    "userNotBlocked",
     "inviteUsed",
     "inviteReplaced",
     "inviteNotFound",
@@ -244,6 +248,8 @@ describe("writeFor", () => {
     resendUserInvite: vi.fn(async () => ok("resend")),
     setLastDay: vi.fn(async () => ok("setLastDay")),
     endAccess: vi.fn(async () => ok("endAccess")),
+    blockUser: vi.fn(async () => ok("block")),
+    unblockUser: vi.fn(async () => ok("unblock")),
   });
 
   it("sends a resend with the invite's ID and the typed day", async () => {
@@ -267,6 +273,16 @@ describe("writeFor", () => {
     await writeFor({ action: "endAccess", row }, "", calls)();
     expect(calls.endAccess).toHaveBeenCalledWith("u1", "ann@example.com");
     expect(calls.setLastDay).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["block", "blockUser"],
+    ["unblock", "unblockUser"],
+  ] as const)("sends %s on confirmation, with the account's ID", async (action, call) => {
+    const calls = actions();
+    await writeFor({ action, row }, "", calls)();
+    expect(calls[call]).toHaveBeenCalledWith("u1", "ann@example.com");
+    expect(calls.endAccess).not.toHaveBeenCalled();
   });
 
   it("sends nothing until the returned write is run", () => {
