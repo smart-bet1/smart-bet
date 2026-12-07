@@ -10,7 +10,7 @@ export type AuditValues = Readonly<Record<string, string | number | boolean | nu
 export type AuditEntry = {
   /** Null when no signed-in user acted: the operator CLI, or an invitee registering. */
   actorId: string | null;
-  action: "invite.created" | "invite.used";
+  action: "invite.created" | "invite.used" | "invite.resent";
   targetType: "invite";
   targetId: string;
   before: AuditValues | null;
@@ -26,6 +26,38 @@ export type InviteLookup = {
 export type InviteStore = InviteLookup & {
   /** Stores the invite and its audit record in one transaction. */
   create: (invite: NewInvite, audit: AuditEntry) => Promise<void>;
+  findById: (id: string) => Promise<Invite | null>;
+  /**
+   * Gives an unused invite a new token hash and expiry and writes the audit record, in one
+   * transaction; false, writing nothing, when the invite was used meanwhile.
+   */
+  reissue: (
+    id: string,
+    next: { tokenHash: string; expiresAt: Date },
+    audit: AuditEntry,
+  ) => Promise<boolean>;
+};
+
+/** One entry of the account directory: an account, or an unused invite whose address has none. */
+export type AccountEntry = {
+  kind: "user" | "invite";
+  /** The account's ID, or the invite's. */
+  id: string;
+  email: string;
+  role: Role;
+  /** First moment without access; for an invite, the one the account will get. */
+  accessUntil: Date | null;
+  /** Email of the admin who sent the (used) invite; null when the operator CLI did. */
+  invitedBy: string | null;
+  createdAt: Date;
+};
+
+/** Keyset position: entries strictly after this one, newest first. */
+export type AccountCursor = { createdAt: Date; id: string };
+
+export type AccountDirectory = {
+  /** Entries ordered by createdAt, then id, both descending; at most `limit`. */
+  list: (page: { cursor?: AccountCursor | undefined; limit: number }) => Promise<AccountEntry[]>;
 };
 
 /**

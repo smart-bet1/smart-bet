@@ -13,6 +13,15 @@ const auditData = (entry: AuditEntry) => ({
   after: entry.after ?? Prisma.DbNull,
 });
 
+const inviteFields = {
+  id: true,
+  email: true,
+  role: true,
+  expiresAt: true,
+  usedAt: true,
+  accessUntil: true,
+} as const;
+
 export const createPrismaInviteStore = (db: Db): InviteStore => ({
   create: async (invite, audit) => {
     await db.$transaction([
@@ -32,16 +41,20 @@ export const createPrismaInviteStore = (db: Db): InviteStore => ({
   },
 
   findByTokenHash: async (tokenHash) =>
-    db.invite.findUnique({
-      where: { tokenHash },
-      select: {
-        id: true,
-        email: true,
-        role: true,
-        expiresAt: true,
-        usedAt: true,
-        accessUntil: true,
-      },
+    db.invite.findUnique({ where: { tokenHash }, select: inviteFields }),
+
+  findById: async (id) => db.invite.findUnique({ where: { id }, select: inviteFields }),
+
+  reissue: (id, next, audit) =>
+    db.$transaction(async (tx) => {
+      // The usedAt condition makes a sign-up that used the invite meanwhile win over the resend.
+      const { count } = await tx.invite.updateMany({
+        where: { id, usedAt: null },
+        data: { tokenHash: next.tokenHash, expiresAt: next.expiresAt },
+      });
+      if (count !== 1) return false;
+      await tx.auditRecord.create({ data: auditData(audit) });
+      return true;
     }),
 });
 

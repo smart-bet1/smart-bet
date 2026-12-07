@@ -73,6 +73,63 @@ export async function sendInvite(deps: SendInviteDeps, input: IssueInviteInput) 
   return invite;
 }
 
+export type InviteResendProblem = "notFound" | "used" | "otherRole" | "accountExists";
+
+/** Refuses to resend an invite that could not register anyone, or not through this route. */
+export class InviteResendRefused extends Error {
+  override name = "InviteResendRefused";
+  readonly problem: InviteResendProblem;
+  constructor(problem: InviteResendProblem) {
+    super(
+      {
+        notFound: "No invite has this ID",
+        used: "This invite has already been used",
+        otherRole: "This invite is for a role that cannot be invited here",
+        accountExists: "This email address already has an account",
+      }[problem],
+    );
+    this.problem = problem;
+  }
+}
+
+export type ResendInviteDeps = SendInviteDeps & {
+  accountExists: (email: string) => Promise<boolean>;
+};
+
+/**
+ * Admin use case: emails an unused invite again with a new token and expiry, so the old link
+ * stops working. Role and access-until date stay as issued. Throws InviteResendRefused, writing
+ * nothing, when the invite is unknown, used, of another role than `role`, or its address already
+ * has an account.
+ */
+export async function resendInvite(
+  deps: ResendInviteDeps,
+  input: { inviteId: string; role: Role; actorId: string | null },
+) {
+  const invite = await deps.store.findById(input.inviteId);
+  if (!invite) throw new InviteResendRefused("notFound");
+  if (invite.usedAt) throw new InviteResendRefused("used");
+  if (invite.role !== input.role) throw new InviteResendRefused("otherRole");
+  if (await deps.accountExists(invite.email)) throw new InviteResendRefused("accountExists");
+  const token = (deps.random ?? systemRandom).token();
+  const expiresAt = inviteExpiresAt(deps.now(), deps.ttlSeconds);
+  const reissued = await deps.store.reissue(
+    invite.id,
+    { tokenHash: hashToken(token), expiresAt },
+    {
+      actorId: input.actorId,
+      action: "invite.resent",
+      targetType: "invite",
+      targetId: invite.id,
+      before: { expiresAt: invite.expiresAt.toISOString() },
+      after: { expiresAt: expiresAt.toISOString() },
+    },
+  );
+  if (!reissued) throw new InviteResendRefused("used");
+  await deps.mailer.send(inviteMail(invite.email, inviteLink(deps.webOrigin, token), expiresAt));
+  return { ...invite, expiresAt };
+}
+
 export const inviteLink = (webOrigin: string, token: string): string =>
   `${webOrigin}/invite?token=${encodeURIComponent(token)}`;
 

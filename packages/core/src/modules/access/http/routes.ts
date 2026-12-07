@@ -6,13 +6,15 @@ import {
   inviteResponseSchema,
 } from "@smart-bet/contracts";
 import type { MiddlewareHandler } from "hono";
+import { z } from "zod";
 import {
   createOpenApiRoutes,
   errorResponse,
   jsonContent,
   sameOriginJson,
 } from "../../../platform/http/index.ts";
-import { AccessUntilInvalid } from "../domain/invite.ts";
+import { type InviteResendProblem, InviteResendRefused } from "../application/invites.ts";
+import { AccessUntilInvalid, type Invite } from "../domain/invite.ts";
 import type { Permission } from "../domain/permissions.ts";
 import { asMiddleware, publicRoute } from "./policy.ts";
 
@@ -30,6 +32,7 @@ export type AccessRoutesDeps = {
     expiresAt: Date;
     accessUntil: Date | null;
   }>;
+  resendInvite: (input: { inviteId: string; actorId: string }) => Promise<Invite>;
 };
 
 const inviteRoute = (requirePermission: AccessRoutesDeps["requirePermission"]) =>
@@ -51,6 +54,41 @@ const inviteRoute = (requirePermission: AccessRoutesDeps["requirePermission"]) =
     },
   });
 
+const resendRoute = (requirePermission: AccessRoutesDeps["requirePermission"]) =>
+  createRoute({
+    method: "post",
+    path: "/api/admin/invites/{id}/resend",
+    summary: "Email an unused invite again with a new link; the old link stops working",
+    middleware: [requirePermission("users.invite")] as const,
+    request: { params: z.object({ id: z.uuid() }) },
+    responses: {
+      200: { description: "Invite mailed again", content: jsonContent(inviteResponseSchema) },
+      400: errorResponse("Invalid invite ID"),
+      401: errorResponse("No session"),
+      403: errorResponse("Missing permission, or a write from another origin"),
+      404: errorResponse("No such invite (INVITE_NOT_FOUND), or accounts are off"),
+      409: errorResponse(
+        "Used (INVITE_USED), of a role not invited here (INVITE_ROLE_NOT_ALLOWED), or its " +
+          "address already has an account (ACCOUNT_EXISTS)",
+      ),
+      415: errorResponse("Body is not JSON"),
+    },
+  });
+
+const resendRefusals: Record<InviteResendProblem, { status: 404 | 409; code: string }> = {
+  notFound: { status: 404, code: "INVITE_NOT_FOUND" },
+  used: { status: 409, code: "INVITE_USED" },
+  otherRole: { status: 409, code: "INVITE_ROLE_NOT_ALLOWED" },
+  accountExists: { status: 409, code: "ACCOUNT_EXISTS" },
+};
+
+const inviteBody = (invite: Pick<Invite, "id" | "email" | "expiresAt" | "accessUntil">) => ({
+  id: invite.id,
+  email: invite.email,
+  expiresAt: invite.expiresAt.toISOString(),
+  accessUntil: invite.accessUntil?.toISOString() ?? null,
+});
+
 const adminMeRoute = (requirePermission: AccessRoutesDeps["requirePermission"]) =>
   createRoute({
     method: "get",
@@ -71,6 +109,7 @@ export function createAccessRoutes({
   requirePermission,
   handleAuth,
   inviteUser,
+  resendInvite,
 }: AccessRoutesDeps) {
   const app = createOpenApiRoutes();
   app.use("/api/auth/*", asMiddleware(flagGate));
@@ -90,19 +129,25 @@ export function createAccessRoutes({
     .openapi(inviteRoute(requirePermission), async (c) => {
       try {
         const invite = await inviteUser({ ...c.req.valid("json"), actorId: c.get("user").id });
-        return c.json(
-          {
-            id: invite.id,
-            email: invite.email,
-            expiresAt: invite.expiresAt.toISOString(),
-            accessUntil: invite.accessUntil?.toISOString() ?? null,
-          },
-          201,
-        );
+        return c.json(inviteBody(invite), 201);
       } catch (error) {
         if (!(error instanceof AccessUntilInvalid)) throw error;
         const refused: ApiError = { code: "ACCESS_UNTIL_INVALID", message: error.message };
         return c.json(refused, 400);
+      }
+    })
+    .openapi(resendRoute(requirePermission), async (c) => {
+      try {
+        const invite = await resendInvite({
+          inviteId: c.req.valid("param").id,
+          actorId: c.get("user").id,
+        });
+        return c.json(inviteBody(invite), 200);
+      } catch (error) {
+        if (!(error instanceof InviteResendRefused)) throw error;
+        const { status, code } = resendRefusals[error.problem];
+        const refused: ApiError = { code, message: error.message };
+        return c.json(refused, status);
       }
     });
 }
