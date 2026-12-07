@@ -1,0 +1,15 @@
+# Build context: the source only. Dependencies and build output are made inside the image.
+**/node_modules
+**/.next
+**/.turbo
+**/coverage
+**/playwright-report
+**/test-results
+**/*.tsbuildinfo
+packages/core/src/generated
+.git
+.worktrees
+.claude/worktrees
+**/.env
+**/.env.*
+!.env.example

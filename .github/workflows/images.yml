@@ -1,0 +1,98 @@
+name: Images
+
+# Builds the container images of every deployable. After CI passes on main they go to GHCR, tagged
+# with the commit and "dev"; the dev server checks for a new "dev" every minute (infra/dev/deploy.sh).
+# A pull request that changes how images are built gets the same build, without the push.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - .nvmrc
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - turbo.json
+      - apps/*/package.json
+      - packages/*/package.json
+      - apps/*/next.config.ts
+      - .github/workflows/images.yml
+
+# A newer main replaces a build still running: only the latest commit is worth deploying.
+concurrency:
+  group: images-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  REPO: ghcr.io/smart-bet1/smart-bet
+
+jobs:
+  images:
+    # workflow_run fires for every finished CI on main, failed ones and pull requests' included.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      PUSH: ${{ github.event_name != 'pull_request' }}
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SHA }}
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@v4
+      # The gha cache needs the Actions runtime token, which only actions get, not run steps.
+      - uses: crazy-max/ghaction-github-runtime@v4
+
+      - if: env.PUSH == 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # One builder for all four targets, so the shared install and Next.js build run once.
+      - name: Build and push
+        run: |
+          for target in server migrate web admin; do
+            docker buildx build . \
+              --target "$target" \
+              --platform linux/amd64 \
+              --build-arg "APP_VERSION=${SHA::12}" \
+              --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+              --label "org.opencontainers.image.revision=$SHA" \
+              --cache-from "type=gha,scope=$target" \
+              --cache-to "type=gha,scope=$target,mode=max" \
+              --tag "$REPO/$target:sha-$SHA" \
+              --output "type=image,push=$PUSH"
+          done
+
+      # Moved only once every image is pushed, then within seconds. A deploy that reads the tags
+      # midway sees them change again a minute later and deploys the full set.
+      - name: Tag as dev
+        if: env.PUSH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A re-run of an older build must not move the stand back to an older commit.
+          head=$(gh api "repos/${{ github.repository }}/commits/main" --jq .sha)
+          if [ "$head" != "$SHA" ]; then
+            echo "main is at $head now, not $SHA: dev stays where it is"
+            exit 0
+          fi
+          for target in server migrate web admin; do
+            docker buildx imagetools create --tag "$REPO/$target:dev" "$REPO/$target:sha-$SHA"
+          done

@@ -1,0 +1,129 @@
+# The dev stand: one VM, everything in Docker. Caddy is the only service with public ports.
+# Values come from .env (see env.example) and release.env, which deploy.sh writes with the release
+# to run (IMAGE_TAG). By hand, as the deploy user in /opt/smartbet:
+#   docker compose --env-file .env --env-file release.env ps
+name: smartbet
+
+x-worker-env: &worker-env
+  DATABASE_URL: postgres://smartbet:${POSTGRES_PASSWORD:?}@postgres:5432/smartbet
+  LOG_LEVEL: info
+  # Development until mail goes through a real provider (https://linear.app/smart-bet/issue/SMA-64):
+  # production refuses the "log" transport, and accounts need a transport. Origins and the cookie
+  # secret are still set as in production.
+  FLAG_ACCOUNTS: "true"
+
+x-api-env: &api-env
+  <<: *worker-env
+  NODE_ENV: development
+  MAIL_TRANSPORT: log
+  WEB_ORIGIN: https://${WEB_HOST:?}
+  ADMIN_ORIGIN: https://${ADMIN_HOST:?}
+  AUTH_SECRET: ${AUTH_SECRET:?}
+
+x-next-env: &next-env
+  API_URL: http://api:3001
+  # Caddy overwrites this header with the client's address (Caddyfile).
+  CLIENT_IP_HEADER: x-real-ip
+
+services:
+  postgres:
+    image: postgres:17.12
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      POSTGRES_USER: smartbet
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: smartbet
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "--host=127.0.0.1", "--username=smartbet"]
+      interval: 5s
+      retries: 20
+
+  migrate:
+    image: ${IMAGE_REPO:-ghcr.io/smart-bet1/smart-bet}/migrate:${IMAGE_TAG:?}
+    mem_limit: 384m
+    environment:
+      DATABASE_URL: postgres://smartbet:${POSTGRES_PASSWORD:?}@postgres:5432/smartbet
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    image: ${IMAGE_REPO:-ghcr.io/smart-bet1/smart-bet}/server:${IMAGE_TAG:?}
+    restart: unless-stopped
+    mem_limit: 320m
+    environment: *api-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3001/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 30s
+      start_period: 60s
+      start_interval: 2s
+      retries: 3
+
+  worker:
+    image: ${IMAGE_REPO:-ghcr.io/smart-bet1/smart-bet}/server:${IMAGE_TAG:?}
+    restart: unless-stopped
+    mem_limit: 128m
+    command: ["node", "apps/worker/src/main.ts"]
+    environment: *worker-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  web:
+    image: ${IMAGE_REPO:-ghcr.io/smart-bet1/smart-bet}/web:${IMAGE_TAG:?}
+    restart: unless-stopped
+    mem_limit: 448m
+    environment: *next-env
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck: &next-health
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/sign-in').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 30s
+      start_period: 60s
+      start_interval: 2s
+      retries: 3
+
+  admin:
+    image: ${IMAGE_REPO:-ghcr.io/smart-bet1/smart-bet}/admin:${IMAGE_TAG:?}
+    restart: unless-stopped
+    mem_limit: 320m
+    environment: *next-env
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck: *next-health
+
+  caddy:
+    image: caddy:2.11.9
+    restart: unless-stopped
+    mem_limit: 128m
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      WEB_HOST: ${WEB_HOST:?}
+      ADMIN_HOST: ${ADMIN_HOST:?}
+      BASIC_AUTH_USER: ${BASIC_AUTH_USER:?}
+      BASIC_AUTH_HASH: ${BASIC_AUTH_HASH:?}
+    volumes:
+      # The folder, not the file: sync.sh replaces the file, which a file mount would not see.
+      - ./caddy:/etc/caddy:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: [web, admin]
+
+volumes:
+  pgdata:
+  caddy-data:
+  caddy-config:

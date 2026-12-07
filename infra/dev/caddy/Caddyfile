@@ -1,0 +1,21 @@
+# The public edge of the dev stand: HTTPS with Let's Encrypt certificates, basic auth for the
+# whole team, and the client's address for the apps' rate limits.
+(app) {
+	basic_auth {
+		{$BASIC_AUTH_USER} {$BASIC_AUTH_HASH}
+	}
+	# The team's password is for this edge only; the apps never need it.
+	request_header -Authorization
+	# Overwrites any X-Real-IP the client sent; web and admin read it as CLIENT_IP_HEADER.
+	reverse_proxy {args[0]} {
+		header_up X-Real-IP {remote_host}
+	}
+}
+
+{$WEB_HOST} {
+	import app web:3000
+}
+
+{$ADMIN_HOST} {
+	import app admin:3000
+}
