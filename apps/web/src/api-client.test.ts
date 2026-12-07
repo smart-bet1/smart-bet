@@ -10,7 +10,7 @@ const request = { cookie: "s=1", origin: "http://web.test", clientIp: "10.0.0.1"
 
 describe("apiHeaders", () => {
   it("passes on cookie, origin, client address and request ID", () => {
-    expect(apiHeaders(request)).toEqual({
+    expect(apiHeaders(request, "write")).toEqual({
       cookie: "s=1",
       origin: "http://web.test",
       [FORWARDED_CLIENT_IP_HEADER]: "10.0.0.1",
@@ -20,7 +20,7 @@ describe("apiHeaders", () => {
 
   it("needs the origin for a write, not for a read", () => {
     const render = { ...request, origin: null };
-    expect(apiHeaders(render)).toBeNull();
+    expect(apiHeaders(render, "write")).toBeNull();
     expect(apiHeaders(render, "read")).not.toHaveProperty("origin");
     expect(apiHeaders(render, "read")).toMatchObject({ cookie: "s=1" });
   });

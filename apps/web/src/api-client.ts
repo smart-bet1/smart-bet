@@ -35,7 +35,7 @@ export async function apiRequest(): Promise<ApiRequest> {
  */
 export function apiHeaders(
   request: ApiRequest,
-  kind: "read" | "write" = "write",
+  kind: "read" | "write",
 ): Record<string, string> | null {
   if (!request.clientIp || (kind === "write" && !request.origin)) return null;
   return {

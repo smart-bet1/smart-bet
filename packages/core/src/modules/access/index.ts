@@ -120,12 +120,7 @@ export function createAccess({
     return { id: created.user.id, email: created.user.email };
   };
 
-  return {
-    routes,
-    requirePermission,
-    createAccount,
-    inviteUser,
-  };
+  return { routes, requirePermission, createAccount, inviteUser };
 }
 
 export type Access = ReturnType<typeof createAccess>;
