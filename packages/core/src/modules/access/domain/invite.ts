@@ -31,7 +31,7 @@ export class AccessUntilInvalid extends Error {
 
 /**
  * An invite for a role whose access ends must say when, in the future; a role whose access never
- * ends takes no date.
+ * ends takes no date. Keep in step with applyChange in entitlements/domain/entitlement.ts.
  */
 export const accessUntilProblem = (
   role: Role,

@@ -1,8 +1,8 @@
 // Only the entitlements module decides whether a user's access has ended (ADR-003, "Users, Access
-// and Billing"). The route-policy test (apps/api/src/routes.test.ts) makes every data route ask it;
-// this test keeps the rule itself out of every other file: nothing else compares an access-until
-// date or answers ACCESS_EXPIRED. Biome formats binary operators with spaces, so ` < ` is an
-// operator and `Promise<{` is not.
+// and Billing"). The real guard is the route-policy test (apps/api/src/routes.test.ts), which makes
+// every data route ask the module. This text scan is a backstop: nothing else compares an
+// access-until date or answers ACCESS_EXPIRED. Biome puts spaces around binary operators, so ` < `
+// is an operator and `Promise<{` is not.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";

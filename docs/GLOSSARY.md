@@ -85,8 +85,9 @@ implements; changing it needs an ADR (`docs/adr/TEMPLATE.md`).
   both (the module is `fixtures`); "match" is fine in UI copy.
 - **Plan** — a subscription tier (free and paid tiers; names and limits are an open product
   question).
-- **Entitlement** — what a plan allows: features, limits. Decided in one place (ADR-003, "Users,
-  Access and Billing").
+- **Entitlement** — what a user may use now: features and limits, from their plan and their
+  access-until date (the last day of access an admin grants; admins have none and never expire).
+  Decided in one place (ADR-003, "Users, Access and Billing").
 - **Alert** — a notification that a signal appeared.
 - **Assistant** — the AI features: strategy building from text, explanations (including of a
   settled bet), backtest critique.

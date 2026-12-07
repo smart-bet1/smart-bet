@@ -97,6 +97,26 @@ describe("a data route", () => {
   });
 });
 
+describe("a user's own account update", () => {
+  it("cannot move their access-until date", async () => {
+    const eve = await signedIn("user");
+    const res = await app.request("/api/auth/update-user", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        [FORWARDED_CLIENT_IP_HEADER]: newIp(),
+        origin: WEB_ORIGIN,
+        cookie: eve.cookie,
+      },
+      body: JSON.stringify({ name: "Eve", accessUntil: "2100-01-01T00:00:00.000Z" }),
+    });
+
+    expect(res.status).toBe(400);
+    const stored = await db.user.findUniqueOrThrow({ where: { id: eve.id } });
+    expect(stored.accessUntil).toEqual(ACCESS_UNTIL);
+  });
+});
+
 describe("GET /api/me/entitlements", () => {
   it("tells a user what they may use now, also after their access ended", async () => {
     const before = await get("/api/me/entitlements", user.cookie);
