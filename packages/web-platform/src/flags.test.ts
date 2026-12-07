@@ -15,7 +15,8 @@ const respond = (body: unknown, status = 200) =>
 
 beforeEach(() => {
   notFound.mockClear();
-  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "info").mockImplementation(() => {});
 });
 
 afterEach(() => {
@@ -105,21 +106,70 @@ describe("createFlagReader", () => {
 
     await vi.advanceTimersByTimeAsync(2_000);
     expect(await answer).toBe(false);
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("(TimeoutError, requestId "));
   });
 
-  it("does not cache a failure", async () => {
+  it("with the API down, asks it and warns once per 30 seconds, in one line", async () => {
+    let clock = 0;
+    const refused = new TypeError("fetch failed", {
+      cause: Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:3001"), {
+        code: "ECONNREFUSED",
+      }),
+    });
+    const fetch = vi.fn().mockRejectedValue(refused);
+    const reader = createFlagReader({ apiUrl: api, fetch, now: () => clock });
+
+    await Promise.all([reader.isOn("newBacktestEngine"), reader.isOn("newBacktestEngine")]);
+    for (let i = 0; i < 8; i++) {
+      clock += 3_000;
+      expect(await reader.isOn("newBacktestEngine")).toBe(false);
+    }
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledOnce();
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /^flags unavailable \(ECONNREFUSED, requestId [0-9a-f-]{36}\); every flag counts as off for 30 s$/,
+      ),
+    );
+  });
+
+  it("names the HTTP status when the API answers with an error", async () => {
+    const reader = createFlagReader({ apiUrl: api, fetch: respond({ code: "X" }, 503) });
+    await reader.isOn("newBacktestEngine");
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("(HTTP 503, requestId "));
+  });
+
+  it("asks again after 30 seconds and logs one line when the API is back", async () => {
+    let clock = 0;
     const fetch = vi
       .fn()
       .mockRejectedValueOnce(new Error("down"))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ newBacktestEngine: true })));
-    const reader = createFlagReader({ apiUrl: api, fetch, now: () => 0 });
+      .mockImplementation(async () => new Response(JSON.stringify({ newBacktestEngine: true })));
+    const reader = createFlagReader({ apiUrl: api, fetch, now: () => clock });
 
     expect(await reader.isOn("newBacktestEngine")).toBe(false);
+    clock = 30_000;
     expect(await reader.isOn("newBacktestEngine")).toBe(true);
+    clock = 60_000;
+    expect(await reader.isOn("newBacktestEngine")).toBe(true);
+
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(console.warn).toHaveBeenCalledOnce();
+    expect(console.info).toHaveBeenCalledOnce();
+    expect(console.info).toHaveBeenCalledWith(
+      expect.stringMatching(/^flags available again \(requestId [0-9a-f-]{36}\)$/),
+    );
   });
 
   it("treats a malformed answer as every flag off", async () => {
-    const reader = createFlagReader({ apiUrl: api, fetch: respond({ newBacktestEngine: "yes" }) });
+    const fetch = respond({ newBacktestEngine: "yes" });
+    const reader = createFlagReader({ apiUrl: api, fetch, now: () => 0 });
     expect(await reader.isOn("newBacktestEngine")).toBe(false);
+    expect(await reader.isOn("newBacktestEngine")).toBe(false);
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining("(malformed answer, requestId "),
+    );
   });
 });
