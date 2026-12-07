@@ -132,6 +132,12 @@ upgrade makes it wrong. Until scoped files exist, rules go here:
 - Prisma 7 config: set `datasource.url` in `prisma.config.ts` only when `DATABASE_URL` is set,
   not with `env("DATABASE_URL")` — `env()` throws when the variable is missing, which breaks
   `prisma generate` on a fresh install.
+- pino 10 `formatters.bindings`: redact bindings in `child()` and `setBindings()` wrappers, not
+  in `formatters.bindings` — pino applies that formatter to the root logger's `base` only.
+- pg-boss 12 batches: start workers with `perJobResults: true` and settle each job, not by
+  throwing — a throw from a batch handler fails every job in the batch.
+- pino 10 `redact`: walk the value yourself (`platform/logger`) for keys at any depth, not
+  `redact` paths — paths are fixed-depth and case-sensitive, so `user.Email` slips through.
 - pnpm 12 permissions: decide a package's pending request (e.g. the agent skills it ships) with
   `pnpm approve '<pkg>'` or `'!<pkg>'`, which records it under `permissions` in
   `pnpm-workspace.yaml`, not by leaving it pending — every install then reports it as awaiting

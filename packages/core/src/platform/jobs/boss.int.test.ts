@@ -1,9 +1,13 @@
-import { loadConfigOrExit } from "@smart-bet/core/platform/config";
 import { expect, it } from "vitest";
-import { createBoss } from "./boss.ts";
+import { loadConfigOrExit } from "../config/index.ts";
+import { createLogger } from "../logger/index.ts";
+import { createBoss } from "./jobs.ts";
 
 it("starts pg-boss, which creates its schema, and stops cleanly", async () => {
-  const boss = createBoss(loadConfigOrExit().databaseUrl);
+  const boss = createBoss(
+    loadConfigOrExit().databaseUrl,
+    createLogger({ service: "test", level: "silent" }),
+  );
   await boss.start();
   try {
     const { rows } = await boss
