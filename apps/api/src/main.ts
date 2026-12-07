@@ -1,6 +1,6 @@
 import { serve } from "@hono/node-server";
 import { flags as flagList } from "@smart-bet/contracts";
-import { createAccess, createEntitlements } from "@smart-bet/core";
+import { createAccess, createEntitlements, createFeedback } from "@smart-bet/core";
 import { loadAccessConfigOrExit, loadConfigOrExit } from "@smart-bet/core/platform/config";
 import { createDb } from "@smart-bet/core/platform/db";
 import { createFlags } from "@smart-bet/core/platform/flags";
@@ -18,10 +18,16 @@ const access = createAccess({ db, config: accessConfig, flags, mailer, log });
 const entitlements = createEntitlements({
   db,
   flags,
+  webOrigin: accessConfig.webOrigin,
   requirePermission: access.requirePermission,
-  sameOriginJson: access.sameOriginJson,
 });
-const app = createApp({ flags, log, access, entitlements });
+const feedback = createFeedback({
+  db,
+  flags,
+  webOrigin: accessConfig.webOrigin,
+  requirePermission: access.requirePermission,
+});
+const app = createApp({ flags, log, access, entitlements, feedback });
 
 const server = serve({ fetch: app.fetch, port: config.apiPort }, (info) => {
   log.info({ port: info.port }, `api listening on http://localhost:${info.port}`);

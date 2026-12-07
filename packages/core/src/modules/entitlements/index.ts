@@ -1,5 +1,6 @@
 import type { Db } from "../../platform/db/index.ts";
 import { type Flags, requireFlag } from "../../platform/flags/index.ts";
+import { sameOriginJson } from "../../platform/http/index.ts";
 import type { Access } from "../access/index.ts";
 import {
   type ChangeAccessInput,
@@ -34,7 +35,8 @@ export type EntitlementsDeps = {
   db: Db;
   flags: Flags;
   requirePermission: Access["requirePermission"];
-  sameOriginJson: Access["sameOriginJson"];
+  /** The only origin allowed to send cookie-authenticated writes. */
+  webOrigin: string;
   now?: Clock;
 };
 
@@ -42,7 +44,7 @@ export function createEntitlements({
   db,
   flags,
   requirePermission,
-  sameOriginJson,
+  webOrigin,
   now = () => new Date(),
 }: EntitlementsDeps) {
   const deps = { store: createPrismaEntitlementStore(db), now };
@@ -53,7 +55,7 @@ export function createEntitlements({
 
   const routes = createEntitlementRoutes({
     flagGate: requireFlag(flags, "accounts"),
-    sameOriginJson,
+    sameOriginJson: sameOriginJson(webOrigin),
     requirePermission,
     entitlementsOf: (user) => entitlementsOf(deps, user),
   });
@@ -69,3 +71,6 @@ export function createEntitlements({
 }
 
 export type Entitlements = ReturnType<typeof createEntitlements>;
+
+/** The entitlements routes' type, for the typed Hono client in web: `hc<EntitlementsClient>()`. */
+export type EntitlementsClient = Entitlements["routes"];

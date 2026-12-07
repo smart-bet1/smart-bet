@@ -15,6 +15,7 @@ const app = createApp({
   log: createLogger({ service: "api", level: "silent" }),
   access: { routes: new Hono() },
   entitlements: { routes: new Hono() },
+  feedback: { routes: new Hono() },
 });
 
 describe("GET /health", () => {

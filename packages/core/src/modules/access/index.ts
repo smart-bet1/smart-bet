@@ -8,7 +8,7 @@ import type { Clock, Random } from "./application/ports.ts";
 import { systemRandom } from "./application/tokens.ts";
 import type { Role } from "./domain/permissions.ts";
 import { createRequirePermission } from "./http/policy.ts";
-import { createAccessRoutes, sameOriginJson } from "./http/routes.ts";
+import { createAccessRoutes } from "./http/routes.ts";
 import { createAuth, PASSWORD_MAX_LENGTH, sessionUserFrom } from "./infrastructure/better-auth.ts";
 import {
   createPrismaAccountLookup,
@@ -123,8 +123,6 @@ export function createAccess({
   return {
     routes,
     requirePermission,
-    /** For other modules' cookie-authenticated routes: writes only from the web origin, as JSON. */
-    sameOriginJson: sameOriginJson(config.webOrigin),
     createAccount,
     inviteUser,
   };

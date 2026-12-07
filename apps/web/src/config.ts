@@ -22,9 +22,12 @@ export type WebConfig = {
   clientIp: ClientIpSource;
   /** True outside production: development-only pages such as /dev/ui render only then. */
   isDevelopment: boolean;
+  /** Which build is running (a release tag or commit), attached to feedback. */
+  appVersion: string;
 };
 
 const DEV_API_URL = "http://localhost:3001";
+const UNKNOWN_VERSION = "unknown";
 
 export function parseWebConfig(env: Env): WebConfig {
   // Like the API: an unset NODE_ENV means production, so a forgotten variable fails safe.
@@ -55,6 +58,10 @@ export function parseWebConfig(env: Env): WebConfig {
         .regex(/^[1-9]\d*$/, "expected a positive integer")
         .transform(Number)
         .optional(),
+      APP_VERSION: z
+        .string()
+        .regex(/^[\w.+-]{1,100}$/, "expected up to 100 letters, digits or . + - _")
+        .default(UNKNOWN_VERSION),
     })
     .superRefine((values, ctx) => {
       const set = [values.CLIENT_IP_HEADER, values.TRUSTED_PROXY_HOPS].filter(
@@ -77,19 +84,20 @@ export function parseWebConfig(env: Env): WebConfig {
     API_URL: env.API_URL || undefined,
     CLIENT_IP_HEADER: env.CLIENT_IP_HEADER || undefined,
     TRUSTED_PROXY_HOPS: env.TRUSTED_PROXY_HOPS || undefined,
+    APP_VERSION: env.APP_VERSION || undefined,
   });
   if (!result.success) {
     const lines = result.error.issues.map((issue) => `  ${issue.path.join(".")}: ${issue.message}`);
     throw new Error(`Invalid configuration:\n${lines.join("\n")}`);
   }
-  const { API_URL, CLIENT_IP_HEADER, TRUSTED_PROXY_HOPS } = result.data;
+  const { API_URL, CLIENT_IP_HEADER, TRUSTED_PROXY_HOPS, APP_VERSION } = result.data;
   const clientIp: ClientIpSource =
     CLIENT_IP_HEADER !== undefined
       ? { kind: "header", name: CLIENT_IP_HEADER }
       : TRUSTED_PROXY_HOPS !== undefined
         ? { kind: "forwardedFor", hops: TRUSTED_PROXY_HOPS }
         : { kind: "local" };
-  return { apiUrl: API_URL, clientIp, isDevelopment: !production };
+  return { apiUrl: API_URL, clientIp, isDevelopment: !production, appVersion: APP_VERSION };
 }
 
 let cached: WebConfig | undefined;

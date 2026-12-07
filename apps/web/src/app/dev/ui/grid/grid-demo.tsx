@@ -1,6 +1,7 @@
 "use client";
 
 import { compareDecimal, isOddsInPrefixRange, parseOddsPrefix } from "@smart-bet/analytics";
+import type { FeedbackFilters } from "@smart-bet/contracts";
 import {
   DataGrid,
   type DataGridColumn,
@@ -12,6 +13,7 @@ import {
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { useDataGridLabels } from "../../../../components/use-data-grid-labels.ts";
+import { useFeedbackFilters } from "../../../../components/use-feedback-filters.ts";
 import { formatDate, formatOdds } from "../../../../i18n/format.ts";
 import { type DemoMatch, demoMatches, LEAGUES, ODDS_COLUMNS } from "./demo-matches.ts";
 
@@ -149,12 +151,15 @@ function DemoGrid({
   paged,
   virtualize = false,
   height,
+  reportsFilters = false,
 }: {
   rows: readonly DemoMatch[];
   density?: Density;
   paged: boolean;
   virtualize?: boolean;
   height?: number;
+  /** This grid's filters and sorting are the page's, attached to feedback. */
+  reportsFilters?: boolean;
 }) {
   const t = useTranslations("DevUiGridPage");
   const tGrid = useTranslations("DataGrid");
@@ -166,6 +171,19 @@ function DemoGrid({
     pageIndex: 0,
     pageSize: PAGE_SIZE,
   });
+  const reported = useMemo(
+    (): FeedbackFilters => ({
+      filters: Object.fromEntries(
+        Object.entries(filters).map(([id, value]) => [
+          id,
+          typeof value === "string" ? value : { from: value.from, to: value.to },
+        ]),
+      ),
+      sorting: sorting.map(({ id, desc }) => ({ id, desc })),
+    }),
+    [filters, sorting],
+  );
+  useFeedbackFilters(reportsFilters ? reported : null);
   const view = useMemo(
     () => applyView(rows, columns, filters, sorting),
     [rows, columns, filters, sorting],
@@ -241,6 +259,7 @@ export function GridDemo({ mode }: { mode: GridDemoMode }) {
         paged={false}
         virtualize={virtualize}
         height={640}
+        reportsFilters
       />
     </section>
   );

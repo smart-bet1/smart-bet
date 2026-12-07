@@ -17,6 +17,7 @@ function setup() {
     log: api.log,
     access: noAccess,
     entitlements: noAccess,
+    feedback: noAccess,
   });
   return { app, records: api.records };
 }

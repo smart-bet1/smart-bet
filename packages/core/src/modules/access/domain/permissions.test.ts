@@ -14,6 +14,10 @@ describe("hasPermission", () => {
     expect(hasPermission("admin", "access.permanent")).toBe(true);
     expect(hasPermission("user", "access.permanent")).toBe(false);
   });
+
+  it("lets a user send feedback", () => {
+    expect(hasPermission("user", "feedback.create")).toBe(true);
+  });
 });
 
 describe("isRole", () => {

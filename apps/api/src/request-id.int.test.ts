@@ -43,6 +43,7 @@ it("an API request that enqueues a job yields API and worker lines with one requ
       log: api.log,
       access: noAccess,
       entitlements: noAccess,
+      feedback: noAccess,
     });
     app.post("/enqueue", async (c) => {
       const jobId = await sendJob(

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ClientIpSource } from "../../config.ts";
+import type { ClientIpSource } from "./config.ts";
 
 // Rate limits on the API count per client IP: the address this app sends in
 // FORWARDED_CLIENT_IP_HEADER. It must come from a trusted source, never from the client's own

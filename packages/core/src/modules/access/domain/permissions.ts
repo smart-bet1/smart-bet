@@ -11,12 +11,13 @@ export const permissions = [
   /** Access that never ends: no access-until date applies (entitlements module). */
   "access.permanent",
   "users.invite",
+  "feedback.create",
 ] as const;
 export type Permission = (typeof permissions)[number];
 
 const granted: Readonly<Record<Role, readonly Permission[]>> = {
-  user: ["account.read"],
-  admin: ["account.read", "access.permanent", "users.invite"],
+  user: ["account.read", "feedback.create"],
+  admin: ["account.read", "access.permanent", "users.invite", "feedback.create"],
 };
 
 export const hasPermission = (role: Role, permission: Permission): boolean =>

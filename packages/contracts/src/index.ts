@@ -2,4 +2,5 @@
 export * from "./client-ip.ts";
 export * from "./entitlements.ts";
 export * from "./errors.ts";
+export * from "./feedback.ts";
 export * from "./flags.ts";

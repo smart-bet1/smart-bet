@@ -1,5 +1,5 @@
 import { flags as flagList } from "@smart-bet/contracts";
-import { createAccess, createEntitlements } from "@smart-bet/core";
+import { createAccess, createEntitlements, createFeedback } from "@smart-bet/core";
 import type { AuthConfig } from "@smart-bet/core/platform/config";
 import { createDb } from "@smart-bet/core/platform/db";
 import { createFlags } from "@smart-bet/core/platform/flags";
@@ -48,10 +48,16 @@ export function createTestApp({ databaseUrl, accounts = true, now = () => NOW }:
   const entitlements = createEntitlements({
     db,
     flags,
+    webOrigin: WEB_ORIGIN,
     requirePermission: access.requirePermission,
-    sameOriginJson: access.sameOriginJson,
     now,
   });
-  const app = createApp({ flags, log, access, entitlements });
+  const feedback = createFeedback({
+    db,
+    flags,
+    webOrigin: WEB_ORIGIN,
+    requirePermission: access.requirePermission,
+  });
+  const app = createApp({ flags, log, access, entitlements, feedback });
   return { app, db, access, entitlements, mails };
 }

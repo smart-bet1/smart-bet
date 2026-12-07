@@ -59,8 +59,17 @@ export async function hideUnlessOn(reader: FlagReader, name: string): Promise<vo
 
 let reader: FlagReader | undefined;
 
+const webFlagReader = (): FlagReader => {
+  reader ??= createFlagReader({ apiUrl: webConfig().apiUrl });
+  return reader;
+};
+
 /** Call at the top of a page or layout that sits behind a flag. */
 export function requireWebFlag(name: WebFlagName): Promise<void> {
-  reader ??= createFlagReader({ apiUrl: webConfig().apiUrl });
-  return hideUnlessOn(reader, name);
+  return hideUnlessOn(webFlagReader(), name);
+}
+
+/** Whether a flag is on, for a part of a page; false when the API cannot say. */
+export function isWebFlagOn(name: WebFlagName): Promise<boolean> {
+  return webFlagReader().isOn(name);
 }

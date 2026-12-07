@@ -28,7 +28,7 @@ const entitlements = createEntitlements({
   db,
   flags,
   requirePermission: access.requirePermission,
-  sameOriginJson: access.sameOriginJson,
+  webOrigin: accessConfig.webOrigin,
 });
 
 try {
