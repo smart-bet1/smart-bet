@@ -1,0 +1,18 @@
+import { getTranslations } from "next-intl/server";
+import { requireAdmin } from "../features/access/admin-gate.ts";
+import { getSession } from "../features/access/session.ts";
+import { SignOutButton } from "../features/access/sign-out-button.tsx";
+
+export default async function AdminHomePage() {
+  await requireAdmin();
+  const [session, t] = await Promise.all([getSession(), getTranslations("AdminHome")]);
+  return (
+    <main className="mx-auto flex min-h-dvh max-w-3xl flex-col gap-4 bg-background p-6 text-foreground">
+      <h1 className="font-semibold text-xl">{t("title")}</h1>
+      {session && <p className="text-sm">{t("signedInAs", { email: session.user.email })}</p>}
+      <div className="w-fit">
+        <SignOutButton />
+      </div>
+    </main>
+  );
+}
