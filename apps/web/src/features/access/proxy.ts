@@ -1,5 +1,14 @@
+import type { ApiError } from "@smart-bet/contracts";
+import type { ClientIpSource } from "../../config.ts";
+import { resolveClientIp } from "./client-ip.ts";
+
 // The browser talks to Better Auth through this web app's own /api/auth, which forwards to the
 // API. Cookies are then first-party to the web origin, with no CORS and no cross-site cookies.
+
+export const AUTH_PREFIX = "/api/auth/";
+
+/** Auth requests are small JSON bodies; anything larger is refused before it is read in full. */
+export const MAX_BODY_BYTES = 16 * 1024;
 
 const REQUEST_HEADERS = [
   "accept",
@@ -12,8 +21,6 @@ const REQUEST_HEADERS = [
   "sec-fetch-mode",
   "sec-fetch-site",
   "user-agent",
-  // Rate limits count per client IP; the API reads it from here.
-  "x-forwarded-for",
   "x-request-id",
 ];
 
@@ -26,22 +33,48 @@ const DROPPED_RESPONSE_HEADERS = new Set([
   "transfer-encoding",
 ]);
 
+export type ProxyConfig = { apiUrl: string; clientIp: ClientIpSource };
+
+const error = (status: number, body: ApiError) => Response.json(body, { status });
+
+async function readBody(request: Request): Promise<ArrayBuffer | null> {
+  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return null;
+  const body = await request.arrayBuffer();
+  return body.byteLength > MAX_BODY_BYTES ? null : body;
+}
+
 export async function proxyToApi(
   request: Request,
-  apiUrl: string,
+  { apiUrl, clientIp }: ProxyConfig,
   get: typeof fetch = fetch,
 ): Promise<Response> {
   const { pathname, search } = new URL(request.url);
+  const target = new URL(pathname + search, apiUrl);
+  // URL parsing resolves "..", including "%2e%2e"; the result must still be an auth route.
+  if (!target.pathname.startsWith(AUTH_PREFIX))
+    return error(404, { code: "NOT_FOUND", message: "Not found" });
+
+  const ip = resolveClientIp(request.headers, clientIp);
+  if (!ip)
+    return error(400, { code: "CLIENT_IP_UNKNOWN", message: "The client address is unknown" });
+
   const headers = new Headers();
   for (const name of REQUEST_HEADERS) {
     const value = request.headers.get(name);
     if (value !== null) headers.set(name, value);
   }
+  // Exactly one address, resolved above: the client's own x-forwarded-for is never passed on.
+  headers.set("x-forwarded-for", ip);
+
   const hasBody = request.method !== "GET" && request.method !== "HEAD";
-  const upstream = await get(new URL(pathname + search, apiUrl), {
+  const body = hasBody ? await readBody(request) : null;
+  if (hasBody && body === null)
+    return error(413, { code: "PAYLOAD_TOO_LARGE", message: "Request body too large" });
+
+  const upstream = await get(target, {
     method: request.method,
     headers,
-    ...(hasBody ? { body: await request.arrayBuffer() } : {}),
+    ...(body ? { body } : {}),
     redirect: "manual",
     cache: "no-store",
   });

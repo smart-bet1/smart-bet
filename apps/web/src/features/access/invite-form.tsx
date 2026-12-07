@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { postAuth } from "./client.ts";
 import { Field, FormMessage } from "./form-parts.tsx";
+import { passwordMismatch } from "./passwords.ts";
 import { useAuthForm } from "./use-auth-form.ts";
 
 /** Creates the account an invite allows: the invited address and a new password. */
@@ -12,8 +13,11 @@ export function InviteForm({ token }: { token: string }) {
   const t = useTranslations("Access");
   const router = useRouter();
   const { state, onSubmit, pending } = useAuthForm(
-    ({ email, password }) =>
-      postAuth("sign-up/email", { email, password, name: "", inviteToken: token }),
+    async ({ email, password, confirmPassword }) => {
+      const mismatch = passwordMismatch(password, confirmPassword);
+      if (mismatch) return { ok: false, error: mismatch };
+      return postAuth("sign-up/email", { email, password, name: "", inviteToken: token });
+    },
     () => {
       router.replace("/account");
       router.refresh();
@@ -28,6 +32,12 @@ export function InviteForm({ token }: { token: string }) {
         type="password"
         autoComplete="new-password"
         label={t("fields.newPassword")}
+      />
+      <Field
+        id="confirmPassword"
+        type="password"
+        autoComplete="new-password"
+        label={t("fields.confirmPassword")}
       />
       {state.status === "error" && (
         <FormMessage tone="error">{t(`errors.${state.error}`)}</FormMessage>

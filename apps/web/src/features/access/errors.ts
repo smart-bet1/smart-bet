@@ -5,6 +5,8 @@ export type AuthErrorKey =
   | "inviteInvalid"
   | "passwordTooShort"
   | "passwordTooLong"
+  /** Checked in the browser: the two password fields differ. */
+  | "passwordMismatch"
   | "resetLinkInvalid"
   | "alreadyRegistered"
   | "tooManyRequests"

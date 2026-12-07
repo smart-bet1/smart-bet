@@ -1,24 +1,44 @@
 import { describe, expect, it, vi } from "vitest";
-import { proxyToApi } from "./proxy.ts";
+import type { ClientIpSource } from "../../config.ts";
+import { MAX_BODY_BYTES, type ProxyConfig, proxyToApi } from "./proxy.ts";
 
-const api = "http://api.test:3001";
+const apiUrl = "http://api.test:3001";
+const behindEdge: ProxyConfig = { apiUrl, clientIp: { kind: "header", name: "x-real-ip" } };
+
+const okFetch = () =>
+  vi.fn(async (_url: URL | RequestInfo, _init?: RequestInit) => new Response("{}"));
+
+const forwarded = async (
+  headers: Record<string, string>,
+  config: ProxyConfig = behindEdge,
+  path = "/api/auth/sign-in/email",
+) => {
+  const get = okFetch();
+  const res = await proxyToApi(
+    new Request(`http://localhost:3000${path}`, { method: "POST", headers, body: "{}" }),
+    config,
+    get as typeof fetch,
+  );
+  const [url, init] = get.mock.calls[0] ?? [];
+  return { res, url, headers: new Headers(init?.headers), init };
+};
 
 describe("proxyToApi", () => {
   it("forwards method, path, query, body and the headers Better Auth needs", async () => {
-    const get = vi.fn(async (_url: URL | RequestInfo, _init?: RequestInit) => new Response("{}"));
+    const get = okFetch();
     const request = new Request("http://localhost:3000/api/auth/sign-in/email?x=1", {
       method: "POST",
       headers: {
         "content-type": "application/json",
         cookie: "a=1",
         origin: "http://localhost:3000",
-        "x-forwarded-for": "203.0.113.9",
+        "x-real-ip": "203.0.113.9",
         host: "localhost:3000",
       },
       body: JSON.stringify({ email: "a@example.com" }),
     });
 
-    await proxyToApi(request, api, get as typeof fetch);
+    await proxyToApi(request, behindEdge, get as typeof fetch);
 
     const [url, init] = get.mock.calls[0] ?? [];
     expect(String(url)).toBe("http://api.test:3001/api/auth/sign-in/email?x=1");
@@ -31,6 +51,74 @@ describe("proxyToApi", () => {
     expect(headers.has("host")).toBe(false);
   });
 
+  it("ignores a spoofed x-forwarded-for: the same client keeps the same address", async () => {
+    const first = await forwarded({ "x-real-ip": "203.0.113.9", "x-forwarded-for": "1.1.1.1" });
+    const second = await forwarded({ "x-real-ip": "203.0.113.9", "x-forwarded-for": "2.2.2.2" });
+
+    expect(first.headers.get("x-forwarded-for")).toBe("203.0.113.9");
+    expect(second.headers.get("x-forwarded-for")).toBe("203.0.113.9");
+  });
+
+  it("gives two clients two addresses", async () => {
+    const a = await forwarded({ "x-real-ip": "203.0.113.9" });
+    const b = await forwarded({ "x-real-ip": "198.51.100.7" });
+    expect(a.headers.get("x-forwarded-for")).not.toBe(b.headers.get("x-forwarded-for"));
+  });
+
+  it("takes the address the trusted proxies appended, not the client's entries", async () => {
+    const hops: ProxyConfig = { apiUrl, clientIp: { kind: "forwardedFor", hops: 1 } };
+    const spoofed = await forwarded({ "x-forwarded-for": "1.1.1.1, 203.0.113.9" }, hops);
+    const plain = await forwarded({ "x-forwarded-for": "203.0.113.9" }, hops);
+
+    expect(spoofed.headers.get("x-forwarded-for")).toBe("203.0.113.9");
+    expect(plain.headers.get("x-forwarded-for")).toBe("203.0.113.9");
+  });
+
+  it("counts every request as the local client in development", async () => {
+    const local: ProxyConfig = { apiUrl, clientIp: { kind: "local" } satisfies ClientIpSource };
+    const { headers } = await forwarded({ "x-forwarded-for": "1.1.1.1" }, local);
+    expect(headers.get("x-forwarded-for")).toBe("127.0.0.1");
+  });
+
+  it("refuses a request whose address the trusted source does not give", async () => {
+    const { res, url } = await forwarded({ "x-forwarded-for": "203.0.113.9" });
+    expect(res.status).toBe(400);
+    expect(url).toBeUndefined();
+  });
+
+  it.each(["/api/auth/%2e%2e/admin/invites", "/api/auth/%2E%2E/%2e%2e/flags"])(
+    "answers 404 instead of leaving /api/auth/ for %s",
+    async (path) => {
+      const { res, url } = await forwarded({ "x-real-ip": "203.0.113.9" }, behindEdge, path);
+      expect(res.status).toBe(404);
+      expect(url).toBeUndefined();
+    },
+  );
+
+  it("keeps an encoded slash inside /api/auth/", async () => {
+    const { url } = await forwarded(
+      { "x-real-ip": "203.0.113.9" },
+      behindEdge,
+      "/api/auth/..%2fadmin/invites",
+    );
+    expect(new URL(String(url)).pathname).toBe("/api/auth/..%2fadmin/invites");
+  });
+
+  it("refuses a body over the limit", async () => {
+    const get = okFetch();
+    const res = await proxyToApi(
+      new Request("http://localhost:3000/api/auth/sign-in/email", {
+        method: "POST",
+        headers: { "x-real-ip": "203.0.113.9" },
+        body: "x".repeat(MAX_BODY_BYTES + 1),
+      }),
+      behindEdge,
+      get as typeof fetch,
+    );
+    expect(res.status).toBe(413);
+    expect(get).not.toHaveBeenCalled();
+  });
+
   it("returns status, body and every Set-Cookie header", async () => {
     const upstream = new Response('{"code":"X"}', { status: 403 });
     upstream.headers.append("set-cookie", "a=1; Path=/; HttpOnly");
@@ -38,8 +126,10 @@ describe("proxyToApi", () => {
     upstream.headers.set("content-type", "application/json");
 
     const res = await proxyToApi(
-      new Request("http://localhost:3000/api/auth/get-session"),
-      api,
+      new Request("http://localhost:3000/api/auth/get-session", {
+        headers: { "x-real-ip": "203.0.113.9" },
+      }),
+      behindEdge,
       (async () => upstream) as typeof fetch,
     );
 
