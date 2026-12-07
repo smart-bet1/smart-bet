@@ -189,6 +189,12 @@ export default async function DevUiPage() {
           >
             {tGrid("navLabel")}
           </Link>
+          <Link
+            href="/dev/ui/feedback"
+            className="text-primary text-sm underline-offset-4 hover:underline"
+          >
+            {t("feedbackLink")}
+          </Link>
         </div>
         <ThemeToggle
           label={t("themeLabel")}
