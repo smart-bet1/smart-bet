@@ -27,7 +27,8 @@ type Page = {
 
 export const feedbackContext = (page: Page): FeedbackDraft["context"] => ({
   url: page.pathname + page.search,
-  filters: page.filters ?? filtersFromSearch(page.search),
+  // Through JSON, so what a page reported loses undefined values and anything JSON cannot hold.
+  filters: page.filters ? JSON.parse(JSON.stringify(page.filters)) : filtersFromSearch(page.search),
   theme: page.dark ? "dark" : "light",
   clientTime: page.now.toISOString(),
 });

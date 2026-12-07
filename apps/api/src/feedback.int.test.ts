@@ -1,5 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { FEEDBACK_TEXT_MAX_LENGTH, FORWARDED_CLIENT_IP_HEADER } from "@smart-bet/contracts";
+import {
+  FEEDBACK_TEXT_MAX_LENGTH,
+  FEEDBACK_URL_MAX_LENGTH,
+  FORWARDED_CLIENT_IP_HEADER,
+} from "@smart-bet/contracts";
 import { loadConfigOrExit } from "@smart-bet/core/platform/config";
 import { afterAll, describe, expect, it } from "vitest";
 import { createTestApp, WEB_ORIGIN } from "./test-access.ts";
@@ -77,6 +81,7 @@ describe("POST /api/feedback", () => {
       theme: "dark",
       appVersion: "0.0.0+abc1234",
       clientTime: new Date("2026-12-07T12:04:05.678Z"),
+      truncated: false,
     });
     expect(row.createdAt).toBeInstanceOf(Date);
   });
@@ -106,6 +111,23 @@ describe("POST /api/feedback", () => {
     expect(row.url).toBe("/reset-password?lang=ru");
     expect(row.filters).toEqual({ lang: "ru" });
     expect(JSON.stringify(row)).not.toContain("secret-");
+  });
+
+  it("stores a report whose URL and filters are too long, cut and marked as such", async () => {
+    const body = feedback({
+      context: {
+        ...feedback().context,
+        url: `/matches?q=${"a".repeat(3000)}`,
+        filters: { sport: "football", big: "b".repeat(9000) },
+      },
+    });
+    const res = await call("/api/feedback", { cookie: user.cookie, body });
+    expect(res.status).toBe(201);
+    const { id } = (await res.json()) as { id: string };
+    const row = await stored(id);
+    expect(row.url).toHaveLength(FEEDBACK_URL_MAX_LENGTH);
+    expect(row.filters).toEqual({ sport: "football" });
+    expect(row.truncated).toBe(true);
   });
 
   it("answers 401 without a session", async () => {

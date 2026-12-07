@@ -15,4 +15,5 @@ export const submitFeedback = (
     theme: request.context.theme,
     appVersion: request.context.appVersion,
     clientTime: new Date(request.context.clientTime),
+    truncated: request.context.truncated,
   });

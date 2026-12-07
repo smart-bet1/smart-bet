@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { getTranslations } from "next-intl/server";
 import { webConfig } from "../../../../config.ts";
-import { FeedbackButton } from "../../../../features/feedback/feedback-button.tsx";
+import { DevFeedbackButton } from "../dev-feedback-button.tsx";
 
 // Development-only showcase of the feedback dialog without signing in: sending it reaches the
 // server, which answers that nobody is signed in. Signed-in screens show the same button.
@@ -34,7 +34,7 @@ export default async function DevUiFeedbackPage() {
           }}
         />
       </header>
-      <FeedbackButton />
+      <DevFeedbackButton />
     </main>
   );
 }

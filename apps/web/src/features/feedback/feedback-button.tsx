@@ -21,7 +21,7 @@ import {
   Textarea,
 } from "@smart-bet/ui";
 import { useTranslations } from "next-intl";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { reportedFeedbackFilters } from "../../components/use-feedback-filters.ts";
 import { sendFeedback } from "./actions.ts";
 import { feedbackContext } from "./context.ts";
@@ -38,15 +38,23 @@ export function FeedbackButton() {
   const [text, setText] = useState("");
   const [category, setCategory] = useState<FeedbackCategory | "">("");
   const [status, setStatus] = useState<Status>(EDITING);
+  // Read when a send completes, which may be after the dialog was closed.
+  const openRef = useRef(false);
+  // Always mounted, so a screen reader hears "sent" even when the dialog is already closed.
+  const [announcement, setAnnouncement] = useState("");
+
+  const reset = () => {
+    setText("");
+    setCategory("");
+    setStatus(EDITING);
+  };
 
   const onOpenChange = (next: boolean) => {
+    openRef.current = next;
     setOpen(next);
+    if (next) setAnnouncement("");
     // After a sent report the next one starts empty; an unsent draft is kept.
-    if (!next && status.kind === "sent") {
-      setText("");
-      setCategory("");
-      setStatus(EDITING);
-    }
+    else if (status.kind === "sent") reset();
   };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -63,77 +71,85 @@ export function FeedbackButton() {
         now: new Date(),
       }),
     }).catch((): { ok: false; error: SendError } => ({ ok: false, error: "unexpected" }));
-    setStatus(result.ok ? { kind: "sent" } : { kind: "editing", error: result.error });
+    if (!result.ok) return setStatus({ kind: "editing", error: result.error });
+    setAnnouncement(t("sent"));
+    if (openRef.current) setStatus({ kind: "sent" });
+    else reset();
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogTrigger asChild>
-        <Button variant="outline" className="fixed right-4 bottom-4 z-40 shadow-md">
-          {t("open")}
-        </Button>
-      </DialogTrigger>
-      <DialogContent closeLabel={t("close")}>
-        <DialogHeader>
-          <DialogTitle>{t("title")}</DialogTitle>
-          <DialogDescription>{t("description")}</DialogDescription>
-        </DialogHeader>
-        {status.kind === "sent" ? (
-          <>
-            <p role="status" className="text-sm">
-              {t("sent")}
-            </p>
-            <DialogFooter>
-              <DialogClose asChild>
-                <Button>{t("close")}</Button>
-              </DialogClose>
-            </DialogFooter>
-          </>
-        ) : (
-          <form onSubmit={submit} className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="feedback-text">{t("text")}</Label>
-              <Textarea
-                id="feedback-text"
-                required
-                rows={5}
-                maxLength={FEEDBACK_TEXT_MAX_LENGTH}
-                placeholder={t("textPlaceholder")}
-                value={text}
-                onChange={(event) => setText(event.target.value)}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="feedback-category">{t("category")}</Label>
-              <NativeSelect
-                id="feedback-category"
-                value={category}
-                onChange={(event) => setCategory(event.target.value as FeedbackCategory | "")}
-              >
-                <NativeSelectOption value="">{t("categories.none")}</NativeSelectOption>
-                {feedbackCategories.map((value) => (
-                  <NativeSelectOption key={value} value={value}>
-                    {t(`categories.${value}`)}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            </div>
-            {status.kind === "editing" && status.error && (
-              <p role="alert" className="text-negative text-sm">
-                {t(`errors.${status.error}`, { max: FEEDBACK_TEXT_MAX_LENGTH })}
-              </p>
-            )}
-            <DialogFooter>
-              <DialogClose asChild>
-                <Button variant="outline">{t("cancel")}</Button>
-              </DialogClose>
-              <Button type="submit" disabled={status.kind === "sending" || text.trim() === ""}>
-                {status.kind === "sending" ? t("sending") : t("submit")}
-              </Button>
-            </DialogFooter>
-          </form>
-        )}
-      </DialogContent>
-    </Dialog>
+    <>
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogTrigger asChild>
+          <Button variant="outline" className="fixed right-4 bottom-4 z-40 shadow-md">
+            {t("open")}
+          </Button>
+        </DialogTrigger>
+        <DialogContent closeLabel={t("close")}>
+          <DialogHeader>
+            <DialogTitle>{t("title")}</DialogTitle>
+            <DialogDescription>{t("description")}</DialogDescription>
+          </DialogHeader>
+          {status.kind === "sent" ? (
+            <>
+              <p className="text-sm">{t("sent")}</p>
+              <DialogFooter>
+                <DialogClose asChild>
+                  <Button>{t("close")}</Button>
+                </DialogClose>
+              </DialogFooter>
+            </>
+          ) : (
+            <form onSubmit={submit} className="flex flex-col gap-4">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="feedback-text">{t("text")}</Label>
+                <Textarea
+                  id="feedback-text"
+                  required
+                  rows={5}
+                  maxLength={FEEDBACK_TEXT_MAX_LENGTH}
+                  placeholder={t("textPlaceholder")}
+                  value={text}
+                  onChange={(event) => setText(event.target.value)}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="feedback-category">{t("category")}</Label>
+                <NativeSelect
+                  id="feedback-category"
+                  value={category}
+                  onChange={(event) => setCategory(event.target.value as FeedbackCategory | "")}
+                >
+                  <NativeSelectOption value="">{t("categories.none")}</NativeSelectOption>
+                  {feedbackCategories.map((value) => (
+                    <NativeSelectOption key={value} value={value}>
+                      {t(`categories.${value}`)}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </div>
+              {status.kind === "editing" && status.error && (
+                <p role="alert" className="text-negative text-sm">
+                  {status.error === "invalidText"
+                    ? t("errors.invalidText", { max: FEEDBACK_TEXT_MAX_LENGTH })
+                    : t(`errors.${status.error}`)}
+                </p>
+              )}
+              <DialogFooter>
+                <DialogClose asChild>
+                  <Button variant="outline">{t("cancel")}</Button>
+                </DialogClose>
+                <Button type="submit" disabled={status.kind === "sending" || text.trim() === ""}>
+                  {status.kind === "sending" ? t("sending") : t("submit")}
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

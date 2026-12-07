@@ -15,6 +15,7 @@ CREATE TABLE "feedback" (
     "filters" JSONB NOT NULL,
     "theme" TEXT NOT NULL,
     "app_version" TEXT NOT NULL,
+    "context_truncated" BOOLEAN NOT NULL DEFAULT false,
     "client_time" TIMESTAMPTZ(3) NOT NULL,
     "created_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMPTZ(3) NOT NULL,

@@ -8,9 +8,13 @@ import { useEffect } from "react";
 
 let current: FeedbackFilters | null = null;
 
-/** Call in a page's client component with its current filter state. */
-export function useFeedbackFilters(filters: FeedbackFilters): void {
+/**
+ * Call in a page's client component with its current filter state; null reports nothing (for a
+ * component that only sometimes owns the page's filters). The last one mounted wins.
+ */
+export function useFeedbackFilters(filters: FeedbackFilters | null): void {
   useEffect(() => {
+    if (filters === null) return;
     current = filters;
     return () => {
       if (current === filters) current = null;

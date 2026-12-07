@@ -232,6 +232,9 @@ importers:
       '@smart-bet/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      hono:
+        specifier: 4.13.23
+        version: 4.13.23
       next:
         specifier: 16.4.6
         version: 16.4.6(@opentelemetry/api@1.10.0)(@playwright/test@1.65.1)(@types/node@24.19.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -251,6 +254,9 @@ importers:
       '@playwright/test':
         specifier: 1.65.1
         version: 1.65.1
+      '@smart-bet/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@tailwindcss/postcss':
         specifier: 4.3.5
         version: 4.3.5

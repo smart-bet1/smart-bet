@@ -1,6 +1,6 @@
 "use server";
 
-import { cookies, headers } from "next/headers";
+import { apiRequest } from "../../api-client.ts";
 import { webConfig } from "../../config.ts";
 import { postFeedback, type SendResult } from "./send.ts";
 
@@ -9,10 +9,5 @@ import { postFeedback, type SendResult } from "./send.ts";
 
 export async function sendFeedback(draft: unknown): Promise<SendResult> {
   const { apiUrl, appVersion } = webConfig();
-  return postFeedback(draft, {
-    apiUrl,
-    appVersion,
-    cookie: (await cookies()).toString(),
-    origin: (await headers()).get("origin"),
-  });
+  return postFeedback(draft, { apiUrl, appVersion, request: await apiRequest() });
 }

@@ -9,8 +9,6 @@ import { createPrismaFeedbackStore } from "./infrastructure/prisma-feedback-stor
 // Feedback module: beta testers' reports with the context to rebuild their view. Write-only over
 // the API for now; the admin inbox (https://linear.app/smart-bet/issue/SMA-42) will read it.
 
-export { type FeedbackStatus, feedbackStatuses } from "./domain/feedback.ts";
-
 export type FeedbackDeps = {
   db: Db;
   flags: Flags;
@@ -32,3 +30,6 @@ export function createFeedback({ db, flags, webOrigin, requirePermission }: Feed
 }
 
 export type Feedback = ReturnType<typeof createFeedback>;
+
+/** The feedback routes' type, for the typed Hono client in web: `hc<FeedbackClient>(apiUrl)`. */
+export type FeedbackClient = Feedback["routes"];

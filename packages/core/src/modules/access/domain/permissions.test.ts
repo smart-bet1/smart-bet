@@ -10,9 +10,8 @@ describe("hasPermission", () => {
     expect(hasPermission("user", "users.invite")).toBe(false);
   });
 
-  it("lets a user send feedback but not read it", () => {
+  it("lets a user send feedback", () => {
     expect(hasPermission("user", "feedback.create")).toBe(true);
-    expect(hasPermission("user", "feedback.read")).toBe(false);
   });
 });
 

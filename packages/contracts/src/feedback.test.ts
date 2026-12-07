@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  FEEDBACK_FILTERS_MAX_LENGTH,
   FEEDBACK_TEXT_MAX_LENGTH,
+  FEEDBACK_URL_MAX_LENGTH,
   type FeedbackDraft,
   feedbackDraftSchema,
   isSecretParam,
@@ -49,6 +51,16 @@ describe("isSecretParam", () => {
     ["sport", false],
     ["countryCode", false],
     ["sortKey", false],
+    ["Authorization", true],
+    ["sid", true],
+    ["session_id", true],
+    ["otp", true],
+    ["jwt", true],
+    ["aws-access-key", true],
+    ["privateKey", true],
+    ["credentials", true],
+    ["invite", true],
+    ["inviteToken", true],
   ])("%s → %s", (name, expected) => {
     expect(isSecretParam(name)).toBe(expected);
   });
@@ -65,6 +77,7 @@ describe("feedbackDraftSchema", () => {
         filters: { sport: "football" },
         theme: "dark",
         clientTime: "2026-12-07T12:00:00.000Z",
+        truncated: false,
       },
     });
   });
@@ -77,6 +90,38 @@ describe("feedbackDraftSchema", () => {
     expect(parsed.context.filters).toEqual({ sport: ["a", "b"] });
   });
 
+  it("drops secret names at every depth of the filter state", () => {
+    const filters = {
+      odds: { min: "1.50", apiKey: "k" },
+      rows: [{ league: "epl", session: "s" }],
+      nested: { deeper: { password: "p", keep: 1 } },
+    };
+    expect(feedbackDraftSchema.parse(draft({ filters })).context.filters).toEqual({
+      odds: { min: "1.50" },
+      rows: [{ league: "epl" }],
+      nested: { deeper: { keep: 1 } },
+    });
+  });
+
+  it("cuts an overlong URL to the limit and records it", () => {
+    const url = `/matches?q=${"a".repeat(FEEDBACK_URL_MAX_LENGTH)}`;
+    const { context } = feedbackDraftSchema.parse(draft({ url }));
+    expect(context.url).toBe(url.slice(0, FEEDBACK_URL_MAX_LENGTH));
+    expect(context.truncated).toBe(true);
+  });
+
+  it("keeps the filters that fit, leaves out the rest and records it", () => {
+    const big = "a".repeat(FEEDBACK_FILTERS_MAX_LENGTH);
+    const filters = { sport: "football", big, ["x".repeat(101)]: "long name", league: "epl" };
+    const { context } = feedbackDraftSchema.parse(draft({ filters }));
+    expect(context.filters).toEqual({ sport: "football", league: "epl" });
+    expect(context.truncated).toBe(true);
+  });
+
+  it("keeps a truncation recorded by an earlier step", () => {
+    expect(feedbackDraftSchema.parse(draft({ truncated: true })).context.truncated).toBe(true);
+  });
+
   it.each([
     ["another host", draft({ url: "//evil.example/x" })],
     ["another host, backslash", draft({ url: "/\\evil.example/x" })],
@@ -86,7 +131,6 @@ describe("feedbackDraftSchema", () => {
     ["a time without offset", draft({ clientTime: "2026-12-07T12:00:00" })],
     ["empty text", draft({}, "   ")],
     ["too long text", draft({}, "a".repeat(FEEDBACK_TEXT_MAX_LENGTH + 1))],
-    ["too much filter state", draft({ filters: { big: "a".repeat(9000) } })],
   ])("refuses %s", (_name, input) => {
     expect(feedbackDraftSchema.safeParse(input).success).toBe(false);
   });

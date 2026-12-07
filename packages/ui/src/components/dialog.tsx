@@ -6,7 +6,7 @@ import type { ComponentProps } from "react";
 import { cn } from "../lib/utils.ts";
 
 // shadcn/ui dialog without the tw-animate-css enter/exit classes, which this workspace does not
-// load, and with an overlay from the theme tokens instead of black. The close button's name is a
+// load, and with a scrim from the theme tokens instead of black. The close button's name is a
 // prop: UI text comes from the app's catalogue.
 
 export function Dialog(props: ComponentProps<typeof DialogPrimitive.Root>) {
@@ -34,7 +34,7 @@ export function DialogContent({
     <DialogPrimitive.Portal data-slot="dialog-portal">
       <DialogPrimitive.Overlay
         data-slot="dialog-overlay"
-        className="fixed inset-0 z-50 bg-background/80 backdrop-blur-xs"
+        className="fixed inset-0 z-50 bg-foreground/40 dark:bg-background/70"
       />
       <DialogPrimitive.Content
         data-slot="dialog-content"
