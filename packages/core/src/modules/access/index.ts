@@ -1,0 +1,114 @@
+import type { AccessConfig } from "../../platform/config/index.ts";
+import type { Db } from "../../platform/db/index.ts";
+import { type Flags, requireFlag } from "../../platform/flags/index.ts";
+import type { Logger } from "../../platform/logger/index.ts";
+import type { Mailer } from "../../platform/mail/index.ts";
+import { issueInvite, sendInvite } from "./application/invites.ts";
+import type { Clock, Random } from "./application/ports.ts";
+import { systemRandom } from "./application/tokens.ts";
+import type { Role } from "./domain/permissions.ts";
+import { createRequirePermission } from "./http/policy.ts";
+import { createAccessRoutes } from "./http/routes.ts";
+import { createAuth, PASSWORD_MAX_LENGTH, sessionUserFrom } from "./infrastructure/better-auth.ts";
+import {
+  createPrismaAccountLookup,
+  createPrismaInviteStore,
+} from "./infrastructure/prisma-invite-store.ts";
+
+// Access module: accounts, sessions, invites, roles and permissions (ADR-003, "Users, Access and
+// Billing"). Other modules guard their routes with `requirePermission` from here.
+
+export type { SessionUser } from "./application/ports.ts";
+export {
+  hasPermission,
+  type Permission,
+  permissions,
+  type Role,
+  roles,
+} from "./domain/permissions.ts";
+export {
+  asMiddleware,
+  isMiddleware,
+  publicRoute,
+  type RoutePolicy,
+  routePolicy,
+} from "./http/policy.ts";
+export { INVITE_INVALID } from "./infrastructure/better-auth.ts";
+
+export type AccessDeps = {
+  db: Db;
+  config: Pick<AccessConfig, "auth" | "webOrigin">;
+  flags: Flags;
+  mailer: Mailer;
+  log: Logger;
+  now?: Clock;
+  random?: Random;
+};
+
+export function createAccess({
+  db,
+  config,
+  flags,
+  mailer,
+  log,
+  now = () => new Date(),
+  random = systemRandom,
+}: AccessDeps) {
+  const store = createPrismaInviteStore(db);
+  const inviteDeps = { store, now, random, ttlSeconds: config.auth.inviteTtlSeconds };
+  const auth = createAuth({
+    db,
+    config: config.auth,
+    webOrigin: config.webOrigin,
+    mailer,
+    log,
+    now,
+    random,
+  });
+  const requirePermission = createRequirePermission(sessionUserFrom(auth));
+
+  const accountExists = createPrismaAccountLookup(db);
+  const sendInviteDeps = { ...inviteDeps, mailer, webOrigin: config.webOrigin };
+
+  const routes = createAccessRoutes({
+    flagGate: requireFlag(flags, "accounts"),
+    webOrigin: config.webOrigin,
+    requirePermission,
+    handleAuth: (request) => auth.handler(request),
+    inviteUser: ({ email, actorId }) =>
+      sendInvite(sendInviteDeps, { email, actorId, role: "user" }),
+  });
+
+  /**
+   * Operator command: emails an invite to register as a user, the same way the admin route does.
+   * No signed-in user acts, so the audit record has no actor. The token only travels in the mail.
+   */
+  const inviteUser = (input: { email: string }) =>
+    sendInvite(sendInviteDeps, { email: input.email, actorId: null, role: "user" });
+
+  /**
+   * Operator command, never an HTTP route: creates an account with the given role through the same
+   * invite path a person would take, without sending or printing the invite.
+   */
+  const createAccount = async (input: { email: string; password: string; role: Role }) => {
+    // Checked before the invite exists, so a mistake does not leave an unused invite behind.
+    if (await accountExists(input.email))
+      throw new Error("This email address already has an account");
+    const { length } = input.password;
+    if (length < config.auth.passwordMinLength || length > PASSWORD_MAX_LENGTH)
+      throw new Error(
+        `Password must be ${config.auth.passwordMinLength} to ${PASSWORD_MAX_LENGTH} characters`,
+      );
+    const { token } = await issueInvite(inviteDeps, { ...input, actorId: null });
+    // inviteToken is read by the invite hooks, so it is not part of Better Auth's body type.
+    const body = { email: input.email, password: input.password, name: "", inviteToken: token };
+    const created = await auth.api.signUpEmail({ body });
+    // Sign-up also signs in; nobody will use that session, so it is ended at once.
+    if (created.token) await (await auth.$context).internalAdapter.deleteSession(created.token);
+    return { id: created.user.id, email: created.user.email };
+  };
+
+  return { routes, requirePermission, createAccount, inviteUser };
+}
+
+export type Access = ReturnType<typeof createAccess>;

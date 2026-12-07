@@ -1,1 +1,9 @@
-export { type Config, type LogLevel, loadConfigOrExit } from "./config.ts";
+export {
+  type AccessConfig,
+  type AuthConfig,
+  type Config,
+  type LogLevel,
+  loadAccessConfigOrExit,
+  loadConfigOrExit,
+  type RateLimitRule,
+} from "./config.ts";

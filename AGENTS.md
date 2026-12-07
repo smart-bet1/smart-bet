@@ -83,9 +83,10 @@ scripts and checkers rather than in prose.
 ## Architecture
 
 `docs/adr/003-architecture-principles.md`, as amended by
-`docs/adr/004-platform-code-and-flag-delivery.md`, governs code structure: where modules and
-platform code live, layers, analytics correctness (`asOf`), jobs, API, AI, frontend, feature
-flags. Read both before adding a module, a job, an endpoint, a flag or analytics code.
+`docs/adr/004-platform-code-and-flag-delivery.md` and `docs/adr/005-accounts-and-sessions.md`,
+governs code structure: where modules and platform code live, layers, analytics correctness
+(`asOf`), jobs, API, AI, frontend, feature flags, accounts. Read all three before adding a module,
+a job, an endpoint, a flag or analytics code.
 
 An ADR is binding for new code unless it is Deprecated or Superseded; read an amended ADR with
 the ADRs that amend it (`docs/adr/TEMPLATE.md`, "Status and lifecycle").
@@ -138,6 +139,20 @@ upgrade makes it wrong. Until scoped files exist, rules go here:
   throwing — a throw from a batch handler fails every job in the batch.
 - pino 10 `redact`: walk the value yourself (`platform/logger`) for keys at any depth, not
   `redact` paths — paths are fixed-depth and case-sensitive, so `user.Email` slips through.
+- Better Auth 1.7 `rateLimit`: set `enabled: true` and `storage: "database"` explicitly, not
+  rely on the defaults — it is off outside production and kept in process memory.
+- Better Auth 1.7 client IP: set `advanced.ipAddress.ipAddressHeaders` to the one header web
+  sets (`FORWARDED_CLIENT_IP_HEADER`), not the default `x-forwarded-for` — a proxy that appends
+  to it leaves several entries, which resolve to no IP, and every client shares one bucket.
+- Better Auth 1.7 invite-only sign-up: deny in `databaseHooks.user.create.before`, not with
+  `emailAndPassword.disableSignUp` — that flag also blocks the server-side `auth.api.signUpEmail`.
+- Better Auth 1.7 writes that must commit with a new account: in `databaseHooks`, write through
+  `getCurrentAdapter(ctx.context.adapter)` (models declared as plugin `schema`, Prisma adapter
+  with `transaction: true`), not a separate Prisma client — that commits outside sign-up's
+  transaction.
+- Better Auth Prisma adapter: keep Prisma model names equal to Better Auth's (`User`,
+  `RateLimit`) and rename tables with `@@map`, not the models — the adapter looks up
+  `prisma.user`, `prisma.rateLimit` by Better Auth's names.
 - pnpm 12 permissions: decide a package's pending request (e.g. the agent skills it ships) with
   `pnpm approve '<pkg>'` or `'!<pkg>'`, which records it under `permissions` in
   `pnpm-workspace.yaml`, not by leaving it pending — every install then reports it as awaiting

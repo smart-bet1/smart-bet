@@ -1,18 +1,39 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ConfigError, loadConfigOrExit, parseConfig } from "./config.ts";
+import { ConfigError, loadConfigOrExit, parseAccessConfig, parseConfig } from "./config.ts";
 
 const list = {
   newBacktestEngine: { webVisible: true, removeWith: "https://linear.app/smart-bet/issue/SMA-0" },
 } as const;
 
 const databaseUrl = "postgres://u:p@localhost:5432/db";
-// DATABASE_URL is required, so every case sets it unless it tests that variable.
+// DATABASE_URL is required, so every case sets it unless it tests that variable. Cases run as
+// development unless they set NODE_ENV: an unset NODE_ENV counts as production.
 const parse = (env: Record<string, string>) =>
-  parseConfig({ DATABASE_URL: databaseUrl, ...env }, list);
+  parseConfig({ DATABASE_URL: databaseUrl, NODE_ENV: "development", ...env }, list);
+
+const defaultAuth = {
+  secret: undefined,
+  sessionTtlSeconds: 604_800,
+  passwordMinLength: 8,
+  resetTokenTtlSeconds: 3_600,
+  inviteTtlSeconds: 604_800,
+  rateLimit: {
+    signIn: { windowSeconds: 10, max: 3 },
+    passwordReset: { windowSeconds: 60, max: 3 },
+  },
+};
+
+const secret = "s".repeat(32);
+const production = {
+  NODE_ENV: "production",
+  WEB_ORIGIN: "https://app.example.com",
+  AUTH_SECRET: secret,
+};
 
 describe("parseConfig", () => {
   it("applies defaults when only the required variable is set", () => {
     expect(parse({})).toEqual({
+      environment: "development",
       apiPort: 3001,
       databaseUrl,
       smallSampleThreshold: 10,
@@ -34,15 +55,33 @@ describe("parseConfig", () => {
         DATABASE_URL: "postgresql://other:secret@db.internal:6543/smartbet",
         SMALL_SAMPLE_THRESHOLD: "30",
         LOG_LEVEL: "debug",
+        NODE_ENV: "test",
         FLAG_NEW_BACKTEST_ENGINE: "true",
       }),
     ).toEqual({
+      environment: "test",
       apiPort: 4000,
       databaseUrl: "postgresql://other:secret@db.internal:6543/smartbet",
       smallSampleThreshold: 30,
       logLevel: "debug",
       flags: { newBacktestEngine: true },
     });
+  });
+
+  it("treats an unset NODE_ENV as production", () => {
+    expect(parseConfig({ DATABASE_URL: databaseUrl }, list).environment).toBe("production");
+  });
+
+  it("loads in production without any access setting, as the worker does", () => {
+    expect(
+      parseConfig(
+        { DATABASE_URL: databaseUrl, NODE_ENV: "production", FLAG_ACCOUNTS: "true" },
+        {
+          ...list,
+          accounts: { webVisible: true, removeWith: "https://linear.app/smart-bet/issue/SMA-0" },
+        },
+      ),
+    ).toMatchObject({ environment: "production", flags: { accounts: true } });
   });
 
   it("treats an empty value as unset", () => {
@@ -93,6 +132,101 @@ describe("parseConfig", () => {
     expect(message).toMatch(/DATABASE_URL/);
     expect(message).toMatch(/FLAG_NEW_BACKTEST_ENGINE/);
     expect(message).not.toMatch(/secret-not-a-url/);
+  });
+});
+
+describe("parseAccessConfig", () => {
+  const dev = (env: Record<string, string>) =>
+    parseAccessConfig({ NODE_ENV: "development", ...env });
+
+  it("applies defaults outside production", () => {
+    expect(dev({})).toEqual({
+      webOrigin: "http://localhost:3000",
+      auth: defaultAuth,
+      mail: { transport: "none" },
+    });
+  });
+
+  it("reads every variable", () => {
+    expect(
+      dev({
+        WEB_ORIGIN: "https://app.example.com/",
+        AUTH_SECRET: secret,
+        AUTH_SESSION_TTL_SECONDS: "3600",
+        AUTH_PASSWORD_MIN_LENGTH: "12",
+        AUTH_RESET_TOKEN_TTL_SECONDS: "900",
+        AUTH_INVITE_TTL_SECONDS: "86400",
+        AUTH_RATE_LIMIT_SIGN_IN_WINDOW_SECONDS: "30",
+        AUTH_RATE_LIMIT_SIGN_IN_MAX: "5",
+        AUTH_RATE_LIMIT_RESET_WINDOW_SECONDS: "120",
+        AUTH_RATE_LIMIT_RESET_MAX: "2",
+        MAIL_TRANSPORT: "log",
+      }),
+    ).toEqual({
+      webOrigin: "https://app.example.com",
+      auth: {
+        secret,
+        sessionTtlSeconds: 3600,
+        passwordMinLength: 12,
+        resetTokenTtlSeconds: 900,
+        inviteTtlSeconds: 86400,
+        rateLimit: {
+          signIn: { windowSeconds: 30, max: 5 },
+          passwordReset: { windowSeconds: 120, max: 2 },
+        },
+      },
+      mail: { transport: "log" },
+    });
+  });
+
+  it("requires the web origin and the auth secret in production", () => {
+    expect(() => parseAccessConfig({ NODE_ENV: "production" })).toThrow(
+      /WEB_ORIGIN: required in production.*\n {2}AUTH_SECRET: required in production/,
+    );
+    expect(parseAccessConfig(production).webOrigin).toBe("https://app.example.com");
+  });
+
+  it("treats an unset NODE_ENV as production", () => {
+    expect(() => parseAccessConfig({})).toThrow(/AUTH_SECRET: required in production/);
+    const { NODE_ENV: _, ...rest } = production;
+    expect(parseAccessConfig(rest).webOrigin).toBe("https://app.example.com");
+  });
+
+  it("requires an https web origin in production", () => {
+    expect(() =>
+      parseAccessConfig({ ...production, WEB_ORIGIN: "http://app.example.com" }),
+    ).toThrow(/WEB_ORIGIN: expected https in production/);
+  });
+
+  it.each(["production", undefined])(
+    "refuses to print emails to the log with NODE_ENV=%s",
+    (nodeEnv) => {
+      const { NODE_ENV: _, ...rest } = production;
+      const env = { ...rest, MAIL_TRANSPORT: "log" };
+      expect(() => parseAccessConfig(nodeEnv ? { ...env, NODE_ENV: nodeEnv } : env)).toThrow(
+        /MAIL_TRANSPORT: "log" is not allowed in production/,
+      );
+    },
+  );
+
+  it("requires a mail transport while accounts are on, so emails are never dropped", () => {
+    expect(() => dev({ FLAG_ACCOUNTS: "true" })).toThrow(
+      /MAIL_TRANSPORT: required while FLAG_ACCOUNTS=true/,
+    );
+  });
+
+  it.each(["app.example.com", "ftp://app.example.com", "https://app.example.com/path"])(
+    "rejects WEB_ORIGIN=%j",
+    (value) => {
+      expect(() => dev({ WEB_ORIGIN: value })).toThrow(/WEB_ORIGIN: expected/);
+    },
+  );
+
+  it("rejects a short AUTH_SECRET without echoing it", () => {
+    expect(() => dev({ AUTH_SECRET: "too-short" })).toThrow(
+      /AUTH_SECRET: expected at least 32 characters/,
+    );
+    expect(() => dev({ AUTH_SECRET: "too-short" })).not.toThrow(/too-short/);
   });
 });
 

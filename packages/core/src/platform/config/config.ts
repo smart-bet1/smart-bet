@@ -17,6 +17,41 @@ const positiveInt = (max = Number.MAX_SAFE_INTEGER) =>
     .transform(Number)
     .pipe(z.number().max(max, `expected at most ${max}`));
 
+const origin = z
+  .url({ protocol: /^https?$/, error: "expected an http(s) origin", abort: true })
+  .refine((value) => new URL(value).origin === value.replace(/\/$/, ""), {
+    error: "expected an origin: scheme, host and port, no path",
+  })
+  .transform((value) => new URL(value).origin);
+
+// Access module settings (packages/core/src/modules/access). Defaults marked "Better Auth" are
+// that library's own defaults; the rest are product decisions recorded in
+// https://linear.app/smart-bet/issue/SMA-32.
+const authSchema = {
+  // Origin of the web app: links in emails point here and Better Auth trusts it for cookies.
+  WEB_ORIGIN: origin.optional(),
+  // Signs session cookies. Required in production; elsewhere a random one per process is used.
+  AUTH_SECRET: z.string().min(32, "expected at least 32 characters").optional(),
+  AUTH_SESSION_TTL_SECONDS: positiveInt().default(604_800), // Better Auth: 7 days
+  AUTH_PASSWORD_MIN_LENGTH: positiveInt(128).default(8), // Better Auth
+  AUTH_RESET_TOKEN_TTL_SECONDS: positiveInt().default(3_600), // Better Auth: 1 hour
+  AUTH_INVITE_TTL_SECONDS: positiveInt().default(604_800), // 7 days
+  AUTH_RATE_LIMIT_SIGN_IN_WINDOW_SECONDS: positiveInt().default(10), // Better Auth
+  AUTH_RATE_LIMIT_SIGN_IN_MAX: positiveInt().default(3), // Better Auth
+  AUTH_RATE_LIMIT_RESET_WINDOW_SECONDS: positiveInt().default(60), // Better Auth
+  AUTH_RATE_LIMIT_RESET_MAX: positiveInt().default(3), // Better Auth
+  // "log" prints emails, links included, to the console: development only. Unset means no
+  // transport, and sending fails. The real provider comes with
+  // https://linear.app/smart-bet/issue/SMA-10.
+  MAIL_TRANSPORT: z.enum(["log"], 'expected "log" or unset').optional(),
+};
+
+const DEV_WEB_ORIGIN = "http://localhost:3000";
+
+// No default: an unset NODE_ENV counts as production, so a forgotten variable can only make the
+// checks stricter. `pnpm dev`, Next.js and the test runner set it.
+const nodeEnv = z.enum(["development", "test", "production"]).optional();
+
 const baseSchema = z.object({
   API_PORT: positiveInt(65535).default(3001),
   DATABASE_URL: z.url({
@@ -30,6 +65,7 @@ const baseSchema = z.object({
   // Default 10 is the v1 decision in https://linear.app/smart-bet/issue/SMA-27.
   SMALL_SAMPLE_THRESHOLD: positiveInt().default(10),
   LOG_LEVEL: z.enum(logLevels, `expected one of ${logLevels.join(", ")}`).default("info"),
+  NODE_ENV: nodeEnv,
 });
 
 const flagValue = z
@@ -37,7 +73,20 @@ const flagValue = z
   .transform((value) => value === "true")
   .default(false);
 
+export type RateLimitRule = { windowSeconds: number; max: number };
+
+export type AuthConfig = {
+  /** Undefined outside production when unset; the access module then uses a random one. */
+  secret: string | undefined;
+  sessionTtlSeconds: number;
+  passwordMinLength: number;
+  resetTokenTtlSeconds: number;
+  inviteTtlSeconds: number;
+  rateLimit: { signIn: RateLimitRule; passwordReset: RateLimitRule };
+};
+
 export type Config<N extends string = FlagName> = {
+  environment: "development" | "test" | "production";
   apiPort: number;
   databaseUrl: string;
   smallSampleThreshold: number;
@@ -46,46 +95,129 @@ export type Config<N extends string = FlagName> = {
   flags: Readonly<Record<N, boolean>>;
 };
 
+/**
+ * Settings of the access module, loaded only by the processes that serve accounts (the api and the
+ * operator commands), so the worker never needs the cookie secret.
+ */
+export type AccessConfig = {
+  /** Origin of the web app, e.g. https://app.example.com. */
+  webOrigin: string;
+  auth: AuthConfig;
+  mail: { transport: "log" | "none" };
+};
+
 export class ConfigError extends Error {
   override name = "ConfigError";
 }
 
+const configError = (issues: readonly z.core.$ZodIssue[]) =>
+  new ConfigError(
+    `Invalid configuration:\n${issues.map((i) => `  ${i.path.join(".")}: ${i.message}`).join("\n")}`,
+  );
+
+/** An empty value counts as unset, so `API_PORT=` in .env falls back to the default. */
+const withoutEmpty = (env: Env) =>
+  Object.fromEntries(Object.entries(env).filter(([, value]) => value !== ""));
+
 export function parseConfig<L extends FlagList>(env: Env, list: L): Config<keyof L & string> {
-  // An empty value counts as unset, so `API_PORT=` in .env falls back to the default.
-  const input = Object.fromEntries(Object.entries(env).filter(([, value]) => value !== ""));
+  const input = withoutEmpty(env);
   const flagSchema = z.object(
     Object.fromEntries(Object.keys(list).map((name) => [flagEnvName(name), flagValue])),
   );
 
   const base = baseSchema.safeParse(input);
   const flagValues = flagSchema.safeParse(input);
-  if (!base.success || !flagValues.success) {
-    const issues = [...(base.error?.issues ?? []), ...(flagValues.error?.issues ?? [])];
-    const lines = issues.map((issue) => `  ${issue.path.join(".")}: ${issue.message}`);
-    throw new ConfigError(`Invalid configuration:\n${lines.join("\n")}`);
-  }
+  if (!base.success || !flagValues.success)
+    throw configError([...(base.error?.issues ?? []), ...(flagValues.error?.issues ?? [])]);
 
-  const { API_PORT, DATABASE_URL, SMALL_SAMPLE_THRESHOLD, LOG_LEVEL } = base.data;
+  const values = base.data;
   return {
-    apiPort: API_PORT,
-    databaseUrl: DATABASE_URL,
-    smallSampleThreshold: SMALL_SAMPLE_THRESHOLD,
-    logLevel: LOG_LEVEL,
+    environment: values.NODE_ENV ?? "production",
+    apiPort: values.API_PORT,
+    databaseUrl: values.DATABASE_URL,
+    smallSampleThreshold: values.SMALL_SAMPLE_THRESHOLD,
+    logLevel: values.LOG_LEVEL,
     flags: Object.fromEntries(
       Object.keys(list).map((name) => [name, flagValues.data[flagEnvName(name)] === true]),
     ) as Record<keyof L & string, boolean>,
   };
 }
 
-const loadConfig = (): Config => parseConfig(process.env, flags);
+const accessSchema = z.object({ NODE_ENV: nodeEnv, ...authSchema }).superRefine((values, ctx) => {
+  if (values.NODE_ENV !== undefined && values.NODE_ENV !== "production") return;
+  // Production must say where the web app is and how cookies are signed, must serve cookies
+  // over https, and must never print email links (they carry tokens).
+  const inProduction = "in production (NODE_ENV=production or unset)";
+  for (const name of ["WEB_ORIGIN", "AUTH_SECRET"] as const) {
+    if (values[name] === undefined)
+      ctx.addIssue({ code: "custom", path: [name], message: `required ${inProduction}` });
+  }
+  if (values.WEB_ORIGIN?.startsWith("http:"))
+    ctx.addIssue({
+      code: "custom",
+      path: ["WEB_ORIGIN"],
+      message: `expected https ${inProduction}`,
+    });
+  if (values.MAIL_TRANSPORT === "log")
+    ctx.addIssue({
+      code: "custom",
+      path: ["MAIL_TRANSPORT"],
+      message: `"log" is not allowed ${inProduction}`,
+    });
+});
+
+export function parseAccessConfig(env: Env): AccessConfig {
+  const input = withoutEmpty(env);
+  const result = accessSchema
+    .superRefine((values, ctx) => {
+      // Accounts send invite and reset emails; without a transport they would be dropped. Reads
+      // the env value only: revisit when flag values also come from the database (ADR-004).
+      if (input[flagEnvName("accounts")] === "true" && values.MAIL_TRANSPORT === undefined)
+        ctx.addIssue({
+          code: "custom",
+          path: ["MAIL_TRANSPORT"],
+          message: `required while ${flagEnvName("accounts")}=true`,
+        });
+    })
+    .safeParse(input);
+  if (!result.success) throw configError(result.error.issues);
+  const values = result.data;
+  return {
+    webOrigin: values.WEB_ORIGIN ?? DEV_WEB_ORIGIN,
+    auth: {
+      secret: values.AUTH_SECRET,
+      sessionTtlSeconds: values.AUTH_SESSION_TTL_SECONDS,
+      passwordMinLength: values.AUTH_PASSWORD_MIN_LENGTH,
+      resetTokenTtlSeconds: values.AUTH_RESET_TOKEN_TTL_SECONDS,
+      inviteTtlSeconds: values.AUTH_INVITE_TTL_SECONDS,
+      rateLimit: {
+        signIn: {
+          windowSeconds: values.AUTH_RATE_LIMIT_SIGN_IN_WINDOW_SECONDS,
+          max: values.AUTH_RATE_LIMIT_SIGN_IN_MAX,
+        },
+        passwordReset: {
+          windowSeconds: values.AUTH_RATE_LIMIT_RESET_WINDOW_SECONDS,
+          max: values.AUTH_RATE_LIMIT_RESET_MAX,
+        },
+      },
+    },
+    mail: { transport: values.MAIL_TRANSPORT ?? "none" },
+  };
+}
 
 /** For entry points: print what is wrong and exit, instead of a stack trace. */
-export function loadConfigOrExit(): Config {
+function orExit<T>(load: () => T): T {
   try {
-    return loadConfig();
+    return load();
   } catch (error) {
     if (!(error instanceof ConfigError)) throw error;
     console.error(error.message);
     process.exit(1);
   }
 }
+
+export const loadConfigOrExit = (): Config => orExit(() => parseConfig(process.env, flags));
+
+/** The api and the operator commands only; the worker does not serve accounts. */
+export const loadAccessConfigOrExit = (): AccessConfig =>
+  orExit(() => parseAccessConfig(process.env));

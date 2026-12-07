@@ -4,9 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node --env-file-if-exists=../../.env --watch src/main.ts",
+    "dev": "NODE_ENV=development node --env-file-if-exists=../../.env --watch src/main.ts",
     "start": "node src/main.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "create-admin": "node --env-file-if-exists=../../.env src/create-admin.ts",
+    "invite": "node --env-file-if-exists=../../.env src/invite.ts"
   },
   "dependencies": {
     "@hono/node-server": "2.1.11",

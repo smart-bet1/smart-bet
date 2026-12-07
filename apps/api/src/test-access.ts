@@ -1,0 +1,46 @@
+import { flags as flagList } from "@smart-bet/contracts";
+import { createAccess } from "@smart-bet/core";
+import type { AuthConfig } from "@smart-bet/core/platform/config";
+import { createDb } from "@smart-bet/core/platform/db";
+import { createFlags } from "@smart-bet/core/platform/flags";
+import { createLogger } from "@smart-bet/core/platform/logger";
+import type { Mail } from "@smart-bet/core/platform/mail";
+import { createApp } from "./app.ts";
+
+// Builds the real api app with the access module for tests, with mail kept in memory.
+
+export const WEB_ORIGIN = "http://localhost:3000";
+
+export const testAuthConfig: AuthConfig = {
+  secret: "test-secret-that-is-at-least-32-characters",
+  sessionTtlSeconds: 604_800,
+  passwordMinLength: 8,
+  resetTokenTtlSeconds: 3_600,
+  inviteTtlSeconds: 604_800,
+  rateLimit: {
+    signIn: { windowSeconds: 10, max: 3 },
+    passwordReset: { windowSeconds: 60, max: 3 },
+  },
+};
+
+/** The invite clock in tests (ADR-003, "Testing": fixed clock). */
+export const NOW = new Date("2026-12-07T12:00:00Z");
+
+type Options = { databaseUrl: string; accounts?: boolean; now?: () => Date };
+
+export function createTestApp({ databaseUrl, accounts = true, now = () => NOW }: Options) {
+  const db = createDb(databaseUrl);
+  const log = createLogger({ service: "api", level: "silent" });
+  const flags = createFlags(flagList, { accounts });
+  const mails: Mail[] = [];
+  const access = createAccess({
+    db,
+    config: { auth: testAuthConfig, webOrigin: WEB_ORIGIN },
+    flags,
+    mailer: { send: async (mail) => void mails.push(mail) },
+    log,
+    now,
+  });
+  const app = createApp({ flags, log, access });
+  return { app, db, access, mails };
+}

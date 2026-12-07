@@ -18,6 +18,8 @@ export {
 } from "./components/data-grid.tsx";
 export { DensityToggle } from "./components/density-toggle.tsx";
 export { HistoryNote } from "./components/history-note.tsx";
+export { Input } from "./components/input.tsx";
+export { Label } from "./components/label.tsx";
 export { Rate, type RateProps, type RateTone } from "./components/rate.tsx";
 export { type RateCard, RateCardGrid } from "./components/rate-card-grid.tsx";
 export {
