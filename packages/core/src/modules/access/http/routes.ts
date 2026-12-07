@@ -14,7 +14,7 @@ import {
   jsonContent,
   sameOriginJson,
 } from "../../../platform/http/index.ts";
-import { type InviteResendProblem, InviteResendRefused } from "../application/invites.ts";
+import { type InviteProblem, InviteRefused } from "../application/invites.ts";
 import { AccessUntilInvalid, type Invite } from "../domain/invite.ts";
 import type { Permission } from "../domain/permissions.ts";
 import { asMiddleware, publicRoute } from "./policy.ts";
@@ -55,6 +55,7 @@ const inviteRoute = (requirePermission: AccessRoutesDeps["requirePermission"]) =
       401: errorResponse("No session"),
       403: errorResponse("Missing permission, or a write from another origin"),
       404: errorResponse("Accounts are off"),
+      409: errorResponse("The address already has an account (ACCOUNT_EXISTS)"),
       415: errorResponse("Body is not JSON"),
     },
   });
@@ -79,16 +80,18 @@ const resendRoute = (requirePermission: AccessRoutesDeps["requirePermission"]) =
       403: errorResponse("Missing permission, or a write from another origin"),
       404: errorResponse("No such invite (INVITE_NOT_FOUND), or accounts are off"),
       409: errorResponse(
-        "Used (INVITE_USED), of a role not invited here (INVITE_ROLE_NOT_ALLOWED), or its " +
-          "address already has an account (ACCOUNT_EXISTS)",
+        "Used or replaced (INVITE_USED), replaced by a newer unused invite (INVITE_REPLACED), " +
+          "of a role not invited here (INVITE_ROLE_NOT_ALLOWED), or its address already has " +
+          "an account (ACCOUNT_EXISTS)",
       ),
       415: errorResponse("Body is not JSON"),
     },
   });
 
-const resendRefusals: Record<InviteResendProblem, { status: 404 | 409; code: string }> = {
+const inviteRefusals: Record<InviteProblem, { status: 404 | 409; code: string }> = {
   notFound: { status: 404, code: "INVITE_NOT_FOUND" },
   used: { status: 409, code: "INVITE_USED" },
+  replaced: { status: 409, code: "INVITE_REPLACED" },
   otherRole: { status: 409, code: "INVITE_ROLE_NOT_ALLOWED" },
   accountExists: { status: 409, code: "ACCOUNT_EXISTS" },
 };
@@ -142,6 +145,10 @@ export function createAccessRoutes({
         const invite = await inviteUser({ ...c.req.valid("json"), actorId: c.get("user").id });
         return c.json(inviteBody(invite), 201);
       } catch (error) {
+        if (error instanceof InviteRefused && error.problem === "accountExists") {
+          const refused: ApiError = { code: "ACCOUNT_EXISTS", message: error.message };
+          return c.json(refused, 409);
+        }
         if (!(error instanceof AccessUntilInvalid)) throw error;
         const refused: ApiError = { code: "ACCESS_UNTIL_INVALID", message: error.message };
         return c.json(refused, 400);
@@ -160,8 +167,8 @@ export function createAccessRoutes({
           const refused: ApiError = { code: "ACCESS_UNTIL_INVALID", message: error.message };
           return c.json(refused, 400);
         }
-        if (!(error instanceof InviteResendRefused)) throw error;
-        const { status, code } = resendRefusals[error.problem];
+        if (!(error instanceof InviteRefused)) throw error;
+        const { status, code } = inviteRefusals[error.problem];
         const refused: ApiError = { code, message: error.message };
         return c.json(refused, status);
       }

@@ -78,9 +78,9 @@ export type ChangeAccessInput = ({ email: string } | { userId: string }) & {
 };
 
 /**
- * Operator and admin use case: give a user's access a new end date, or end it now. The change and its audit
- * record commit together. Throws AccessChangeRefused, writing nothing, when the change does not
- * apply.
+ * Operator and admin use case: give a user's access a new end date, or end it now. The change and
+ * its audit record commit together. Throws AccessChangeRefused, writing nothing, when the change
+ * does not apply.
  */
 export async function changeAccess(deps: EntitlementDeps, input: ChangeAccessInput) {
   const now = deps.now();
@@ -138,7 +138,7 @@ export async function listUsers(
     users: entries.map((entry) => {
       const holder = { permanent: isPermanent(entry), accessUntil: entry.accessUntil };
       const status =
-        entry.kind === "invite" && entry.expiresAt
+        entry.kind === "invite"
           ? statusOf({ kind: "invite", expiresAt: entry.expiresAt, ...holder }, now)
           : statusOf({ kind: "user", ...holder }, now);
       return { ...entry, status };

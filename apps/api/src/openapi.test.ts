@@ -133,7 +133,7 @@ describe("OpenAPI document", () => {
     ["GET /flags", ["200"]],
     [`GET ${OPENAPI_PATH}`, ["200"]],
     ["GET /api/admin/me", ["200", "401", "403", "404"]],
-    ["POST /api/admin/invites", ["201", "400", "401", "403", "404", "415"]],
+    ["POST /api/admin/invites", ["201", "400", "401", "403", "404", "409", "415"]],
     ["POST /api/admin/invites/{id}/resend", ["200", "400", "401", "403", "404", "409", "415"]],
     ["GET /api/admin/users", ["200", "400", "401", "403", "404"]],
     ["POST /api/admin/users/{id}/access", ["200", "400", "401", "403", "404", "409", "415"]],

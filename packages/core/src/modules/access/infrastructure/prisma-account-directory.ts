@@ -3,13 +3,18 @@ import type { Db } from "../../../platform/db/index.ts";
 import type { AccountDirectory, AccountEntry } from "../application/ports.ts";
 import { isRole } from "../domain/permissions.ts";
 
-type Row = Omit<AccountEntry, "role"> & { role: string };
+type Row = Omit<AccountEntry, "kind" | "role" | "expiresAt"> & {
+  kind: AccountEntry["kind"];
+  role: string;
+  expiresAt: Date | null;
+};
 
 // Accounts, and the newest unused invite of each address that has no account, as one list for
 // keyset pagination: ordered by (created_at, id) descending, both tables' IDs compared as text in
 // the "C" collation, so the order does not depend on the database's locale. A user's inviter is
-// the creator of the latest invite used for their address; a revoked invite is marked used before
-// the one that replaced it can be.
+// the creator of the invite most recently marked used for their address: no invite is issued to
+// an address that has an account, and a revoked invite is marked used before its replacement
+// exists, so that is the invite the account was created with.
 const entries = Prisma.sql`
   SELECT 'user' AS kind, u.id COLLATE "C" AS id, u.email, u.role::text AS role,
          u.access_until AS "accessUntil", inviter.email AS "invitedBy",
@@ -18,7 +23,7 @@ const entries = Prisma.sql`
   LEFT JOIN LATERAL (
     SELECT i.created_by_id FROM invite i
     WHERE i.email = u.email AND i.used_at IS NOT NULL
-    ORDER BY i.used_at DESC LIMIT 1
+    ORDER BY i.used_at DESC, i.created_at DESC LIMIT 1
   ) used ON true
   LEFT JOIN "user" inviter ON inviter.id = used.created_by_id
   UNION ALL
@@ -43,10 +48,14 @@ export const createPrismaAccountDirectory = (db: Db): AccountDirectory => ({
       SELECT * FROM (${entries}) entries ${after}
       ORDER BY "createdAt" DESC, id DESC
       LIMIT ${limit}`;
-    return rows.map((row) => {
+    return rows.map((row): AccountEntry => {
       // The column is the database's role enum: an unknown value means the code is behind it.
       if (!isRole(row.role)) throw new Error(`Unknown role in the database: ${row.role}`);
-      return { ...row, role: row.role };
+      const entry = { ...row, role: row.role };
+      if (row.kind === "user") return { ...entry, kind: "user", expiresAt: null };
+      // expires_at is NOT NULL on invites.
+      if (!row.expiresAt) throw new Error(`Invite ${row.id} has no expiry`);
+      return { ...entry, kind: "invite", expiresAt: row.expiresAt };
     });
   },
 });

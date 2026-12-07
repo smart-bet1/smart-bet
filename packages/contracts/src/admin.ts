@@ -52,7 +52,7 @@ export const usersQuerySchema = z.object({
  * account yet.
  */
 export const adminUserSchema = z.object({
-  /** The account's ID, or the invite's for status `invited`. */
+  /** The account's ID, or for status `invited` or `expired` the invite's. */
   id: z.string(),
   email: z.string(),
   role: z.enum(roles),

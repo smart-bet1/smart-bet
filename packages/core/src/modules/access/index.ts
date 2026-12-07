@@ -20,6 +20,7 @@ import {
 // Access module: accounts, sessions, invites, roles and permissions (ADR-003, "Users, Access and
 // Billing"). Other modules guard their routes with `requirePermission` from here.
 
+export { InviteRefused } from "./application/invites.ts";
 export type { AccountCursor, AccountEntry, SessionUser } from "./application/ports.ts";
 export { AccessUntilInvalid, normalizeEmail } from "./domain/invite.ts";
 export {
@@ -59,7 +60,14 @@ export function createAccess({
   random = systemRandom,
 }: AccessDeps) {
   const store = createPrismaInviteStore(db);
-  const inviteDeps = { store, now, random, ttlSeconds: config.auth.inviteTtlSeconds };
+  const accountExists = createPrismaAccountLookup(db);
+  const inviteDeps = {
+    store,
+    now,
+    random,
+    ttlSeconds: config.auth.inviteTtlSeconds,
+    accountExists,
+  };
   const auth = createAuth({
     db,
     config: config.auth,
@@ -72,7 +80,6 @@ export function createAccess({
   });
   const requirePermission = createRequirePermission(sessionUserFrom(auth));
 
-  const accountExists = createPrismaAccountLookup(db);
   const sendInviteDeps = { ...inviteDeps, mailer, webOrigin: config.webOrigin };
 
   const routes = createAccessRoutes({
@@ -82,8 +89,7 @@ export function createAccess({
     handleAuth: (request) => auth.handler(request),
     inviteUser: (input) => sendInvite(sendInviteDeps, { ...input, role: "user" }),
     // Only invites of the role the invite route issues may be sent again from the admin area.
-    resendInvite: (input) =>
-      resendInvite({ ...sendInviteDeps, accountExists }, { ...input, role: "user" }),
+    resendInvite: (input) => resendInvite(sendInviteDeps, { ...input, role: "user" }),
   });
 
   const directory = createPrismaAccountDirectory(db);

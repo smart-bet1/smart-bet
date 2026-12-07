@@ -1,6 +1,6 @@
 // The invite command's decision, apart from its wiring so it can be tested without a database.
 import { accessUntilDateSchema } from "@smart-bet/contracts";
-import { AccessUntilInvalid } from "@smart-bet/core";
+import { AccessUntilInvalid, InviteRefused } from "@smart-bet/core";
 
 export type InviteCommandInput = {
   email: string;
@@ -42,7 +42,8 @@ export async function runInviteCommand(input: InviteCommandInput): Promise<Invit
       accessUntil: invite.accessUntil,
     };
   } catch (error) {
-    if (error instanceof AccessUntilInvalid) return { ok: false, reason: error.message };
+    if (error instanceof AccessUntilInvalid || error instanceof InviteRefused)
+      return { ok: false, reason: error.message };
     throw error;
   }
 }

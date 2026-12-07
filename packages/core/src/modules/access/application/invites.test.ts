@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { AccessUntilInvalid, type Invite } from "../domain/invite.ts";
 import {
   checkInvite,
-  InviteResendRefused,
+  InviteRefused,
   issueInvite,
   redeemInvite,
   resendInvite,
@@ -18,16 +18,18 @@ const memoryStore = () => {
   const invites = new Map<string, NewInvite>();
   const audit: AuditEntry[] = [];
   const store: InviteStore & InviteRedemptionStore = {
-    create: async (invite, entry, at) => {
+    create: async (invite, entries, at) => {
       const revoked = [...invites.values()].filter(
         (older) => older.email === invite.email && !older.usedAt,
       );
       for (const older of revoked) invites.set(older.id, { ...older, usedAt: at });
       invites.set(invite.id, invite);
-      const revokedIds = revoked.map(({ id }) => id);
-      audit.push(entry(revokedIds));
-      return revokedIds;
+      audit.push(...entries(revoked.map(({ id }) => id)));
     },
+    // Map order is insertion order, so the last unused one is the newest.
+    newestUnusedId: async (email) =>
+      [...invites.values()].findLast((invite) => invite.email === email && !invite.usedAt)?.id ??
+      null,
     findByTokenHash: async (hash) =>
       [...invites.values()].find((invite) => invite.tokenHash === hash) ?? null,
     markUsed: async (id, tokenHash, at) => {
@@ -55,6 +57,7 @@ const deps = <S extends InviteStore>(store: S) => ({
   now: () => now,
   ttlSeconds: 3600,
   random,
+  accountExists: async () => false,
 });
 
 describe("issueInvite", () => {
@@ -105,10 +108,39 @@ describe("issueInvite", () => {
       ["i2", now],
       ["i3", null],
     ]);
-    expect(audit.map((entry) => entry.after?.revokedInviteIds)).toEqual([null, "i1", "i2"]);
+    expect(audit.map(({ action, targetId }) => `${action} ${targetId}`)).toEqual([
+      "invite.created i1",
+      "invite.revoked i1",
+      "invite.created i2",
+      "invite.revoked i2",
+      "invite.created i3",
+    ]);
+    expect(
+      audit
+        .filter((entry) => entry.action === "invite.created")
+        .map((entry) => entry.after?.revokedInviteIds),
+    ).toEqual([null, "i1", "i2"]);
+    expect(audit[1]).toEqual({
+      actorId: null,
+      action: "invite.revoked",
+      targetType: "invite",
+      targetId: "i1",
+      before: { usedAt: null },
+      after: { usedAt: now.toISOString(), replacedBy: "i2" },
+    });
     const check = { store, now: () => now };
     expect(await checkInvite(check, { token: "t1", email: input.email })).toBe(false);
     expect(await checkInvite(check, { token: "t3", email: input.email })).toBe(true);
+  });
+
+  it("refuses an address that has an account, writing nothing", async () => {
+    const { store, invites, audit } = memoryStore();
+    const attempt = issueInvite(
+      { ...deps(store), accountExists: async (email) => email === "ann@example.com" },
+      { email: " Ann@Example.com", role: "user", accessUntil, actorId: null },
+    );
+    await expect(attempt).rejects.toEqual(new InviteRefused("accountExists"));
+    expect([invites.size, audit.length]).toEqual([0, 0]);
   });
 
   it.each([
@@ -300,7 +332,7 @@ describe("resendInvite", () => {
     const { audit, mails, resendDeps } = await sent();
     const before = [audit.length, mails.length];
     const attempt = resendInvite({ ...resendDeps, ...extra }, { ...input, ...change });
-    await expect(attempt).rejects.toEqual(new InviteResendRefused(problem));
+    await expect(attempt).rejects.toEqual(new InviteRefused(problem));
     await expect(attempt).rejects.toMatchObject({ problem });
     expect([audit.length, mails.length]).toEqual(before);
   });
@@ -312,6 +344,19 @@ describe("resendInvite", () => {
       new AccessUntilInvalid("inPast"),
     );
     expect([audit.length, mails.length]).toEqual(before);
+  });
+
+  it("refuses an invite that a newer unused one replaced, with its own message", async () => {
+    const { resendDeps } = await sent();
+    const replaced = {
+      ...resendDeps,
+      store: { ...resendDeps.store, newestUnusedId: async () => "newer" },
+    };
+    const attempt = resendInvite(replaced, input);
+    await expect(attempt).rejects.toMatchObject({
+      problem: "replaced",
+      message: "This invite was replaced by a newer one",
+    });
   });
 
   it("refuses a used invite", async () => {

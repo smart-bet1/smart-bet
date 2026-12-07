@@ -13,6 +13,9 @@ const auditData = (entry: AuditEntry) => ({
   after: entry.after ?? Prisma.DbNull,
 });
 
+/** First key of the advisory lock that serializes invites to one address (the second hashes it). */
+const INVITE_LOCK = 4201;
+
 const inviteFields = {
   id: true,
   email: true,
@@ -26,18 +29,13 @@ export const createPrismaInviteStore = (db: Db): InviteStore => ({
   create: (invite, audit, now) =>
     db.$transaction(async (tx) => {
       // Two invites to one address at once would each miss the other's row and both stay usable.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invite:${invite.email}`}))`;
-      const older = await tx.invite.findMany({
-        where: { email: invite.email, usedAt: null },
-        select: { id: true },
-      });
-      const revokedIds = older.map(({ id }) => id);
-      // A revoked invite is marked used: its link stops working and it leaves the users list.
-      // Its account-less "use" is told apart by the new invite's audit record.
-      await tx.invite.updateMany({
-        where: { id: { in: revokedIds }, usedAt: null },
-        data: { usedAt: now },
-      });
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${INVITE_LOCK}::int, hashtext(${invite.email}))`;
+      // A revoked invite is marked used: its link stops working and it leaves the users list. Its
+      // invite.revoked audit record tells it apart from a real use.
+      const revoked = await tx.$queryRaw<{ id: string }[]>`
+        UPDATE invite SET used_at = ${now}
+        WHERE email = ${invite.email} AND used_at IS NULL
+        RETURNING id::text AS id`;
       await tx.invite.create({
         data: {
           id: invite.id,
@@ -49,9 +47,19 @@ export const createPrismaInviteStore = (db: Db): InviteStore => ({
           accessUntil: invite.accessUntil,
         },
       });
-      await tx.auditRecord.create({ data: auditData(audit(revokedIds)) });
-      return revokedIds;
+      await tx.auditRecord.createMany({
+        data: audit(revoked.map(({ id }) => id)).map(auditData),
+      });
     }),
+
+  newestUnusedId: async (email) =>
+    (
+      await db.invite.findFirst({
+        where: { email, usedAt: null },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        select: { id: true },
+      })
+    )?.id ?? null,
 
   findByTokenHash: async (tokenHash) =>
     db.invite.findUnique({ where: { tokenHash }, select: inviteFields }),

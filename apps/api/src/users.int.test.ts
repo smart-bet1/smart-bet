@@ -365,20 +365,101 @@ describe("POST /api/admin/invites/{id}/resend", () => {
 });
 
 describe("a new invite to an address", () => {
-  it("revokes its older unused invite in the same audit record", async () => {
+  const resend = (id: string) =>
+    call(`/api/admin/invites/${id}/resend`, {
+      cookie: adminCookie,
+      body: { accessUntil: "2027-02-28" },
+    });
+
+  it("revokes its older unused invite, audited on both, and only the new link works", async () => {
     const email = newEmail();
     const first = await invite(email);
     const second = await invite(email);
 
     expect((await auditOf(second.id))[0]).toMatchObject({
       action: "invite.created",
+      actorId: admin.id,
       after: { revokedInviteIds: first.id },
     });
-    expect((await auditOf(first.id)).map((r) => r.action)).toEqual(["invite.created"]);
+    expect(await auditOf(first.id)).toEqual([
+      expect.objectContaining({ action: "invite.created" }),
+      {
+        action: "invite.revoked",
+        actorId: admin.id,
+        before: { usedAt: null },
+        after: { usedAt: NOW.toISOString(), replacedBy: second.id },
+      },
+    ]);
     const rows = await walk([second.id], 50);
     expect(rows.filter((r) => r.email === email).map((r) => r.id)).toEqual([second.id]);
+
+    // A revoked invite is refused as used or replaced; nothing stored tells the two apart.
+    const again = await resend(first.id);
+    expect(again.status).toBe(409);
+    expect(await again.json()).toEqual({
+      code: "INVITE_USED",
+      message: "This invite has been used or replaced by a newer one",
+    });
+
     expect((await signUp(email, first.token)).status).not.toBe(200);
     expect((await signUp(email, second.token)).status).toBe(200);
+  });
+
+  it("leaves exactly one unused invite when several are sent at the same moment", async () => {
+    const email = newEmail();
+    // Several at once, so their transactions overlap: without the per-address lock each would
+    // miss the others' new rows and several would stay usable.
+    const sent = await Promise.all(Array.from({ length: 8 }, () => invite(email)));
+
+    const unused = await db.invite.findMany({ where: { email, usedAt: null } });
+    expect(unused).toHaveLength(1);
+    for (const { id } of sent.filter(({ id }) => id !== unused[0]?.id))
+      expect((await auditOf(id)).map((r) => r.action)).toEqual([
+        "invite.created",
+        "invite.revoked",
+      ]);
+  });
+
+  it("is refused once the address has an account, and the account keeps its inviter", async () => {
+    const email = newEmail();
+    const { id, token } = await invite(email);
+    expect((await signUp(email, token)).status).toBe(200);
+    const user = await db.user.findUniqueOrThrow({ where: { email } });
+
+    const res = await call("/api/admin/invites", {
+      cookie: adminCookie,
+      body: { email: email.toUpperCase(), accessUntil: "2026-12-31" },
+    });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "ACCOUNT_EXISTS" });
+    expect(await db.invite.findMany({ where: { email }, select: { id: true } })).toEqual([{ id }]);
+    const rows = await walk([user.id], 50);
+    expect(rows.find((r) => r.id === user.id)).toMatchObject({ invitedBy: adminEmail });
+  });
+
+  it("refuses to resend an invite left behind a newer unused one", async () => {
+    const email = newEmail();
+    const createdAt = new Date(Date.UTC(2003, 0, 1) + Math.floor(Math.random() * 1e10));
+    // Two unused invites to one address, as left from before older ones were revoked.
+    const [older, newer] = [randomUUID(), randomUUID()];
+    await db.invite.createMany({
+      data: [older, newer].map((id, i) => ({
+        id,
+        email,
+        role: "user" as const,
+        tokenHash: randomUUID(),
+        expiresAt: NOW,
+        createdAt: new Date(createdAt.getTime() + i),
+      })),
+    });
+
+    const res = await resend(older);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      code: "INVITE_REPLACED",
+      message: "This invite was replaced by a newer one",
+    });
+    expect((await resend(newer)).status).toBe(200);
   });
 });
 
