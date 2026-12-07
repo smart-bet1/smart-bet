@@ -162,6 +162,7 @@ export default async function DevUiPage() {
   await connection();
   if (!webConfig().isDevelopment) notFound();
   const t = await getTranslations("DevUiPage");
+  const tGrid = await getTranslations("DevUiGridPage");
   const copy: TableCopy = {
     smallSample: t("smallSample"),
     match: t("match"),
@@ -181,6 +182,12 @@ export default async function DevUiPage() {
             className="text-primary text-sm underline-offset-4 hover:underline"
           >
             {t("ratesLink")}
+          </Link>
+          <Link
+            href="/dev/ui/grid"
+            className="text-primary text-sm underline-offset-4 hover:underline"
+          >
+            {tGrid("navLabel")}
           </Link>
         </div>
         <ThemeToggle

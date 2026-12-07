@@ -132,6 +132,13 @@ upgrade makes it wrong. Until scoped files exist, rules go here:
 - Prisma 7 config: set `datasource.url` in `prisma.config.ts` only when `DATABASE_URL` is set,
   not with `env("DATABASE_URL")` — `env()` throws when the variable is missing, which breaks
   `prisma generate` on a fresh install.
+- pnpm 12 permissions: decide a package's pending request (e.g. the agent skills it ships) with
+  `pnpm approve '<pkg>'` or `'!<pkg>'`, which records it under `permissions` in
+  `pnpm-workspace.yaml`, not by leaving it pending — every install then reports it as awaiting
+  approval.
+- TanStack Table 9 sorting: give a sortable column an `accessorFn` (or key) and set
+  `sortDescFirst` explicitly, not rely on `enableSorting` alone — `getCanSort()` is false without
+  an accessor, and the first direction is otherwise guessed from the first row's value.
 
 ## Domain Principles
 
