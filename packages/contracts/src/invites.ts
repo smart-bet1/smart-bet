@@ -13,7 +13,7 @@ export type InviteRequest = z.input<typeof inviteRequestSchema>;
 /** Response of POST /api/admin/invites. The token only travels in the invite mail. */
 export const inviteResponseSchema = z.object({
   id: z.string(),
-  email: z.string(),
+  email: z.email(),
   expiresAt: z.iso.datetime(),
   /** The first instant without access; null for a role whose access never ends. */
   accessUntil: z.iso.datetime().nullable(),

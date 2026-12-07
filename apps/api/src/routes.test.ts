@@ -1,4 +1,4 @@
-import { createRoute, z } from "@hono/zod-openapi";
+import { createRoute } from "@hono/zod-openapi";
 import {
   isMiddleware,
   needsEntitlement,
@@ -10,6 +10,7 @@ import {
 import { createOpenApiRoutes } from "@smart-bet/core/platform/http";
 import { Hono, type MiddlewareHandler } from "hono";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { createTestApp } from "./test-access.ts";
 
 // Deny by default (ADR-003, "Users, Access and Billing"): every api route declares, as its first

@@ -1,7 +1,7 @@
 import { createRoute, type OpenAPIHono } from "@hono/zod-openapi";
-import { healthSchema } from "@smart-bet/contracts";
+import { healthSchema, webFlagsSchema } from "@smart-bet/contracts";
 import { asMiddleware, publicRoute } from "@smart-bet/core";
-import { createWebFlagRoutes, type Flags } from "@smart-bet/core/platform/flags";
+import type { Flags } from "@smart-bet/core/platform/flags";
 import { createOpenApiRoutes, jsonContent } from "@smart-bet/core/platform/http";
 import type { Logger } from "@smart-bet/core/platform/logger";
 import { errorHandler, requestIdMiddleware, requestLogger } from "./request-context.ts";
@@ -67,7 +67,22 @@ export const createApp = ({ flags, log, access, entitlements, feedback }: AppDep
   );
 
   // Public: these values reach the browser anyway (docs/adr/004-platform-code-and-flag-delivery.md).
-  app.route("/", createWebFlagRoutes({ flags, policy: publicRoute() }));
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/flags",
+      summary: "Values of the flags the web app may see",
+      middleware: [publicRoute()] as const,
+      responses: {
+        200: {
+          description: "Web-visible flags and their values",
+          content: jsonContent(webFlagsSchema),
+        },
+      },
+    }),
+    async (c) => c.json(await flags.webValues(), 200),
+  );
+
   app.route("/", access.routes);
   app.route("/", entitlements.routes);
   app.route("/", feedback.routes);

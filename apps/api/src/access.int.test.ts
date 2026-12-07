@@ -48,7 +48,8 @@ const call = (
       origin,
       ...(cookie ? { cookie } : {}),
     },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    // A string is sent as it is, so a test can send malformed JSON.
+    ...(body === undefined ? {} : { body: typeof body === "string" ? body : JSON.stringify(body) }),
   });
 
 const cookieFrom = (res: Response) =>
@@ -353,6 +354,12 @@ describe("admin routes", () => {
     const res = await call("/api/admin/invites", { cookie: adminCookie, body: { email: "x" } });
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it("rejects malformed JSON in the standard error shape", async () => {
+    const res = await call("/api/admin/invites", { cookie: adminCookie, body: "{" });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "BAD_REQUEST", message: expect.any(String) });
   });
 
   it.each([

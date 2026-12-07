@@ -180,6 +180,12 @@ describe("POST /api/feedback", () => {
     });
   });
 
+  it("rejects malformed JSON in the standard error shape", async () => {
+    const res = await call("/api/feedback", { cookie: user.cookie, body: "{" });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "BAD_REQUEST", message: expect.any(String) });
+  });
+
   it("refuses a body over the size cap before parsing it", async () => {
     const res = await call("/api/feedback", {
       cookie: user.cookie,

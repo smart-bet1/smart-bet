@@ -10,7 +10,7 @@ import { type ZodType, z } from "zod";
  * Answers a request that fails its route's schema with the one error shape. Without a hook,
  * @hono/zod-openapi answers 400 with the raw ZodError.
  */
-export const invalidRequest: Hook<unknown, Env, string, Response | undefined> = (result, c) => {
+const invalidRequest: Hook<unknown, Env, string, Response | undefined> = (result, c) => {
   if (result.success) return undefined;
   const error: ApiError = {
     code: "BAD_REQUEST",

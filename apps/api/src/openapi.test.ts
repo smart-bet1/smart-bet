@@ -1,8 +1,9 @@
-import { createRoute, z } from "@hono/zod-openapi";
+import { createRoute } from "@hono/zod-openapi";
 import { isMiddleware, publicRoute, routePolicy } from "@smart-bet/core";
 import { createOpenApiRoutes } from "@smart-bet/core/platform/http";
 import type { Hono } from "hono";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { OPENAPI_PATH } from "./app.ts";
 import { createTestApp } from "./test-access.ts";
 
@@ -113,6 +114,17 @@ describe("OpenAPI document", () => {
     expect(withBody.length).toBeGreaterThan(0);
     for (const key of withBody)
       expect(statuses(document, key)).toEqual(expect.arrayContaining(["400", "415"]));
+  });
+
+  it("describes GET /flags with the shared webFlagsSchema", async () => {
+    const response = operation(await servedDocument(), "GET /flags").responses?.["200"];
+    expect(response).toMatchObject({
+      content: {
+        "application/json": {
+          schema: { type: "object", additionalProperties: { type: "boolean" } },
+        },
+      },
+    });
   });
 
   // Middleware answers these, so the typed client learns of them only from the contract.
