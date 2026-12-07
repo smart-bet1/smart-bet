@@ -13,26 +13,40 @@ export type FlagReader = { isOn(name: string): Promise<boolean> };
 type ReaderDeps = { apiUrl: string; fetch?: typeof fetch; now?: () => number };
 
 export function createFlagReader({ apiUrl, fetch: get = fetch, now = Date.now }: ReaderDeps) {
-  let cached: { at: number; values: WebFlags } | undefined;
+  // A failed load is cached too (values undefined): an unreachable API is asked, and logged, at
+  // most once per TTL instead of on every request.
+  let cached: { at: number; values: WebFlags | undefined } | undefined;
   // Requests that arrive while GET /flags is in flight share it instead of each calling the API.
   let pending: Promise<WebFlags | undefined> | undefined;
+  let failing = false;
 
   const load = async (): Promise<WebFlags | undefined> => {
     // One ID per API call, not per page: the answer is cached and shared between pages. The API
     // logs it, so a failure printed here can be matched with the API's log lines.
     const requestId = crypto.randomUUID();
+    let reason: string;
     try {
       const res = await get(new URL("/flags", apiUrl), {
         cache: "no-store",
         headers: { "x-request-id": requestId },
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
-      if (!res.ok) throw new Error(`GET /flags answered ${res.status}`);
-      return webFlagsSchema.parse(await res.json());
+      const parsed = res.ok ? webFlagsSchema.safeParse(await res.json()) : undefined;
+      if (parsed?.success) {
+        if (failing) console.info(`flags available again (requestId ${requestId})`);
+        failing = false;
+        return parsed.data;
+      }
+      reason = parsed ? "malformed answer" : `HTTP ${res.status}`;
     } catch (error) {
-      console.error(`flags unavailable (requestId ${requestId}); every flag counts as off`, error);
-      return undefined;
+      reason = reasonOf(error);
     }
+    failing = true;
+    // One line, no stack: the reason is enough, and a stack per window would bury other logs.
+    console.warn(
+      `flags unavailable (${reason}, requestId ${requestId}); every flag counts as off for ${TTL_MS / 1000} s`,
+    );
+    return undefined;
   };
 
   return {
@@ -42,13 +56,23 @@ export function createFlagReader({ apiUrl, fetch: get = fetch, now = Date.now }:
           pending = undefined;
         });
         const values = await pending;
-        // A failure is not cached, so the next request tries again.
-        if (!values) return false;
         cached = { at: now(), values };
       }
-      return cached.values[name] === true;
+      return cached.values?.[name] === true;
     },
   } satisfies FlagReader;
+}
+
+/** The short cause of a failed call: a system error code such as ECONNREFUSED, which Node's
+ * fetch nests in `cause`, else the error's name (e.g. TimeoutError) or message. */
+function reasonOf(error: unknown): string {
+  for (let e: unknown = error, depth = 0; e instanceof Object && depth < 5; depth++) {
+    const { code, cause } = e as { code?: unknown; cause?: unknown };
+    if (typeof code === "string") return code;
+    e = cause;
+  }
+  if (!(error instanceof Error)) return String(error);
+  return error.name === "Error" ? error.message : error.name;
 }
 
 /** Renders "not found" unless the flag is on. */
