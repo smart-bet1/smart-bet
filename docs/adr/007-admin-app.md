@@ -1,6 +1,6 @@
 # ADR-007: A separate admin app on its own origin
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-07
 **Deciders:** Artsiom, Klim, Oleh (Smart Bet team)
 
