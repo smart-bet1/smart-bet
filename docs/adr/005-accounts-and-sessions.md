@@ -1,6 +1,7 @@
 # ADR-005: Accounts, sessions and invites
 
-**Status:** Accepted, amended by [ADR-006](006-access-expiry-and-entitlements.md)
+**Status:** Accepted, amended by [ADR-006](006-access-expiry-and-entitlements.md),
+[ADR-007](007-admin-app.md)
 **Date:** 2026-12-07
 **Deciders:** Artsiom, Klim, Oleh (Smart Bet team)
 

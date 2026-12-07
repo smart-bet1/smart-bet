@@ -1,6 +1,6 @@
 # ADR-006: Access expiry and the entitlements module
 
-**Status:** Accepted
+**Status:** Accepted, amended by [ADR-007](007-admin-app.md)
 **Date:** 2026-12-07
 **Deciders:** Artsiom, Klim, Oleh (Smart Bet team)
 
