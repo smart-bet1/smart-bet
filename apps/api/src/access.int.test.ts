@@ -171,7 +171,8 @@ describe("rate limiting", () => {
   it("stops brute-force sign-in attempts", async () => {
     const ip = newIp();
     const statuses: number[] = [];
-    for (let i = 0; i < 4; i++) statuses.push((await signIn(userEmail, "wrong-password", ip)).status);
+    for (let i = 0; i < 4; i++)
+      statuses.push((await signIn(userEmail, "wrong-password", ip)).status);
 
     expect(statuses).toEqual([401, 401, 401, 429]);
     // Even the right password is refused until the window passes.
@@ -183,7 +184,8 @@ describe("rate limiting", () => {
     const statuses: number[] = [];
     for (let i = 0; i < 4; i++)
       statuses.push(
-        (await call("/api/auth/request-password-reset", { ip, body: { email: newEmail() } })).status,
+        (await call("/api/auth/request-password-reset", { ip, body: { email: newEmail() } }))
+          .status,
       );
 
     expect(statuses).toEqual([200, 200, 200, 429]);

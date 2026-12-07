@@ -1,0 +1,28 @@
+// Maps an answer of the auth API to a message key under "Access.errors" in messages/ru.json.
+
+export type AuthErrorKey =
+  | "invalidCredentials"
+  | "inviteInvalid"
+  | "passwordTooShort"
+  | "passwordTooLong"
+  | "resetLinkInvalid"
+  | "alreadyRegistered"
+  | "tooManyRequests"
+  | "unexpected";
+
+const BY_CODE: Readonly<Record<string, AuthErrorKey>> = {
+  INVALID_EMAIL_OR_PASSWORD: "invalidCredentials",
+  INVITE_INVALID: "inviteInvalid",
+  PASSWORD_TOO_SHORT: "passwordTooShort",
+  PASSWORD_TOO_LONG: "passwordTooLong",
+  INVALID_TOKEN: "resetLinkInvalid",
+  USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "alreadyRegistered",
+  USER_ALREADY_EXISTS: "alreadyRegistered",
+};
+
+export function authErrorKey(status: number, body: unknown): AuthErrorKey {
+  if (status === 429) return "tooManyRequests";
+  const code =
+    typeof body === "object" && body !== null && "code" in body ? String(body.code) : undefined;
+  return (code && BY_CODE[code]) || "unexpected";
+}

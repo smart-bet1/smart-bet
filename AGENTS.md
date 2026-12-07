@@ -138,6 +138,16 @@ upgrade makes it wrong. Until scoped files exist, rules go here:
   throwing — a throw from a batch handler fails every job in the batch.
 - pino 10 `redact`: walk the value yourself (`platform/logger`) for keys at any depth, not
   `redact` paths — paths are fixed-depth and case-sensitive, so `user.Email` slips through.
+- Better Auth 1.7 `rateLimit`: set `enabled: true` and `storage: "database"` explicitly, not
+  rely on the defaults — it is off outside production and kept in process memory.
+- Better Auth 1.7 client IP: give the API one address in `x-forwarded-for` or set
+  `advanced.ipAddress.trustedProxies`, not a proxy chain — with several entries and no trusted
+  proxies it resolves no IP, and every client shares one rate-limit bucket.
+- Better Auth 1.7 invite-only sign-up: deny in `databaseHooks.user.create.before`, not with
+  `emailAndPassword.disableSignUp` — that flag also blocks the server-side `auth.api.signUpEmail`.
+- Better Auth Prisma adapter: keep Prisma model names equal to Better Auth's (`User`,
+  `RateLimit`) and rename tables with `@@map`, not the models — the adapter looks up
+  `prisma.user`, `prisma.rateLimit` by Better Auth's names.
 - pnpm 12 permissions: decide a package's pending request (e.g. the agent skills it ships) with
   `pnpm approve '<pkg>'` or `'!<pkg>'`, which records it under `permissions` in
   `pnpm-workspace.yaml`, not by leaving it pending — every install then reports it as awaiting
