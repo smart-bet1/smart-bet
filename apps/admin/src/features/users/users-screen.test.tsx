@@ -48,7 +48,7 @@ const rowOf = (html: string, email: string) =>
   html.split("<tr").find((tr) => /^[^>]*><td[^>]*>([^<]*)</.exec(tr)?.[1] === email) ?? "";
 
 describe("UsersScreen", () => {
-  const html = renderToStaticMarkup(<UsersScreen rows={rows} />);
+  const html = renderToStaticMarkup(<UsersScreen rows={rows} today="2026-12-08" />);
 
   it("shows the last day of access in UTC: the day before the stored instant", () => {
     expect(rowOf(html, "ann@example.com")).toContain("31.12.2026");
@@ -83,6 +83,9 @@ describe("UsersScreen", () => {
 
   it("has the invite form", () => {
     expect(html).toContain(messages.Users.invite.title);
-    expect(html).toContain('type="date"');
+    const day = /<input[^>]*id="invite-last-day"[^>]*>/.exec(html)?.[0] ?? "";
+    expect(day).toContain('type="date"');
+    expect(day).toContain('min="2026-12-08"');
+    expect(day).toContain("required");
   });
 });

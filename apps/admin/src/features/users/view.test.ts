@@ -1,6 +1,6 @@
 import type { AdminUser } from "@smart-bet/contracts";
 import { describe, expect, it } from "vitest";
-import { actionsFor, lastDayOf } from "./view.ts";
+import { actionsFor, lastDayOf, rowKey, todayUtc } from "./view.ts";
 
 const row = (fields: Partial<AdminUser>): AdminUser => ({
   id: "u1",
@@ -35,5 +35,20 @@ describe("lastDayOf", () => {
   it("names an admin's access permanent and a missing date as none", () => {
     expect(lastDayOf(row({ role: "admin", accessUntil: null }))).toBe("permanent");
     expect(lastDayOf(row({ accessUntil: null }))).toBe("none");
+  });
+});
+
+describe("rowKey", () => {
+  it("tells an account from an invite with the same ID, whatever its status", () => {
+    expect(rowKey(row({ status: "active" }))).toBe("user:u1");
+    expect(rowKey(row({ status: "accessEnded" }))).toBe("user:u1");
+    expect(rowKey(row({ status: "invited" }))).toBe("invite:u1");
+    expect(rowKey(row({ status: "expired" }))).toBe("invite:u1");
+  });
+});
+
+describe("todayUtc", () => {
+  it("is the UTC day, not the server's", () => {
+    expect(todayUtc(new Date("2026-12-07T23:30:00-03:00"))).toBe("2026-12-08");
   });
 });

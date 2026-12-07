@@ -111,13 +111,16 @@ describe("the writes", () => {
     },
   );
 
-  it.each(writes)("$name is not sent without the browser's Origin", async ({ run }) => {
+  it.each(
+    writes.flatMap((write) => [
+      { ...write, missing: "Origin", request: { origin: null } },
+      { ...write, missing: "client address", request: { clientIp: null } },
+    ]),
+  )("$name without the $missing is a logged configuration fault", async ({ run, request }) => {
     const fetch = answering(200);
-    expect(await run(depsWith(fetch, { origin: null }))).toEqual({
-      ok: false,
-      error: "unexpected",
-    });
+    expect(await run(depsWith(fetch, request))).toEqual({ ok: false, error: "unavailable" });
     expect(fetch).not.toHaveBeenCalled();
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("not sent"));
   });
 
   it.each(writes)("$name reports a network error as unavailable", async ({ run }) => {
@@ -196,6 +199,16 @@ describe("listUsers", () => {
     const fetch = answering(200, page);
     await listUsers(undefined, depsWith(fetch));
     expect(sent(fetch).url.search).toBe("");
+  });
+
+  it("without a client address is the same logged configuration fault as a write", async () => {
+    const fetch = answering(200, page);
+    expect(await listUsers(undefined, depsWith(fetch, { clientIp: null }))).toEqual({
+      ok: false,
+      error: "unavailable",
+    });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("not sent"));
   });
 
   it.each([

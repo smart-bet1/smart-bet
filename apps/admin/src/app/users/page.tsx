@@ -7,6 +7,8 @@ import { adminConfig } from "../../config.ts";
 import { requireAdmin } from "../../features/access/admin-gate.ts";
 import { listUsers } from "../../features/users/api.ts";
 import { UsersScreen } from "../../features/users/users-screen.tsx";
+import { todayUtc } from "../../features/users/view.ts";
+import { requireFlag } from "../../flags.ts";
 
 const pageLink = buttonVariants({ variant: "outline", size: "sm" });
 
@@ -14,6 +16,7 @@ const pageLink = buttonVariants({ variant: "outline", size: "sm" });
 // cursor of the next page is in the URL, so a page can be reloaded and linked to.
 export default async function UsersPage({ searchParams }: PageProps<"/users">) {
   await requireAdmin();
+  await requireFlag("accounts");
   const { cursor } = await searchParams;
   const after = typeof cursor === "string" ? cursor : undefined;
   const { apiUrl, clientIp } = adminConfig();
@@ -30,7 +33,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/users">) {
       </nav>
       <h1 className="font-semibold text-xl">{t("title")}</h1>
       {result.ok ? (
-        <UsersScreen rows={result.page.users} />
+        <UsersScreen rows={result.page.users} today={todayUtc(new Date())} />
       ) : (
         <FormMessage tone="error">
           {result.error === "invalid" ? t("list.invalidCursor") : t(`errors.${result.error}`)}

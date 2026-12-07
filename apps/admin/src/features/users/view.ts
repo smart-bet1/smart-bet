@@ -20,3 +20,10 @@ export function lastDayOf(row: AdminUser): string | "permanent" | "none" {
   if (row.role === "admin") return "permanent";
   return row.accessUntil === null ? "none" : lastDayWithAccess(row.accessUntil);
 }
+
+/** A row's key: an account and an invite are different things, even with the same ID. */
+export const rowKey = (row: AdminUser): string =>
+  `${row.status === "invited" || row.status === "expired" ? "invite" : "user"}:${row.id}`;
+
+/** Today in UTC, `YYYY-MM-DD`: the earliest last day the API accepts. */
+export const todayUtc = (now: Date): string => now.toISOString().slice(0, 10);

@@ -47,6 +47,15 @@ async function refusal(res: Answer, call: string, requestId: string): Promise<Fa
   return failed(error);
 }
 
+/**
+ * No trusted client address, or no Origin on a write: a configuration fault, not something the
+ * admin did, so it is logged and reported like an API that cannot be reached.
+ */
+function configFault(call: string, requestId: string): Failed {
+  console.error(`${call} not sent: no client address or Origin (requestId ${requestId})`);
+  return failed("unavailable");
+}
+
 /** Runs a call to the API; a thrown network error or timeout counts as no answer. */
 async function calling<T extends { ok: boolean }>(
   call: string,
@@ -63,10 +72,10 @@ async function calling<T extends { ok: boolean }>(
 
 /** GET /api/admin/users: one page, newest first, starting after `cursor`. */
 export function listUsers(cursor: string | undefined, deps: Deps): Promise<ListResult> {
+  const call = "GET /api/admin/users";
   if (!deps.request.cookie) return Promise.resolve(failed("signedOut"));
   const headers = apiHeaders(deps.request, "read");
-  if (!headers) return Promise.resolve(failed("unavailable"));
-  const call = "GET /api/admin/users";
+  if (!headers) return Promise.resolve(configFault(call, deps.request.requestId));
   return calling(call, deps.request.requestId, async (): Promise<ListResult> => {
     const res = await apiClient<EntitlementsClient>(deps.apiUrl, deps.fetch).api.admin.users.$get(
       { query: cursor === undefined ? {} : { cursor } },
@@ -81,10 +90,13 @@ export function listUsers(cursor: string | undefined, deps: Deps): Promise<ListR
 }
 
 /** Headers for a write, or why it cannot be sent. */
-function writeHeaders(request: ApiRequest): { ok: true; headers: Record<string, string> } | Failed {
+function writeHeaders(
+  call: string,
+  request: ApiRequest,
+): { ok: true; headers: Record<string, string> } | Failed {
   if (!request.cookie) return failed("signedOut");
   const headers = apiHeaders(request, "write");
-  return headers ? { ok: true, headers } : failed("unexpected");
+  return headers ? { ok: true, headers } : configFault(call, request.requestId);
 }
 
 /** A write whose 2xx answer is taken as done; an access change reads its answer instead. */
@@ -99,10 +111,10 @@ export async function invite(
   deps: Deps,
 ): Promise<WriteResult> {
   if (!inviteRequestSchema.safeParse(input).success) return failed("invalid");
-  const prepared = writeHeaders(deps.request);
+  const call = "POST /api/admin/invites";
+  const prepared = writeHeaders(call, deps.request);
   if (!prepared.ok) return prepared;
   const { headers } = prepared;
-  const call = "POST /api/admin/invites";
   return calling(call, deps.request.requestId, async () => {
     const res = await apiClient<AccessClient>(deps.apiUrl, deps.fetch).api.admin.invites.$post(
       { json: { email: input.email, accessUntil: input.accessUntil } },
@@ -122,10 +134,10 @@ export async function resendInvite(
     !resendInviteRequestSchema.safeParse({ accessUntil: input.accessUntil }).success
   )
     return failed("invalid");
-  const prepared = writeHeaders(deps.request);
+  const call = "POST /api/admin/invites/{id}/resend";
+  const prepared = writeHeaders(call, deps.request);
   if (!prepared.ok) return prepared;
   const { headers } = prepared;
-  const call = "POST /api/admin/invites/{id}/resend";
   return calling(call, deps.request.requestId, async () => {
     const res = await apiClient<AccessClient>(deps.apiUrl, deps.fetch).api.admin.invites[
       ":id"
@@ -144,10 +156,10 @@ export async function changeAccess(
 ): Promise<WriteResult> {
   if (!isId(input.id) || !accessChangeRequestSchema.safeParse(input.change).success)
     return failed("invalid");
-  const prepared = writeHeaders(deps.request);
+  const call = "POST /api/admin/users/{id}/access";
+  const prepared = writeHeaders(call, deps.request);
   if (!prepared.ok) return prepared;
   const { headers } = prepared;
-  const call = "POST /api/admin/users/{id}/access";
   const { requestId } = deps.request;
   return calling(call, requestId, async (): Promise<WriteResult> => {
     const res = await apiClient<EntitlementsClient>(deps.apiUrl, deps.fetch).api.admin.users[

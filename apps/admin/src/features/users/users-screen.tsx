@@ -19,18 +19,29 @@ import {
 } from "@smart-bet/ui";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { type FormEvent, useCallback, useMemo, useState } from "react";
+import { type Dispatch, type FormEvent, useMemo, useReducer } from "react";
 import { formatDay, formatInstant } from "../../i18n/format.ts";
 import { endAccess, inviteUser, resendUserInvite, setLastDay } from "./actions.ts";
-import type { WriteResult } from "./api.ts";
-import type { UsersErrorKey } from "./errors.ts";
-import { actionsFor, lastDayOf, type UserAction } from "./view.ts";
+import {
+  type Dialog as DialogState,
+  initialScreen,
+  noticeMessage,
+  type Outcome,
+  type ScreenEvent,
+  type ScreenState,
+  screenReducer,
+} from "./flow.ts";
+import { actionsFor, lastDayOf, rowKey } from "./view.ts";
 
-type Open = { action: UserAction; row: AdminUser };
+type Send = Dispatch<ScreenEvent>;
 
-// A thrown server action (e.g. the admin server unreachable) is reported like a failed call.
-const settle = (write: () => Promise<WriteResult>): Promise<WriteResult> =>
-  write().catch((): WriteResult => ({ ok: false, error: "unavailable" }));
+/** Runs a server action and reports it; a thrown action (admin server unreachable) as failed. */
+async function perform(send: Send, target: "invite" | "dialog", write: () => Promise<Outcome>) {
+  send({ type: "submitted", target });
+  const outcome = await write().catch((): Outcome => ({ ok: false, error: "unavailable" }));
+  send({ type: "settled", target, outcome });
+  return outcome;
+}
 
 function useGridLabels(): DataGridLabels {
   const t = useTranslations("DataGrid");
@@ -52,7 +63,7 @@ function useGridLabels(): DataGridLabels {
   );
 }
 
-function useColumns(open: (next: Open) => void): readonly DataGridColumn<AdminUser>[] {
+function useColumns(send: Send): readonly DataGridColumn<AdminUser>[] {
   const t = useTranslations("Users");
   return useMemo(() => {
     const lastDay = (row: AdminUser) => {
@@ -102,7 +113,7 @@ function useColumns(open: (next: Open) => void): readonly DataGridColumn<AdminUs
                 key={action}
                 size="sm"
                 variant={action === "endAccess" ? "destructive" : "outline"}
-                onClick={() => open({ action, row })}
+                onClick={() => send({ type: "open", action, row })}
               >
                 {t(`${action}.open`)}
               </Button>
@@ -112,99 +123,58 @@ function useColumns(open: (next: Open) => void): readonly DataGridColumn<AdminUs
         width: 280,
       },
     ];
-  }, [t, open]);
+  }, [t, send]);
 }
 
-function InviteForm({
-  onStart,
-  onDone,
-}: {
-  onStart: () => void;
-  onDone: (notice: string) => void;
-}) {
+function InviteForm({ state, send, today }: { state: ScreenState; send: Send; today: string }) {
   const t = useTranslations("Users");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<UsersErrorKey | null>(null);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
     const email = String(data.get("invite-email") ?? "");
-    onStart();
-    setPending(true);
-    const result = await settle(() => inviteUser(email, String(data.get("invite-last-day") ?? "")));
-    setPending(false);
-    if (!result.ok) return setError(result.error);
-    setError(null);
-    form.reset();
-    onDone(t("invite.done", { email }));
+    const day = String(data.get("invite-last-day") ?? "");
+    const outcome = await perform(send, "invite", () => inviteUser(email, day));
+    if (outcome.ok) form.reset();
   };
 
   return (
     <section className="flex flex-col gap-3 rounded-lg border border-border p-4">
       <h2 className="font-semibold text-lg">{t("invite.title")}</h2>
-      <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
+      <form
+        onSubmit={submit}
+        onChange={() => send({ type: "inviteEdited" })}
+        className="flex flex-wrap items-end gap-3"
+      >
         <div className="w-72">
           <Field id="invite-email" type="email" autoComplete="off" label={t("fields.email")} />
         </div>
         <div className="w-56">
-          <Field id="invite-last-day" type="date" label={t("fields.lastDay")} />
+          <Field id="invite-last-day" type="date" min={today} label={t("fields.lastDay")} />
         </div>
-        <Button type="submit" disabled={pending}>
-          {pending ? t("pending") : t("invite.submit")}
+        <Button type="submit" disabled={state.invitePending}>
+          {state.invitePending ? t("pending") : t("invite.submit")}
         </Button>
       </form>
-      {error && <FormMessage tone="error">{t(`errors.${error}`)}</FormMessage>}
+      {state.inviteError && (
+        <FormMessage tone="error">{t(`errors.${state.inviteError}`)}</FormMessage>
+      )}
     </section>
   );
 }
 
-function ActionDialog({
-  open,
-  onClose,
-  onDone,
-}: {
-  open: Open | null;
-  onClose: () => void;
-  onDone: (notice: string) => void;
-}) {
+function ActionDialog({ dialog, send, today }: { dialog: DialogState; send: Send; today: string }) {
   const t = useTranslations("Users");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<UsersErrorKey | null>(null);
-
-  const onOpenChange = (next: boolean) => {
-    if (next || pending) return;
-    setError(null);
-    onClose();
-  };
-
-  const run = async (write: () => Promise<WriteResult>, done: (result: WriteResult) => string) => {
-    setPending(true);
-    const result = await settle(write);
-    setPending(false);
-    if (!result.ok) return setError(result.error);
-    setError(null);
-    onClose();
-    onDone(done(result));
-  };
-
-  if (open === null) return null;
-  const { action, row } = open;
-  const email = row.email;
+  const { action, row, pending, error } = dialog;
+  const { id, email } = row;
   const current = lastDayOf(row);
 
   const submitDay = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const day = String(new FormData(event.currentTarget).get("last-day") ?? "");
-    if (action === "resend")
-      return run(
-        () => resendUserInvite(row.id, day),
-        () => t("resend.done", { email }),
-      );
-    return run(
-      () => setLastDay(row.id, day),
-      () => t("setLastDay.done", { email, day: formatDay(day) }),
+    void perform(send, "dialog", () =>
+      action === "resend" ? resendUserInvite(id, email, day) : setLastDay(id, email, day),
     );
   };
 
@@ -227,7 +197,7 @@ function ActionDialog({
   );
 
   return (
-    <Dialog open onOpenChange={onOpenChange}>
+    <Dialog open onOpenChange={(open) => open || send({ type: "close" })}>
       <DialogContent closeLabel={t("close")}>
         <DialogHeader>
           <DialogTitle>{t(`${action}.title`)}</DialogTitle>
@@ -236,18 +206,16 @@ function ActionDialog({
         {action === "endAccess" ? (
           <div className="flex flex-col gap-4">
             {error && <FormMessage tone="error">{t(`errors.${error}`)}</FormMessage>}
-            {footer(t("endAccess.submit"), true, () =>
-              run(
-                () => endAccess(row.id),
-                () => t("endAccess.done", { email }),
-              ),
-            )}
+            {footer(t("endAccess.submit"), true, () => {
+              void perform(send, "dialog", () => endAccess(id, email));
+            })}
           </div>
         ) : (
           <form onSubmit={submitDay} className="flex flex-col gap-4">
             <Field
               id="last-day"
               type="date"
+              min={today}
               label={t("fields.lastDay")}
               defaultValue={current === "permanent" || current === "none" ? undefined : current}
             />
@@ -260,46 +228,49 @@ function ActionDialog({
   );
 }
 
-/** The users screen below its title: the invite form, the grid and its row actions. */
-export function UsersScreen({ rows }: { rows: readonly AdminUser[] }) {
+/**
+ * The users screen below its title: the invite form, the grid and its row actions. `today` is
+ * the UTC day the server rendered on, the earliest last day the date inputs offer.
+ */
+export function UsersScreen({ rows, today }: { rows: readonly AdminUser[]; today: string }) {
   const t = useTranslations("Users");
   const router = useRouter();
-  const [notice, setNotice] = useState("");
-  const [open, setOpen] = useState<Open | null>(null);
-  // Opening an action clears the last result, so it is not read as this action's.
-  const openAction = useCallback((next: Open) => {
-    setNotice("");
-    setOpen(next);
-  }, []);
-  const columns = useColumns(openAction);
+  const [state, dispatch] = useReducer(screenReducer, initialScreen);
+  // Stable, so the grid's columns are built once.
+  const send = useMemo<Send>(
+    () => (event) => {
+      dispatch(event);
+      // The grid comes from the server: render the page again to show the change.
+      if (event.type === "settled" && event.outcome.ok) router.refresh();
+    },
+    [router],
+  );
+  const columns = useColumns(send);
   const labels = useGridLabels();
-
-  const done = (next: string) => {
-    setNotice(next);
-    // The grid comes from the server: render the page again to show the change.
-    router.refresh();
-  };
+  const notice = state.notice && noticeMessage(state.notice, formatDay);
 
   return (
     <div className="flex flex-col gap-4">
-      <InviteForm onStart={() => setNotice("")} onDone={done} />
+      <InviteForm state={state} send={send} today={today} />
       {/* Stays mounted and is filled, so screen readers announce each result. */}
       <div className="min-h-5">
-        <FormMessage tone="info">{notice}</FormMessage>
+        <FormMessage tone="info">{notice ? t(notice.key, notice.values) : ""}</FormMessage>
       </div>
       <DataGrid
         label={t("gridLabel")}
         columns={columns}
         rows={rows}
-        getRowId={(row) => `${row.status}:${row.id}`}
+        getRowId={rowKey}
         labels={labels}
       />
-      <ActionDialog
-        key={open ? `${open.action}:${open.row.id}` : "closed"}
-        open={open}
-        onClose={() => setOpen(null)}
-        onDone={done}
-      />
+      {state.dialog && (
+        <ActionDialog
+          key={`${state.dialog.action}:${rowKey(state.dialog.row)}`}
+          dialog={state.dialog}
+          send={send}
+          today={today}
+        />
+      )}
     </div>
   );
 }

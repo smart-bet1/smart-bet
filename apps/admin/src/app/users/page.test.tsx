@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const requireAdmin = vi.hoisted(() => vi.fn());
 const listUsers = vi.hoisted(() => vi.fn());
+const requireFlag = vi.hoisted(() => vi.fn());
 const UsersScreen = vi.hoisted(() =>
   vi.fn(({ rows }: { rows: { email: string }[] }) => rows.map((row) => row.email).join(",")),
 );
@@ -13,6 +14,7 @@ vi.mock("../../config.ts", () => ({
 }));
 vi.mock("../../features/access/admin-gate.ts", () => ({ requireAdmin }));
 vi.mock("../../features/users/api.ts", () => ({ listUsers }));
+vi.mock("../../flags.ts", () => ({ requireFlag }));
 vi.mock("../../features/users/users-screen.tsx", () => ({ UsersScreen }));
 
 const { default: UsersPage } = await import("./page.tsx");
@@ -31,6 +33,7 @@ const page = (nextCursor: string | null) => ({
 beforeEach(() => {
   requireAdmin.mockReset().mockResolvedValue({ id: "a1", role: "admin" });
   listUsers.mockReset();
+  requireFlag.mockReset().mockResolvedValue(undefined);
   UsersScreen.mockClear();
 });
 
@@ -39,6 +42,25 @@ describe("the users page", () => {
     requireAdmin.mockRejectedValue(new Error("NEXT_REDIRECT /sign-in"));
     await expect(render({})).rejects.toThrow("NEXT_REDIRECT /sign-in");
     expect(listUsers).not.toHaveBeenCalled();
+    expect(requireFlag).not.toHaveBeenCalled();
+  });
+
+  it("checks the accounts flag after the admin check, and loads nothing while it is off", async () => {
+    requireFlag.mockRejectedValue(new Error("NEXT_HTTP_ERROR_FALLBACK;404"));
+    await expect(render({})).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
+    expect(requireFlag).toHaveBeenCalledWith("accounts");
+    expect(requireAdmin.mock.invocationCallOrder[0]).toBeLessThan(
+      requireFlag.mock.invocationCallOrder[0] ?? 0,
+    );
+    expect(listUsers).not.toHaveBeenCalled();
+  });
+
+  it("gives the screen today's UTC day, the earliest last day it offers", async () => {
+    listUsers.mockResolvedValue(page(null));
+    await render({});
+    expect(UsersScreen.mock.calls[0]?.[0]).toMatchObject({
+      today: new Date().toISOString().slice(0, 10),
+    });
   });
 
   it("shows the first page, with a link to the next one", async () => {
