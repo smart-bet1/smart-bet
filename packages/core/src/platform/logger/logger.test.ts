@@ -301,21 +301,66 @@ describe("message formatting", () => {
 });
 
 describe("redaction cost", () => {
-  // A loose 100 ms budget: linear code takes a few ms here; the quadratic version took 0.3 s on
-  // the path and over 9 s on the 100k strings.
-  const inputs = [
-    ["a 100k-character word", "a".repeat(100_000)],
-    ["a 100k hex string", "0123456789abcdef".repeat(6_250)],
-    ["a 16 KB path", `/${"ab.cd-".repeat(2_731)}`],
-    ["100k of quote openers", ' a="'.repeat(25_000)],
-    ["100k of @ signs", "a@".repeat(50_000)],
-  ] as const;
+  const repeatTo = (unit: string, length: number) =>
+    unit.repeat(Math.ceil(length / unit.length)).slice(0, length);
+  // Fastest of a few runs, so a GC pause or JIT warm-up does not count.
+  const fastest = (input: string) => {
+    let best = Number.POSITIVE_INFINITY;
+    for (let run = 0; run < 3; run += 1) {
+      const started = performance.now();
+      redactString(input);
+      best = Math.min(best, performance.now() - started);
+    }
+    return best;
+  };
 
-  it.each(inputs)("redacts %s in linear time", (_name, input) => {
-    const { log } = captureLogs("test", "info");
-    const started = performance.now();
-    redactString(input);
-    log.info({ path: input }, input);
-    expect(performance.now() - started).toBeLessThan(100);
+  // Independent of machine speed: 4x the input takes about 4x the time when linear and 16x when
+  // quadratic. Times under 1 ms are floored to 1 ms so timer noise cannot inflate the ratio.
+  it.each([
+    ["a word", "a"],
+    ["a hex string", "0123456789abcdef"],
+    ["a path", "/ab.cd-"],
+    ["quote openers", ' a="'],
+    ["@ signs", "a@"],
+    ["open parentheses", "(("],
+    ["encoded @ signs", "a%40"],
+    ["schemes without hosts", "(a://:"],
+    ["bare pairs", " a="],
+  ])("redacts %s in linear time", (_name, unit) => {
+    const n = 50_000;
+    fastest(repeatTo(unit, n));
+    const small = Math.max(fastest(repeatTo(unit, n)), 1);
+    const large = fastest(repeatTo(unit, 4 * n));
+    expect(large / small).toBeLessThan(8);
+  });
+});
+
+describe("length and boundary cases", () => {
+  it.each([
+    ["a 1,000-character quoted token", `x token="${"j".repeat(1000)}" ok`, "x token=[Redacted] ok"],
+    ["an unclosed quote", 'x token="abc def', "x token=[Redacted] def"],
+    ["a comma-separated pair", "a=1,password=secret", "a=1,password=[Redacted]"],
+    ["pairs inside parentheses", "f(a=1,password=s2)", "f(a=1,password=[Redacted])"],
+    ["a non-sensitive pair", "page=2,sort=asc", "page=2,sort=asc"],
+    [
+      "an email after encoded spaces",
+      "?msg=Please%20contact%20the%20support%20team%20about%20my%20account%20john%40x.com",
+      // The match runs back up to 64 characters, so nearby words go too: censoring more is safe.
+      "?msg=Please%20[Redacted]",
+    ],
+    [
+      "a 300-character URL password",
+      `postgres://u:${"p".repeat(300)}@h/db`,
+      "postgres://[Redacted]@h/db",
+    ],
+    ["a 5,000-character Bearer token", `Bearer ${"t".repeat(5000)}`, "Bearer [Redacted]"],
+  ])("censors %s", (_case, input, expected) => {
+    expect(redactString(input)).toBe(expected);
+  });
+
+  it("censors a quoted value up to a line break, the rest of which is a known gap", () => {
+    const out = redactString("token='abc\ndef'");
+    expect(out).toBe("token=[Redacted]\ndef'");
+    expect(out).not.toContain("abc");
   });
 });
