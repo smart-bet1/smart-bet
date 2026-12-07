@@ -1,7 +1,8 @@
 import type { MiddlewareHandler } from "hono";
 import type { Db } from "../../platform/db/index.ts";
 import { type Flags, requireFlag } from "../../platform/flags/index.ts";
-import { type Permission, sameOriginJson } from "../access/index.ts";
+import { sameOriginJson } from "../../platform/http/index.ts";
+import type { Permission } from "../access/index.ts";
 import { submitFeedback } from "./application/submit-feedback.ts";
 import { createFeedbackRoutes } from "./http/routes.ts";
 import { createPrismaFeedbackStore } from "./infrastructure/prisma-feedback-store.ts";

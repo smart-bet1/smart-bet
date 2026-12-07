@@ -2,9 +2,8 @@ import { FORWARDED_CLIENT_IP_HEADER } from "@smart-bet/contracts";
 import type { Hono } from "hono";
 import { hc } from "hono/client";
 import { cookies, headers } from "next/headers";
+import { resolveClientIp } from "./client-ip.ts";
 import { webConfig } from "./config.ts";
-// The client IP rule lives with the auth proxy, its first user; shared server code reuses it.
-import { resolveClientIp } from "./features/access/client-ip.ts";
 
 // Server-side calls to the API's Hono routes, through the typed Hono client (ADR-003, "API
 // Conventions"). Each module exports its routes' type, e.g. `apiClient<FeedbackClient>()`.

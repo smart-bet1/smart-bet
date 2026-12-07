@@ -14,10 +14,9 @@ export type FeedbackCategory = (typeof feedbackCategories)[number];
 
 const feedbackThemes = ["light", "dark"] as const;
 
-// Names that carry credentials (an invite or reset token, a password, an email, a session) are
-// never stored, in the query or at any depth of the filter state. Matched ignoring case, "-" and
-// "_": a name equal to one of SECRET_NAMES, or ending in one of SECRET_SUFFIXES. Page routes must
-// keep secrets out of path segments too, which only the query is checked for here.
+// Names that carry credentials are never stored, in the query or anywhere in the filter state:
+// equal to a SECRET_NAMES entry or ending in a SECRET_SUFFIXES one, ignoring case, "-" and "_".
+// Path segments are not checked; apps/web/src/app/route-segments.test.ts keeps secrets out.
 const SECRET_NAMES = new Set([
   "code",
   "key",
@@ -118,19 +117,44 @@ function fitFilters(filters: Record<string, Json>): {
 } {
   const kept: Record<string, Json> = {};
   let cut = false;
+  // Length of JSON.stringify(kept) so far: "{}", then `"name":value` per entry, comma-separated.
+  let length = 2;
   for (const [name, value] of Object.entries(filters)) {
-    if (name.length <= FILTER_NAME_MAX_LENGTH) {
+    const entry = `${JSON.stringify(name)}:${JSON.stringify(value)}`.length;
+    const next = length + entry + (length > 2 ? 1 : 0);
+    if (name.length <= FILTER_NAME_MAX_LENGTH && next <= FEEDBACK_FILTERS_MAX_LENGTH) {
       kept[name] = value;
-      if (JSON.stringify(kept).length <= FEEDBACK_FILTERS_MAX_LENGTH) continue;
-      delete kept[name];
-    }
-    cut = true;
+      length = next;
+    } else cut = true;
   }
   return { filters: kept, cut };
 }
 
+/** Deepest filter state accepted: real filters are shallow, and the checks below recurse. */
+const FILTERS_MAX_DEPTH = 8;
+
+/** Nesting depth of a value, counted without recursion, so any input is safe to measure. */
+function depthOf(value: unknown): number {
+  let deepest = 0;
+  const pending: [unknown, number][] = [[value, 0]];
+  for (let item = pending.pop(); item; item = pending.pop()) {
+    const [current, depth] = item;
+    if (current === null || typeof current !== "object") continue;
+    deepest = Math.max(deepest, depth + 1);
+    if (deepest > FILTERS_MAX_DEPTH) return deepest;
+    for (const inner of Object.values(current)) pending.push([inner, depth + 1]);
+  }
+  return deepest;
+}
+
 /** Filter state of the page: what its filters are set to, as JSON. */
-const feedbackFiltersSchema = z.record(z.string(), z.json());
+const feedbackFiltersSchema = z
+  .unknown()
+  .refine(
+    (value) => depthOf(value) <= FILTERS_MAX_DEPTH,
+    `expected at most ${FILTERS_MAX_DEPTH} levels of nesting`,
+  )
+  .pipe(z.record(z.string(), z.json()));
 export type FeedbackFilters = z.input<typeof feedbackFiltersSchema>;
 
 const contextFields = z.object({

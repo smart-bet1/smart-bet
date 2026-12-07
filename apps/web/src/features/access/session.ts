@@ -2,8 +2,8 @@ import { FORWARDED_CLIENT_IP_HEADER } from "@smart-bet/contracts";
 import { cookies, headers } from "next/headers";
 import { cache } from "react";
 import { z } from "zod";
+import { resolveClientIp } from "../../client-ip.ts";
 import { webConfig } from "../../config.ts";
-import { resolveClientIp } from "./client-ip.ts";
 
 // Server-side: who is signed in, asked of the API with the browser's cookies and its resolved
 // address (the API rate-limits per client; without it every visitor would share one bucket).

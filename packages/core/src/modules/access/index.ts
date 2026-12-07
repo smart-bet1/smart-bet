@@ -33,7 +33,6 @@ export {
   type RoutePolicy,
   routePolicy,
 } from "./http/policy.ts";
-export { sameOriginJson } from "./http/routes.ts";
 export { INVITE_INVALID } from "./infrastructure/better-auth.ts";
 
 export type AccessDeps = {

@@ -25,14 +25,21 @@ import { type FormEvent, useRef, useState } from "react";
 import { reportedFeedbackFilters } from "../../components/use-feedback-filters.ts";
 import { sendFeedback } from "./actions.ts";
 import { feedbackContext } from "./context.ts";
-import type { SendError } from "./send.ts";
+import type { SendError, SendResult } from "./send.ts";
 
 type Status = { kind: "editing"; error: SendError | null } | { kind: "sending" } | { kind: "sent" };
 
 const EDITING: Status = { kind: "editing", error: null };
 
+type Send = (draft: unknown) => Promise<SendResult>;
+
 /** The "Обратная связь" button and its dialog; the page context is attached when it is sent. */
-export function FeedbackButton() {
+export function FeedbackButton({
+  send = sendFeedback,
+}: {
+  /** The server action that sends the draft; a dev page substitutes a stand-in. */
+  send?: Send;
+}) {
   const t = useTranslations("Feedback");
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
@@ -62,17 +69,20 @@ export function FeedbackButton() {
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setStatus({ kind: "sending" });
-    const result = await sendFeedback({
-      text,
-      category: category === "" ? null : category,
-      context: feedbackContext({
+    let result: SendResult;
+    try {
+      // Built here, so a page whose filter state cannot be read ends in an error, not "sending".
+      const context = feedbackContext({
         pathname: window.location.pathname,
         search: window.location.search,
         dark: document.documentElement.classList.contains("dark"),
         filters: reportedFeedbackFilters(),
         now: new Date(),
-      }),
-    }).catch((): { ok: false; error: SendError } => ({ ok: false, error: "unexpected" }));
+      });
+      result = await send({ text, category: category === "" ? null : category, context });
+    } catch {
+      result = { ok: false, error: "unexpected" };
+    }
     if (!result.ok) return setStatus({ kind: "editing", error: result.error });
     if (openRef.current) return setStatus({ kind: "sent" });
     setAnnouncement(t("sent"));

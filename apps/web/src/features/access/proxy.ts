@@ -1,6 +1,6 @@
 import { type ApiError, FORWARDED_CLIENT_IP_HEADER } from "@smart-bet/contracts";
+import { resolveClientIp } from "../../client-ip.ts";
 import type { ClientIpSource } from "../../config.ts";
-import { resolveClientIp } from "./client-ip.ts";
 
 // The browser talks to Better Auth through this web app's own /api/auth, which forwards to the
 // API. Cookies are then first-party to the web origin, with no CORS and no cross-site cookies.

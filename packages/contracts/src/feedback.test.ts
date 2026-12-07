@@ -118,6 +118,31 @@ describe("feedbackDraftSchema", () => {
     expect(context.truncated).toBe(true);
   });
 
+  it("refuses filter state nested deeper than 8 levels, without overflowing the stack", () => {
+    const nest = (depth: number): unknown => (depth === 0 ? "x" : { a: nest(depth - 1) });
+    expect(feedbackDraftSchema.safeParse(draft({ filters: nest(8) as never })).success).toBe(true);
+    expect(feedbackDraftSchema.safeParse(draft({ filters: nest(9) as never })).success).toBe(false);
+    let deep: unknown = "x";
+    for (let i = 0; i < 100_000; i += 1) deep = [deep];
+    expect(feedbackDraftSchema.safeParse(draft({ filters: { deep } as never })).success).toBe(
+      false,
+    );
+  });
+
+  it("measures the kept filters exactly at the limit", () => {
+    // {"a":"…"} is 8 characters around the value.
+    const exact = { a: "x".repeat(FEEDBACK_FILTERS_MAX_LENGTH - 8) };
+    expect(feedbackDraftSchema.parse(draft({ filters: exact })).context).toMatchObject({
+      filters: exact,
+      truncated: false,
+    });
+    const over = { a: "x".repeat(FEEDBACK_FILTERS_MAX_LENGTH - 7) };
+    expect(feedbackDraftSchema.parse(draft({ filters: over })).context).toMatchObject({
+      filters: {},
+      truncated: true,
+    });
+  });
+
   it("keeps a truncation recorded by an earlier step", () => {
     expect(feedbackDraftSchema.parse(draft({ truncated: true })).context.truncated).toBe(true);
   });
