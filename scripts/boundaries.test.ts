@@ -21,6 +21,7 @@ const FAKE_PACKAGES = [
   "zod",
   "vitest",
   "@playwright/test",
+  "playwright",
   "playwright-core",
 ];
 
@@ -103,6 +104,11 @@ const CASES: Case[] = [
   {
     file: "apps/web/src/to-playwright.ts",
     source: 'import "@playwright/test";',
+    rule: "playwright-only-in-e2e",
+  },
+  {
+    file: "apps/web/src/to-playwright-lib.ts",
+    source: 'import "playwright";',
     rule: "playwright-only-in-e2e",
   },
   {

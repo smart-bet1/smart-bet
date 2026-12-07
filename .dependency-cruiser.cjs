@@ -5,6 +5,8 @@ const MODULES = "^packages/core/src/modules/([^/]+)/";
 const PLATFORM = "^packages/core/src/platform/";
 // Test files may also import the test runner; vitest-only-in-tests keeps it out of other code.
 const TEST_RUNNER = "node_modules/vitest/";
+// playwright-only-in-e2e keeps the end-to-end runner in apps/web/e2e and its config.
+const E2E_RUNNER = "node_modules/(@playwright/test|playwright|playwright-core)/";
 // Prisma 7 generates its client into the repo, not into node_modules.
 const DB_LIBS = ["node_modules/(@prisma|prisma|pg|pg-boss)/", "/generated/prisma/"];
 
@@ -161,7 +163,7 @@ module.exports = {
       severity: "error",
       comment: "The end-to-end test runner stays in apps/web/e2e and its config.",
       from: { pathNot: ["^apps/web/e2e/", "^apps/web/playwright\\.config\\.ts$"] },
-      to: { path: "node_modules/(@playwright/test|playwright|playwright-core)/" },
+      to: { path: E2E_RUNNER },
     },
     {
       name: "domain-no-node-builtins",
