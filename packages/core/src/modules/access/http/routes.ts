@@ -34,8 +34,9 @@ const crossOrigin: ApiError = { code: "FORBIDDEN", message: "Cross-origin reques
  * Admin routes authenticate with the session cookie, so a write must name the web origin and
  * carry JSON: a cross-site page can post a form without asking, but a JSON request needs a CORS
  * preflight, which the API never grants. Hono's csrf() is not used: it checks form bodies only.
+ * Other modules' cookie-authenticated routes use it too (ADR-005, "Sessions and the web app").
  */
-const sameOriginJson =
+export const sameOriginJson =
   (webOrigin: string): MiddlewareHandler =>
   async (c, next) => {
     if (SAFE_METHODS.has(c.req.method)) return next();

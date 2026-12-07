@@ -5,12 +5,12 @@
 export const roles = ["user", "admin"] as const;
 export type Role = (typeof roles)[number];
 
-export const permissions = ["users.invite"] as const;
+export const permissions = ["users.invite", "feedback.create", "feedback.read"] as const;
 export type Permission = (typeof permissions)[number];
 
 const granted: Readonly<Record<Role, readonly Permission[]>> = {
-  user: [],
-  admin: ["users.invite"],
+  user: ["feedback.create"],
+  admin: ["users.invite", "feedback.create", "feedback.read"],
 };
 
 export const hasPermission = (role: Role, permission: Permission): boolean =>

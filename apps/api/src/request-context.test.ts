@@ -12,7 +12,12 @@ const noAccess = { routes: new Hono() };
 
 function setup() {
   const api = captureLogs("api");
-  const app = createApp({ flags: createFlags(flagList, {}), log: api.log, access: noAccess });
+  const app = createApp({
+    flags: createFlags(flagList, {}),
+    log: api.log,
+    access: noAccess,
+    feedback: noAccess,
+  });
   return { app, records: api.records };
 }
 
