@@ -131,8 +131,8 @@ Amends ADR-005 "Settings":
 - The access settings take `ADMIN_ORIGIN` next to `WEB_ORIGIN`, so the API and its operator
   commands read it. Production requires it, requires https, and refuses it when its host equals
   the host of `WEB_ORIGIN`: one host would merge the two cookie jars and cancel the origin
-  binding. An unset `NODE_ENV` counts as production in admin too. It names the admin host before admin
-  is first deployed; nothing else in the API depends on admin running.
+  binding. An unset `NODE_ENV` counts as production in admin too. `ADMIN_ORIGIN` names the
+  admin host before admin is first deployed; nothing else in the API depends on admin running.
 - Locally, `ADMIN_ORIGIN` defaults to `http://127.0.0.1:3002`, and `pnpm dev` starts admin with
   the others.
 
