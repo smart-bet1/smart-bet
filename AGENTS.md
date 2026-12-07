@@ -200,6 +200,9 @@ Source of truth: `docs/product/vision.md`.
   feature that takes more than one PR. Flags follow
   `docs/adr/004-platform-code-and-flag-delivery.md`, "Feature flags end to end".
 - Do not bundle unrelated changes, refactors or cleanup into one PR.
+- A PR changes at most 40 files (`pnpm check:pr-size`; `pnpm-lock.yaml` is not counted): larger
+  PRs are too hard to review well. Split bigger work into issues whose PRs each build and pass on
+  their own. Only a person may approve an exception.
 
 ## Git Conventions
 

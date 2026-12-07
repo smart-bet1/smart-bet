@@ -39,6 +39,10 @@ evidence. Keep both truthful and quiet.
   the code.
 - Keep the change atomic. If unrelated problems appear, note them as follow-up issues instead of
   fixing them in this branch.
+- Keep the PR within 40 changed files (AGENTS.md, "Safe Delivery"): run `pnpm check:pr-size`
+  after each commit, since it counts committed changes only. If the work will not fit, stop at a
+  point that builds and passes, propose the split to the user, and move the rest to a new issue.
+  Never decide on an exception yourself: only a person approves one.
 - Read the nearest `AGENTS.md` before editing each area.
 
 ## 4. Verify
