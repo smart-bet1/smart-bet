@@ -168,6 +168,12 @@ upgrade makes it wrong. Until scoped files exist, rules go here:
   — run by an AI agent (e2e tests included), it writes its own `apps/web/AGENTS.md`.
 - Playwright WebKit on macOS: press `Alt+Tab` to move focus to buttons, not `Tab` — it follows
   Safari's default, where Tab skips buttons.
+- @hono/zod-openapi 1.x: build route apps with `createOpenApiRoutes()` (`platform/http`), not a
+  bare `new OpenAPIHono()` — without a `defaultHook` a failed schema answers 400 with the raw
+  ZodError, not our error shape.
+- @hono/zod-openapi 1.x: mount `OpenAPIHono` sub-apps and put a route's permission and
+  entitlement in `createRoute({ middleware })`, not a plain `Hono` or `app.use` — only
+  `OpenAPIHono` sub-apps reach the document, and `middleware` runs first, before validation.
 
 ## Domain Principles
 

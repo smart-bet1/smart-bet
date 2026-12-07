@@ -1,13 +1,13 @@
 import { flags as flagList } from "@smart-bet/contracts";
 import { loadConfigOrExit } from "@smart-bet/core/platform/config";
 import { createFlags } from "@smart-bet/core/platform/flags";
+import { createOpenApiRoutes } from "@smart-bet/core/platform/http";
 import { createBoss, defineJob, sendJob, workJobs } from "@smart-bet/core/platform/jobs";
 import { captureLogs } from "@smart-bet/core/platform/logger";
-import { Hono } from "hono";
 import { expect, it } from "vitest";
 import { createApp } from "./app.ts";
 
-const noAccess = { routes: new Hono() };
+const noAccess = { routes: createOpenApiRoutes() };
 
 it("an API request that enqueues a job yields API and worker lines with one request ID", async () => {
   const api = captureLogs("api");

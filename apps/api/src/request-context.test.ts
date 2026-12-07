@@ -1,5 +1,6 @@
 import { flags as flagList } from "@smart-bet/contracts";
 import { createFlags } from "@smart-bet/core/platform/flags";
+import { createOpenApiRoutes } from "@smart-bet/core/platform/http";
 import { defineJob, handleJobs, type JobData, sendJob } from "@smart-bet/core/platform/jobs";
 import { captureLogs } from "@smart-bet/core/platform/logger";
 import { Hono } from "hono";
@@ -8,7 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.ts";
 import { errorHandler } from "./request-context.ts";
 
-const noAccess = { routes: new Hono() };
+const noAccess = { routes: createOpenApiRoutes() };
 
 function setup() {
   const api = captureLogs("api");

@@ -1,0 +1,9 @@
+// Route apps come from createOpenApiRoutes() in packages/core/src/platform/http, whose defaultHook
+// answers a failed schema in the one error shape (ADR-003, "API Conventions"); a bare
+// `new OpenAPIHono()` answers 400 with the raw ZodError. Known gap: an aliased import or a subclass.
+// scripts/no-bare-openapi-hono.test.ts proves what it flags and what it allows.
+language js
+
+`new OpenAPIHono($args)` as $new where {
+  register_diagnostic(span=$new, message="Build route apps with createOpenApiRoutes() from platform/http, not new OpenAPIHono(): its defaultHook keeps the one error shape.")
+}

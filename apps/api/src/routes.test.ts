@@ -1,3 +1,4 @@
+import { createRoute } from "@hono/zod-openapi";
 import {
   isMiddleware,
   needsEntitlement,
@@ -6,8 +7,10 @@ import {
   routeEntitlement,
   routePolicy,
 } from "@smart-bet/core";
-import { Hono } from "hono";
+import { createOpenApiRoutes } from "@smart-bet/core/platform/http";
+import { Hono, type MiddlewareHandler } from "hono";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { createTestApp } from "./test-access.ts";
 
 // Deny by default (ADR-003, "Users, Access and Billing"): every api route declares, as its first
@@ -113,6 +116,47 @@ describe("route policies", () => {
       )
       .post("/admin/x", access.requirePermission("users.invite"), (c) => c.text("ok"));
     expect(undeclared(app.routes)).toEqual([]);
+  });
+
+  describe("routes declared with @hono/zod-openapi", () => {
+    // openapi() registers the route's `middleware` first, then its validators, then the handler.
+    const declared = (middleware: MiddlewareHandler[]) =>
+      createOpenApiRoutes().openapi(
+        createRoute({
+          method: "post",
+          path: "/data",
+          middleware,
+          request: {
+            body: { required: true, content: { "application/json": { schema: z.object({}) } } },
+          },
+          responses: { 200: { description: "Rows" } },
+        }),
+        (c) => c.body(null, 200),
+      );
+
+    it("reads the policy and entitlement from the route's middleware", () => {
+      const { access, entitlements } = createTestApp({
+        databaseUrl: "postgres://none@localhost:1/none",
+      });
+      const app = declared([
+        access.requirePermission("account.read"),
+        entitlements.requireEntitlement("data"),
+      ]);
+      expect(undeclared(app.routes)).toEqual([]);
+    });
+
+    it("catches a route whose middleware declares no policy", () => {
+      expect(undeclared(declared([]).routes)).toEqual([
+        "POST /data: first handler declares no policy",
+      ]);
+    });
+
+    it("catches a route a user may call whose middleware declares no entitlement", () => {
+      const { access } = createTestApp({ databaseUrl: "postgres://none@localhost:1/none" });
+      expect(undeclared(declared([access.requirePermission("account.read")]).routes)).toEqual([
+        "POST /data: second handler declares no entitlement",
+      ]);
+    });
   });
 
   it("catches app.all() without a policy", () => {

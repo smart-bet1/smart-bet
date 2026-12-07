@@ -39,7 +39,7 @@ export async function postFeedback(draft: unknown, deps: Deps): Promise<SendResu
       },
       { headers, init: { cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) } },
     );
-    // The route's type knows its handler's statuses only; middleware also answers 401 and 403.
+    // Widened: the contract declares the middleware statuses, but an undeclared 500 can come too.
     const status: number = res.status;
     if (status === 201) return { ok: true };
     if (status === 401) return failed("signedOut");

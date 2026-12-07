@@ -195,3 +195,7 @@ export const feedbackRequestSchema = feedbackDraftSchema.extend({
   context: contextFields.extend({ appVersion: z.string().min(1).max(100) }).transform(fitContext),
 });
 export type FeedbackRequest = z.output<typeof feedbackRequestSchema>;
+
+/** Response of POST /api/feedback: the stored report's ID. */
+export const feedbackResponseSchema = z.object({ id: z.string() });
+export type FeedbackResponse = z.infer<typeof feedbackResponseSchema>;

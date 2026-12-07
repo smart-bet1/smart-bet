@@ -13,8 +13,12 @@
   },
   "dependencies": {
     "@hono/node-server": "2.1.11",
+    "@hono/zod-openapi": "1.6.3",
     "@smart-bet/contracts": "workspace:*",
     "@smart-bet/core": "workspace:*",
     "hono": "4.13.23"
+  },
+  "devDependencies": {
+    "zod": "4.6.7"
   }
 }

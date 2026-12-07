@@ -23,6 +23,14 @@
     {
       "path": "./biome-plugins/no-hardcoded-ui-text.grit",
       "includes": ["apps/web/src/**/*.tsx", "packages/ui/src/**/*.tsx", "!**/*.test.tsx"]
+    },
+    {
+      "path": "./biome-plugins/no-bare-openapi-hono.grit",
+      "includes": [
+        "apps/**/*.{ts,tsx}",
+        "packages/**/*.{ts,tsx}",
+        "!packages/core/src/platform/http/**"
+      ]
     }
   ],
   "linter": {
