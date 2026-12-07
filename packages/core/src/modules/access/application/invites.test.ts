@@ -47,7 +47,11 @@ describe("issueInvite", () => {
       createdById: "admin-1",
     });
     expect(audit).toEqual([
-      expect.objectContaining({ actorId: "admin-1", action: "invite.created", targetId: invite.id }),
+      expect.objectContaining({
+        actorId: "admin-1",
+        action: "invite.created",
+        targetId: invite.id,
+      }),
     ]);
   });
 });

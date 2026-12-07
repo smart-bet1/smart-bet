@@ -1,6 +1,7 @@
 import { webFlagsSchema } from "@smart-bet/contracts";
 import { createFlags } from "@smart-bet/core/platform/flags";
 import { createLogger } from "@smart-bet/core/platform/logger";
+import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
 
@@ -12,6 +13,7 @@ const list = {
 const app = createApp({
   flags: createFlags(list, { newBacktestEngine: true, newProvider: true }),
   log: createLogger({ service: "api", level: "silent" }),
+  access: { routes: new Hono() },
 });
 
 describe("GET /health", () => {

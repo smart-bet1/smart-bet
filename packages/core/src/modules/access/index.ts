@@ -1,0 +1,86 @@
+import type { Config } from "../../platform/config/index.ts";
+import type { Db } from "../../platform/db/index.ts";
+import { type Flags, requireFlag } from "../../platform/flags/index.ts";
+import type { Logger } from "../../platform/logger/index.ts";
+import type { Mailer } from "../../platform/mail/index.ts";
+import { issueInvite, redeemInvite, sendInvite } from "./application/invites.ts";
+import type { Clock } from "./application/ports.ts";
+import type { Role } from "./domain/permissions.ts";
+import { createRequirePermission } from "./http/policy.ts";
+import { createAccessRoutes } from "./http/routes.ts";
+import { createAuth, sessionUserFrom } from "./infrastructure/better-auth.ts";
+import { createPrismaInviteStore } from "./infrastructure/prisma-invite-store.ts";
+
+// Access module: accounts, sessions, invites, roles and permissions (ADR-003, "Users, Access and
+// Billing"). Other modules guard their routes with `requirePermission` from here.
+
+export type { SessionUser } from "./application/ports.ts";
+export {
+  hasPermission,
+  type Permission,
+  permissions,
+  type Role,
+  roles,
+} from "./domain/permissions.ts";
+export { publicRoute, type RoutePolicy, routePolicy } from "./http/policy.ts";
+export { INVITE_INVALID } from "./infrastructure/better-auth.ts";
+
+export type AccessDeps = {
+  db: Db;
+  config: Pick<Config, "auth" | "webOrigin">;
+  flags: Flags;
+  mailer: Mailer;
+  log: Logger;
+  now?: Clock;
+};
+
+export function createAccess({
+  db,
+  config,
+  flags,
+  mailer,
+  log,
+  now = () => new Date(),
+}: AccessDeps) {
+  const store = createPrismaInviteStore(db);
+  const inviteDeps = { store, now, ttlSeconds: config.auth.inviteTtlSeconds };
+  const auth = createAuth({
+    db,
+    config: config.auth,
+    webOrigin: config.webOrigin,
+    mailer,
+    log,
+    redeemInvite: (input) => redeemInvite(inviteDeps, input),
+  });
+  const requirePermission = createRequirePermission(sessionUserFrom(auth));
+
+  const routes = createAccessRoutes({
+    flagGate: requireFlag(flags, "accounts"),
+    requirePermission,
+    handleAuth: (request) => auth.handler(request),
+    inviteUser: ({ email, actorId }) =>
+      sendInvite(
+        { ...inviteDeps, mailer, webOrigin: config.webOrigin },
+        { email, actorId, role: "user" },
+      ),
+  });
+
+  /**
+   * Operator command, never an HTTP route: creates an account with the given role through the same
+   * invite path a person would take, without sending or printing the invite.
+   */
+  const createAccount = async (input: { email: string; password: string; role: Role }) => {
+    // Checked before the invite exists, so a typo does not leave an unused invite behind.
+    if (input.password.length < config.auth.passwordMinLength)
+      throw new Error(`Password must be at least ${config.auth.passwordMinLength} characters`);
+    const { token } = await issueInvite(inviteDeps, { ...input, actorId: null });
+    // inviteToken is read by the user-creation hook, so it is not part of Better Auth's body type.
+    const body = { email: input.email, password: input.password, name: "", inviteToken: token };
+    const { user } = await auth.api.signUpEmail({ body });
+    return { id: user.id, email: user.email };
+  };
+
+  return { routes, requirePermission, createAccount };
+}
+
+export type Access = ReturnType<typeof createAccess>;

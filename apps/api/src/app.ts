@@ -1,16 +1,23 @@
+import { type Access, publicRoute } from "@smart-bet/core";
 import type { Flags } from "@smart-bet/core/platform/flags";
 import type { Logger } from "@smart-bet/core/platform/logger";
 import { Hono } from "hono";
 import { errorHandler, requestIdMiddleware, requestLogger } from "./request-context.ts";
 
-export type AppDeps = { flags: Flags; log: Logger };
+// Only the web-visible values: GET /flags is all the app serves from flags itself.
+export type AppDeps = {
+  flags: Pick<Flags, "webValues">;
+  log: Logger;
+  access: Pick<Access, "routes">;
+};
 
-export const createApp = ({ flags, log }: AppDeps) => {
+export const createApp = ({ flags, log, access }: AppDeps) => {
   const app = new Hono();
   app.use(requestIdMiddleware(), requestLogger(log));
   app.onError(errorHandler(log));
-  app.get("/health", (c) => c.json({ status: "ok" }));
+  app.get("/health", publicRoute(), (c) => c.json({ status: "ok" }));
   // Public: these values reach the browser anyway (docs/adr/004-platform-code-and-flag-delivery.md).
-  app.get("/flags", async (c) => c.json(await flags.webValues()));
+  app.get("/flags", publicRoute(), async (c) => c.json(await flags.webValues()));
+  app.route("/", access.routes);
   return app;
 };

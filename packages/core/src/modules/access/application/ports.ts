@@ -3,6 +3,9 @@ import type { Role } from "../domain/permissions.ts";
 
 // Interfaces this module's use cases need; infrastructure/ implements them.
 
+/** Flat JSON: what changed, as before and after values. */
+export type AuditValues = Readonly<Record<string, string | number | boolean | null>>;
+
 /** An audit record (ADR-003, "Users, Access and Billing"); `at` is set by the database. */
 export type AuditEntry = {
   /** Null when no signed-in user acted: the operator CLI, or an invitee registering. */
@@ -10,8 +13,8 @@ export type AuditEntry = {
   action: "invite.created" | "invite.used";
   targetType: "invite";
   targetId: string;
-  before: Record<string, unknown> | null;
-  after: Record<string, unknown> | null;
+  before: AuditValues | null;
+  after: AuditValues | null;
 };
 
 export type NewInvite = Invite & { tokenHash: string; createdById: string | null };

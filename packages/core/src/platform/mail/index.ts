@@ -2,7 +2,7 @@ export {
   createLogMailer,
   createMailer,
   type Mail,
-  MailNotConfiguredError,
   type Mailer,
+  MailNotConfiguredError,
   unconfiguredMailer,
 } from "./mail.ts";

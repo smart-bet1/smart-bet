@@ -140,18 +140,13 @@ export function parseConfig<L extends FlagList>(env: Env, list: L): Config<keyof
     throw new ConfigError(`Invalid configuration:\n${lines.join("\n")}`);
   }
 
-  const { API_PORT, DATABASE_URL, SMALL_SAMPLE_THRESHOLD, LOG_LEVEL } = base.data;
-  return {
-    apiPort: API_PORT,
-    databaseUrl: DATABASE_URL,
-    smallSampleThreshold: SMALL_SAMPLE_THRESHOLD,
-    logLevel: LOG_LEVEL,
   const values = base.data;
   return {
     environment: values.NODE_ENV,
     apiPort: values.API_PORT,
     databaseUrl: values.DATABASE_URL,
     smallSampleThreshold: values.SMALL_SAMPLE_THRESHOLD,
+    logLevel: values.LOG_LEVEL,
     webOrigin: values.WEB_ORIGIN ?? DEV_WEB_ORIGIN,
     auth: {
       secret: values.AUTH_SECRET,

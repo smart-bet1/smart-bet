@@ -44,7 +44,9 @@ export type SendInviteDeps = InviteDeps & { mailer: Mailer; webOrigin: string };
 /** Admin use case: invite an address and email it the link. */
 export async function sendInvite(deps: SendInviteDeps, input: IssueInviteInput) {
   const { invite, token } = await issueInvite(deps, input);
-  await deps.mailer.send(inviteMail(invite.email, inviteLink(deps.webOrigin, token), invite.expiresAt));
+  await deps.mailer.send(
+    inviteMail(invite.email, inviteLink(deps.webOrigin, token), invite.expiresAt),
+  );
   return invite;
 }
 
