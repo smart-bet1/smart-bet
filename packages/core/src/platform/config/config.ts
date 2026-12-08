@@ -131,8 +131,11 @@ export type AccessConfig = {
   mail: MailConfig;
 };
 
-/** Mail settings; the same shape as platform/mail's MailSettings. */
-export type MailConfig = { subjectPrefix: string | undefined } & (
+/** How email is sent (platform/mail); SMTP_PASSWORD ends up in `smtp.password`. */
+export type MailConfig = {
+  /** Put before every subject, e.g. "[DEV]", so mail from a test stand is never mistaken. */
+  subjectPrefix?: string | undefined;
+} & (
   | { transport: "none" | "log" }
   | {
       transport: "smtp";
@@ -214,7 +217,7 @@ function mailConfig(values: z.infer<typeof accessSchema>): MailConfig {
   if (values.MAIL_TRANSPORT !== "smtp")
     return { subjectPrefix, transport: values.MAIL_TRANSPORT ?? "none" };
   const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, MAIL_FROM } = values;
-  // Checked in parseAccessConfig: every SMTP variable is set with MAIL_TRANSPORT=smtp.
+  // Unreachable: parseAccessConfig has already required every SMTP variable; this narrows types.
   if (!SMTP_HOST || !SMTP_PORT || !SMTP_USER || !SMTP_PASSWORD || !MAIL_FROM)
     throw new ConfigError("Invalid configuration: incomplete SMTP settings");
   return {

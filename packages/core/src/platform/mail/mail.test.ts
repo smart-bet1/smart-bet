@@ -96,14 +96,16 @@ describe("createSmtpMailer", () => {
   });
   afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
-  it("sends the mail from the configured sender, over STARTTLS", async () => {
+  it("sends the mail from the configured sender with the subject prefix, over STARTTLS", async () => {
     const logs = captureLogs("test");
-    await createSmtpMailer(settings, logs.log, testTls).send(mail);
+    const smtp = { transport: "smtp" as const, subjectPrefix: "[DEV]", smtp: settings };
+    await createMailer(smtp, logs.log, testTls).send(mail);
 
     const last = received.at(-1);
     expect(last?.from).toBe("no-reply@notify.example.com");
     expect(last?.to).toEqual(["a@example.com"]);
-    expect(last?.data).toMatch(/^Subject: Invite$/m);
+    expect(last?.data).toMatch(/^From: no-reply@notify\.example\.com$/m);
+    expect(last?.data).toMatch(/^Subject: \[DEV\] Invite$/m);
     expect(last?.data).toContain("https://x/invite?token=t");
     expect(JSON.stringify(logs.lines())).not.toContain("token=t");
     expect(JSON.stringify(logs.lines())).not.toContain("a@example.com");
@@ -115,7 +117,9 @@ describe("createSmtpMailer", () => {
       captureLogs("test").log,
       testTls,
     );
-    await expect(mailer.send(mail)).rejects.toThrow();
+    const error = await mailer.send(mail).catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ code: "EAUTH" });
+    expect(`${String(error)} ${JSON.stringify(error)}`).not.toContain("wrong");
   });
 
   it("fails the send when the server cannot upgrade to TLS", async () => {
@@ -128,7 +132,7 @@ describe("createSmtpMailer", () => {
     const { port } = plain.server.address() as AddressInfo;
     try {
       const mailer = createSmtpMailer({ ...settings, port }, captureLogs("test").log, testTls);
-      await expect(mailer.send(mail)).rejects.toThrow();
+      await expect(mailer.send(mail)).rejects.toMatchObject({ code: "ETLS" });
     } finally {
       await new Promise<void>((resolve) => plain.close(() => resolve()));
     }

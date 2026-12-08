@@ -2,7 +2,18 @@
 
 **Status:** Proposed
 **Date:** 2026-12-08
-**Deciders:** Smart Bet team
+**Deciders:** Artsiom, Klim, Oleh (Smart Bet team)
+
+Amends [ADR-005](005-accounts-and-sessions.md):
+
+- the header's exception to [ADR-003](003-architecture-principles.md) section 6 "Background
+  Work", and the section "Mail": invite and reset emails are still sent within the request after
+  the real provider arrives, until [SMA-64](https://linear.app/smart-bet/issue/SMA-64) makes
+  sending a claim → call → record job;
+- "Consequences": a real mail transport now exists.
+
+It records the email provider that [ADR-002](002-technology-stack.md) "Not Decided Here" leaves to
+a new ADR, and changes no other tool choice. Where they disagree, this ADR wins.
 
 ## Context
 
@@ -50,8 +61,9 @@ About 45 options were audited in
   data only, and invites come from its admins.
 - **Until a legal entity exists, an individual pays for the account.** The contract moves to the
   legal entity before production carries real users.
-- **Sending stays inside the request for now**, as ADR-005 records. Moving it to a background job
-  is [SMA-64](https://linear.app/smart-bet/issue/SMA-64).
+- **Sending stays inside the request** after the provider arrives, which ADR-005 tied to the move
+  to a background job. The two are delivered apart, so real mail does not wait for the job work.
+  [SMA-64](https://linear.app/smart-bet/issue/SMA-64) ends this exception.
 
 ## Consequences
 
@@ -67,6 +79,7 @@ About 45 options were audited in
 
 ## Enforcement
 
-The access config refuses the SMTP transport unless every SMTP setting is present, and refuses
-the console transport in production (`platform/config` tests). The SMTP transport fails a send
-whose connection cannot use TLS (`platform/mail` tests).
+Tests run the SMTP transport against a local test server (`smtp-server`, a development
+dependency), never the provider. The access config refuses the SMTP transport unless every SMTP
+setting is present, and refuses the console transport in production (`platform/config` tests).
+The SMTP transport fails a send whose connection cannot use TLS (`platform/mail` tests).

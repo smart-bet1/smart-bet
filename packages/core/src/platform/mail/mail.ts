@@ -2,6 +2,7 @@
 // in development a transport that prints mail to the console.
 
 import nodemailer from "nodemailer";
+import type { MailConfig } from "../config/index.ts";
 import type { Logger } from "../logger/index.ts";
 
 export type Mail = { to: string; subject: string; text: string };
@@ -37,19 +38,8 @@ export const unconfiguredMailer: Mailer = {
   },
 };
 
-export type SmtpSettings = {
-  host: string;
-  port: number;
-  user: string;
-  password: string;
-  /** The sender address, e.g. no-reply@notify.example.com. */
-  from: string;
-};
-
-export type MailSettings = {
-  /** Put before every subject, e.g. "[DEV]", so mail from a test stand is never mistaken. */
-  subjectPrefix?: string | undefined;
-} & ({ transport: "none" | "log" } | { transport: "smtp"; smtp: SmtpSettings });
+export type MailSettings = MailConfig;
+export type SmtpSettings = Extract<MailConfig, { transport: "smtp" }>["smtp"];
 
 // Mail is still sent inside the HTTP request, so a slow provider must fail fast rather than hold it
 // for nodemailer's defaults (minutes).
@@ -90,10 +80,15 @@ const withSubjectPrefix = (mailer: Mailer, prefix: string): Mailer => ({
   send: (mail) => mailer.send({ ...mail, subject: `${prefix} ${mail.subject}` }),
 });
 
-export const createMailer = (settings: MailSettings, log: Logger): Mailer => {
+/** `tls` is passed to the SMTP transport, for tests against a self-signed local server. */
+export const createMailer = (
+  settings: MailSettings,
+  log: Logger,
+  tls?: { rejectUnauthorized: boolean },
+): Mailer => {
   const mailer =
     settings.transport === "smtp"
-      ? createSmtpMailer(settings.smtp, log)
+      ? createSmtpMailer(settings.smtp, log, tls)
       : settings.transport === "log"
         ? createLogMailer(log)
         : unconfiguredMailer;
