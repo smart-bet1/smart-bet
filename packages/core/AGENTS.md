@@ -13,7 +13,8 @@ point to the ADRs rather than restate them.
 - `pnpm db:up`, then `pnpm test:integration`: behaviour against PostgreSQL. Module tests live in
   `apps/api/src/*.int.test.ts`, next to the routes they call; platform tests next to their code.
 - `pnpm db:migrate:new <name>` (needs `pnpm db:up`) creates a migration from
-  `prisma/schema.prisma` without applying it; `pnpm db:migrate` applies pending ones. `src/generated/` is Prisma's output: never edit it.
+  `prisma/schema.prisma` without applying it; `pnpm db:migrate` applies pending ones.
+  `src/generated/` is Prisma's output: never edit it.
 
 ## Layout
 
