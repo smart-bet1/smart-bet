@@ -3,7 +3,7 @@ import { apiReadHeaders, apiReadInit } from "./api-client.ts";
 import type { WebPlatformSettings } from "./settings.ts";
 
 // Server-side: who is signed in, asked of the API with the browser's cookies and its resolved
-// address (the API rate-limits per client; without it every visitor would share one bucket).
+// address, sent the same way as every read from the API.
 
 const sessionSchema = z.object({ user: z.object({ email: z.string() }) }).nullable();
 

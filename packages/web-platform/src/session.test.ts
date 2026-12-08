@@ -1,5 +1,6 @@
 import { FORWARDED_CLIENT_IP_HEADER } from "@smart-bet/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import type { WebPlatformSettings } from "./settings.ts";
 
 const cookie = vi.hoisted(() => ({ value: "session=abc" }));
@@ -81,10 +82,10 @@ describe("readSession", () => {
   });
 
   it.each([
-    ["an answer of another shape", () => Response.json({ user: { id: 1 } })],
-    ["a body that is not JSON", () => new Response("<html>")],
-  ])("throws on %s", async (_case, response) => {
+    ["an answer of another shape", () => Response.json({ user: { id: 1 } }), z.ZodError],
+    ["a body that is not JSON", () => new Response("<html>"), SyntaxError],
+  ])("throws on %s", async (_case, response, error) => {
     vi.stubGlobal("fetch", answering(response));
-    await expect(readSession(settings)).rejects.toThrow();
+    await expect(readSession(settings)).rejects.toThrow(error);
   });
 });

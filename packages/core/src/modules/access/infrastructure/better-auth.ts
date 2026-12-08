@@ -217,8 +217,8 @@ export function createAuth({
         "/sign-in/*": rule(config.rateLimit.signIn),
         "/sign-up/*": rule(config.rateLimit.signIn),
         "/request-password-reset": rule(config.rateLimit.passwordReset),
-        // Web and admin read the session on every render, and the token already guards it: a
-        // per-IP limit would show users behind one NAT as signed out.
+        // Web and admin read the session on every render, and the signed cookie already guards it:
+        // a per-IP limit would fail page renders for users behind one NAT (ADR-010).
         "/get-session": false,
       },
     },

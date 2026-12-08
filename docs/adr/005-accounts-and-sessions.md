@@ -2,7 +2,7 @@
 
 **Status:** Accepted, amended by [ADR-006](006-access-expiry-and-entitlements.md),
 [ADR-007](007-admin-app.md), [ADR-008](008-blocked-accounts-and-last-sign-in.md),
-[ADR-009](009-email-provider.md)
+[ADR-009](009-email-provider.md), [ADR-010](010-session-reads-not-rate-limited.md)
 **Date:** 2026-12-07
 **Deciders:** Artsiom, Klim, Oleh (Smart Bet team)
 
