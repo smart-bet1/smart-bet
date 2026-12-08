@@ -263,6 +263,18 @@ describe("GET /api/admin/audit", () => {
     expect(byId.map((r) => r.id)).toEqual(byEmail.map((r) => r.id));
   });
 
+  it("finds nothing for an actor email no user has", async () => {
+    expect(await all(`?actor=${encodeURIComponent(newEmail("audit-nobody-"))}`)).toEqual([]);
+  });
+
+  it("finds an actor by ID after its user is gone", async () => {
+    const actorId = randomUUID();
+    const record = await db.auditRecord.create({
+      data: { actorId, action: "user.blocked", targetType: "user", targetId: randomUUID() },
+    });
+    expect((await all(`?actor=${actorId}`)).map((r) => r.id)).toEqual([record.id]);
+  });
+
   it("filters by target: an ID finds only that target, an email its account and invites", async () => {
     const byUserId = await all(`?target=${seeded.id}`);
     expect(new Set(byUserId.map((r) => r.action))).toEqual(

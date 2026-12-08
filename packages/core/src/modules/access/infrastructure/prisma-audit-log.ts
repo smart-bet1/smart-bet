@@ -21,8 +21,8 @@ export const createPrismaAuditLog = (db: Db): AuditLog => ({
     const conditions: Prisma.Sql[] = [];
     if (filter.action !== undefined) conditions.push(Prisma.sql`a.action = ${filter.action}`);
     if (filter.actor) {
-      // Resolve the email first so the planner sees the IDs: with a subquery in the condition it
-      // cannot estimate the match and never uses the actor_id index.
+      // Resolve the email first: with an OR over a subquery, or an array built from one at run
+      // time, the planner cannot see the IDs and does not use the actor_id index.
       const byEmail = await db.user.findMany({
         where: { email: filter.actor.email },
         select: { id: true },

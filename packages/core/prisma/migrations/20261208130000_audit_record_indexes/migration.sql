@@ -1,4 +1,4 @@
--- Plain CREATE INDEX, not CONCURRENTLY: Prisma runs a migration in a transaction, where
+-- Plain CREATE INDEX, not CONCURRENTLY: Prisma runs a migration file as one transaction, where
 -- CONCURRENTLY is not allowed, and audit_record is still small enough to lock briefly.
 
 -- CreateIndex
