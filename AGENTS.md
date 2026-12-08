@@ -105,7 +105,8 @@ library works differently from what you assumed (a wrong API, a changed default,
 pitfall), add a one-line rule to the `## Library Rules` section of the nearest scoped
 `AGENTS.md` for that code (`apps/api/AGENTS.md`, `apps/web/AGENTS.md`, …), in the same PR as
 the fix. Format: `- <library>: <do this>, not <that> — <short reason>`. Remove a rule when an
-upgrade makes it wrong. Until scoped files exist, rules go here:
+upgrade makes it wrong. Backend rules live in `packages/core/AGENTS.md`. Rules for code that has
+no scoped file yet, and rules that apply to the whole repo, stay here:
 
 - TypeScript 7: use `tsc` for type checking only; tools that need the TypeScript JavaScript API
   (dependency-cruiser) get TypeScript 6 through `packageExtensions` in `pnpm-workspace.yaml`, not
@@ -126,8 +127,6 @@ upgrade makes it wrong. Until scoped files exist, rules go here:
 - shadcn CLI 4 `add` in packages/ui: write the file from `--view` output with `cn` imported from
   `../lib/utils.ts`, not apply it as generated — it emits `import { cn } from "cn"` and would
   install an unrelated `cn` package.
-- decimal.js: `import { Decimal } from "decimal.js"`, not the default import — under `nodenext`
-  its CommonJS-typed `.d.ts` turns the default into a namespace without a constructor.
 - next-intl `createFormatter`: pass an `onError` that throws, not the default — it reports bad
   input (e.g. an unknown time zone) to the console and returns a fallback string.
 - next-intl `dateTime`: always pass a `timeZone`, not rely on the request config — without one it
@@ -136,41 +135,6 @@ upgrade makes it wrong. Until scoped files exist, rules go here:
   recommended rules such as `noUnusedImports` and `noExplicitAny` are warnings, which exit 0.
 - Biome GritQL plugins: use non-capturing groups `(?:…)` in regex patterns, not `(…)` — a
   capturing group binds a Grit variable and the plugin errors on every file.
-- Prisma 7: use the `prisma-client` generator with `moduleFormat = "esm"` and
-  `importFileExtension = "ts"`, not `prisma-client-js` — its generated `.ts` client then runs
-  under Node 24 type stripping with no build step.
-- Prisma 7 config: set `datasource.url` in `prisma.config.ts` only when `DATABASE_URL` is set,
-  not with `env("DATABASE_URL")` — `env()` throws when the variable is missing, which breaks
-  `prisma generate` on a fresh install.
-- pino 10 `formatters.bindings`: redact bindings in `child()` and `setBindings()` wrappers, not
-  in `formatters.bindings` — pino applies that formatter to the root logger's `base` only.
-- pg-boss 12 batches: start workers with `perJobResults: true` and settle each job, not by
-  throwing — a throw from a batch handler fails every job in the batch.
-- pino 10 `redact`: walk the value yourself (`platform/logger`) for keys at any depth, not
-  `redact` paths — paths are fixed-depth and case-sensitive, so `user.Email` slips through.
-- Better Auth 1.7 `rateLimit`: set `enabled: true` and `storage: "database"` explicitly, not
-  rely on the defaults — it is off outside production and kept in process memory.
-- Better Auth 1.7 `rateLimit`: turn it off for `/get-session` with `customRules` (`false`), not
-  leave it on the general rule — every page render then counts against one per-IP row, and users
-  behind one NAT hit 429.
-- Better Auth 1.7 client IP: set `advanced.ipAddress.ipAddressHeaders` to the one header web and
-  admin set (`FORWARDED_CLIENT_IP_HEADER`), not the default `x-forwarded-for` — a proxy that
-  appends to it leaves several entries, which resolve to no IP, and every client shares one bucket.
-- Better Auth 1.7 invite-only sign-up: deny in `databaseHooks.user.create.before`, not with
-  `emailAndPassword.disableSignUp` — that flag also blocks the server-side `auth.api.signUpEmail`.
-- Better Auth 1.7 writes that must commit with a new account: in `databaseHooks`, write through
-  `getCurrentAdapter(ctx.context.adapter)` (models declared as plugin `schema`, Prisma adapter
-  with `transaction: true`), not a separate Prisma client — that commits outside sign-up's
-  transaction.
-- Better Auth 1.7 Prisma adapter: declare a jsonb column written through the adapter as
-  `type: "string"` in a plugin `schema`, not `"json"` — the adapter reports no JSON support and
-  stores a `"json"` object as a JSON string.
-- Better Auth 1.7 `databaseHooks.*.create.after`: rely on it running after the surrounding
-  transaction commits (`queueAfterTransactionHook`), not inside it — work in it does not roll back
-  with the write, and a lock it takes cannot wait on the writer's own transaction.
-- Better Auth Prisma adapter: keep Prisma model names equal to Better Auth's (`User`,
-  `RateLimit`) and rename tables with `@@map`, not the models — the adapter looks up
-  `prisma.user`, `prisma.rateLimit` by Better Auth's names.
 - pnpm 12 permissions: decide a package's pending request (e.g. the agent skills it ships) with
   `pnpm approve '<pkg>'` or `'!<pkg>'`, which records it under `permissions` in
   `pnpm-workspace.yaml`, not by leaving it pending — every install then reports it as awaiting
@@ -185,15 +149,6 @@ upgrade makes it wrong. Until scoped files exist, rules go here:
   `react-server` condition, which only Next's server build sets.
 - Playwright WebKit on macOS: press `Alt+Tab` to move focus to buttons, not `Tab` — it follows
   Safari's default, where Tab skips buttons.
-- @hono/zod-openapi 1.x: build route apps with `createOpenApiRoutes()` (`platform/http`), not a
-  bare `new OpenAPIHono()` — without a `defaultHook` a failed schema answers 400 with the raw
-  ZodError, not our error shape.
-- @hono/zod-openapi 1.x: mount `OpenAPIHono` sub-apps and put a route's permission and
-  entitlement in `createRoute({ middleware })`, not a plain `Hono` or `app.use` — only
-  `OpenAPIHono` sub-apps reach the document, and `middleware` runs first, before validation.
-- @hono/zod-openapi 1.x: describe free-form JSON in a response schema with `z.unknown()`, not
-  `z.json()` — the OpenAPI generator recurses into `z.json()` until the stack overflows, and
-  `/openapi.json` answers 500.
 
 ## Domain Principles
 
