@@ -238,6 +238,51 @@ describe("parseAccessConfig", () => {
     );
   });
 
+  const smtp = {
+    MAIL_TRANSPORT: "smtp",
+    SMTP_HOST: "postbox.cloud.yandex.net",
+    SMTP_PORT: "587",
+    SMTP_USER: "key-id",
+    SMTP_PASSWORD: "key-secret-value",
+    MAIL_FROM: "no-reply@notify.example.com",
+  };
+
+  it("reads SMTP settings and the subject prefix, in production too", () => {
+    expect(
+      parseAccessConfig({ ...production, ...smtp, MAIL_SUBJECT_PREFIX: "[DEV]" }).mail,
+    ).toEqual({
+      transport: "smtp",
+      subjectPrefix: "[DEV]",
+      smtp: {
+        host: "postbox.cloud.yandex.net",
+        port: 587,
+        user: "key-id",
+        password: "key-secret-value",
+        from: "no-reply@notify.example.com",
+      },
+    });
+  });
+
+  it("requires every SMTP setting with MAIL_TRANSPORT=smtp", () => {
+    expect(() => dev({ MAIL_TRANSPORT: "smtp" })).toThrow(
+      /SMTP_HOST: required with MAIL_TRANSPORT=smtp.*\n.*SMTP_PORT.*\n.*SMTP_USER.*\n.*SMTP_PASSWORD.*\n.*MAIL_FROM: required/,
+    );
+  });
+
+  it("rejects bad SMTP settings without echoing the password", () => {
+    const { SMTP_HOST: _, ...withoutHost } = smtp;
+    let message = "";
+    try {
+      dev({ ...withoutHost, SMTP_PORT: "70000", MAIL_FROM: "not-an-address" });
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toMatch(/SMTP_HOST: required/);
+    expect(message).toMatch(/SMTP_PORT: expected at most 65535/);
+    expect(message).toMatch(/MAIL_FROM: expected an email address/);
+    expect(message).not.toContain("key-secret-value");
+  });
+
   it.each(["app.example.com", "ftp://app.example.com", "https://app.example.com/path"])(
     "rejects WEB_ORIGIN=%j",
     (value) => {

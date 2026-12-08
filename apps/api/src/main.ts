@@ -13,7 +13,7 @@ const accessConfig = loadAccessConfigOrExit();
 const log = createLogger({ service: "api", level: config.logLevel });
 const flags = createFlags(flagList, config.flags);
 const db = createDb(config.databaseUrl);
-const mailer = createMailer(accessConfig.mail.transport, log);
+const mailer = createMailer(accessConfig.mail, log);
 const access = createAccess({ db, config: accessConfig, flags, mailer, log });
 const entitlements = createEntitlements({
   db,

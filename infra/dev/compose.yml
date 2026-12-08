@@ -7,15 +7,20 @@ name: smartbet
 x-worker-env: &worker-env
   DATABASE_URL: postgres://smartbet:${POSTGRES_PASSWORD:?}@postgres:5432/smartbet
   LOG_LEVEL: info
-  # Development until mail goes through a real provider (https://linear.app/smart-bet/issue/SMA-64):
-  # production refuses the "log" transport, and accounts need a transport. Origins and the cookie
-  # secret are still set as in production.
   FLAG_ACCOUNTS: "true"
 
 x-api-env: &api-env
   <<: *worker-env
+  # Development keeps the dev-only pages and allows the "log" mail transport, the default until
+  # .env sets MAIL_TRANSPORT=smtp. Origins and the cookie secret are still set as in production.
   NODE_ENV: development
-  MAIL_TRANSPORT: log
+  MAIL_TRANSPORT: ${MAIL_TRANSPORT:-log}
+  MAIL_SUBJECT_PREFIX: "[DEV]"
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  MAIL_FROM: ${MAIL_FROM:-}
   WEB_ORIGIN: https://${WEB_HOST:?}
   ADMIN_ORIGIN: https://${ADMIN_HOST:?}
   AUTH_SECRET: ${AUTH_SECRET:?}
