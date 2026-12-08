@@ -9,7 +9,10 @@ for (const theme of ["light", "dark"] as const) {
     const section = page.locator(`section.${theme}`);
     const tables = section.getByRole("table", { name: t.tones.title, exact: true });
     await expect(tables).toHaveCount(2);
-    for (const table of await tables.all()) {
+    for (const density of ["compact", "comfortable"] as const) {
+      const table = section
+        .locator(`[data-grid-density="${density}"]`)
+        .getByRole("table", { name: t.tones.title, exact: true });
       for (const tone of [
         "win",
         "positive",
@@ -40,14 +43,12 @@ for (const theme of ["light", "dark"] as const) {
           expect(matchesTokens).toBe(true);
         }
       }
-      await expect(table.locator('td[data-tone="half-win"]')).toHaveCSS(
-        "text-decoration-style",
-        "dashed",
-      );
-      await expect(table.locator('td[data-tone="half-loss"]')).toHaveCSS(
-        "text-decoration-style",
-        "dotted",
-      );
+      const halfWin = table.locator('td[data-tone="half-win"]');
+      await expect(halfWin).toHaveCSS("text-decoration-line", "underline");
+      await expect(halfWin).toHaveCSS("text-decoration-style", "dashed");
+      const halfLoss = table.locator('td[data-tone="half-loss"]');
+      await expect(halfLoss).toHaveCSS("text-decoration-line", "underline");
+      await expect(halfLoss).toHaveCSS("text-decoration-style", "dotted");
       await expect(table.locator('td[data-tone="void"]')).toHaveCSS("font-style", "italic");
     }
     const screenshot = testInfo.outputPath(`cell-tones-${theme}.png`);
