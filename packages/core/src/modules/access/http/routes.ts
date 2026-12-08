@@ -1,7 +1,12 @@
 import { createRoute } from "@hono/zod-openapi";
 import {
   type ApiError,
+  AUDIT_PAGE_DEFAULT,
+  type AuditPage,
   adminMeSchema,
+  auditCursor,
+  auditPageSchema,
+  auditQuerySchema,
   type BlockResponse,
   blockResponseSchema,
   inviteRequestSchema,
@@ -16,8 +21,10 @@ import {
   jsonContent,
   sameOriginJson,
 } from "../../../platform/http/index.ts";
+import type { AuditSearch } from "../application/audit.ts";
 import { type BlockProblem, BlockRefused } from "../application/blocks.ts";
 import { type InviteProblem, InviteRefused } from "../application/invites.ts";
+import type { AuditCursor, AuditListing } from "../application/ports.ts";
 import { AccessUntilInvalid, type Invite } from "../domain/invite.ts";
 import type { Permission } from "../domain/permissions.ts";
 import { asMiddleware, publicRoute } from "./policy.ts";
@@ -43,6 +50,11 @@ export type AccessRoutesDeps = {
   }) => Promise<Invite>;
   blockUser: (input: { userId: string; actorId: string }) => Promise<BlockResult>;
   unblockUser: (input: { userId: string; actorId: string }) => Promise<BlockResult>;
+  listAudit: (page: {
+    search: AuditSearch;
+    cursor?: AuditCursor | undefined;
+    limit: number;
+  }) => Promise<{ records: AuditListing[]; more: boolean }>;
 };
 
 type BlockResult = { userId: string; blockedAt: Date | null };
@@ -150,6 +162,34 @@ const blockRefusals: Record<BlockProblem, { status: 404 | 409; code: string }> =
   notBlocked: { status: 409, code: "USER_NOT_BLOCKED" },
 };
 
+// Read-only on purpose: the audit table is append-only (ADR-003, "Users, Access and Billing"), so
+// no route edits or deletes a record.
+const auditRoute = (requirePermission: AccessRoutesDeps["requirePermission"]) =>
+  createRoute({
+    method: "get",
+    path: "/api/admin/audit",
+    summary: "The audit log of admin actions and access changes, newest first, filtered",
+    middleware: [requirePermission("audit.read")] as const,
+    request: { query: auditQuerySchema },
+    responses: {
+      200: { description: "One page of audit records", content: jsonContent(auditPageSchema) },
+      400: errorResponse("Invalid cursor, limit or filter"),
+      401: errorResponse("No session"),
+      403: errorResponse("Not an admin"),
+      404: errorResponse("Accounts are off"),
+    },
+  });
+
+const auditRow = (record: AuditListing): AuditPage["records"][number] => ({
+  id: record.id,
+  at: record.at.toISOString(),
+  actor: record.actorId === null ? null : { id: record.actorId, email: record.actorEmail },
+  action: record.action,
+  target: { type: record.targetType, id: record.targetId, email: record.targetEmail },
+  before: record.before,
+  after: record.after,
+});
+
 const adminMeRoute = (requirePermission: AccessRoutesDeps["requirePermission"]) =>
   createRoute({
     method: "get",
@@ -173,6 +213,7 @@ export function createAccessRoutes({
   resendInvite,
   blockUser,
   unblockUser,
+  listAudit,
 }: AccessRoutesDeps) {
   const app = createOpenApiRoutes();
   app.use("/api/auth/*", asMiddleware(flagGate));
@@ -204,6 +245,13 @@ export function createAccessRoutes({
     .openapi(adminMeRoute(requirePermission), (c) => {
       const { id, role } = c.get("user");
       return c.json({ id, role }, 200);
+    })
+    .openapi(auditRoute(requirePermission), async (c) => {
+      const { cursor, limit = AUDIT_PAGE_DEFAULT, ...search } = c.req.valid("query");
+      const { records, more } = await listAudit({ search, cursor, limit });
+      const rows = records.map(auditRow);
+      const last = rows.at(-1);
+      return c.json({ records: rows, nextCursor: more && last ? auditCursor(last) : null }, 200);
     })
     .openapi(inviteRoute(requirePermission), async (c) => {
       try {

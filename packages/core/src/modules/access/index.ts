@@ -4,6 +4,7 @@ import { type Flags, requireFlag } from "../../platform/flags/index.ts";
 import type { Logger } from "../../platform/logger/index.ts";
 import type { Mailer } from "../../platform/mail/index.ts";
 import { listAccounts } from "./application/accounts.ts";
+import { listAudit } from "./application/audit.ts";
 import { blockUser, unblockUser } from "./application/blocks.ts";
 import { issueInvite, resendInvite, sendInvite } from "./application/invites.ts";
 import type { AccountCursor, Clock, Random } from "./application/ports.ts";
@@ -16,6 +17,7 @@ import {
   createPrismaAccountDirectory,
   createPrismaBlockStore,
 } from "./infrastructure/prisma-account-directory.ts";
+import { createPrismaAuditLog } from "./infrastructure/prisma-audit-log.ts";
 import {
   createPrismaAccountLookup,
   createPrismaInviteStore,
@@ -25,7 +27,12 @@ import {
 // Billing"). Other modules guard their routes with `requirePermission` from here.
 
 export { InviteRefused } from "./application/invites.ts";
-export type { AccountCursor, AccountEntry, SessionUser } from "./application/ports.ts";
+export type {
+  AccountCursor,
+  AccountEntry,
+  AuditEntry,
+  SessionUser,
+} from "./application/ports.ts";
 export { AccessUntilInvalid, normalizeEmail } from "./domain/invite.ts";
 export {
   hasPermission,
@@ -86,6 +93,7 @@ export function createAccess({
 
   const sendInviteDeps = { ...inviteDeps, mailer, webOrigin: config.webOrigin };
   const blockDeps = { store: createPrismaBlockStore(db), now };
+  const auditDeps = { log: createPrismaAuditLog(db) };
 
   const routes = createAccessRoutes({
     flagGate: requireFlag(flags, "accounts"),
@@ -97,6 +105,7 @@ export function createAccess({
     resendInvite: (input) => resendInvite(sendInviteDeps, { ...input, role: "user" }),
     blockUser: (input) => blockUser(blockDeps, input),
     unblockUser: (input) => unblockUser(blockDeps, input),
+    listAudit: (page) => listAudit(auditDeps, page),
   });
 
   const directory = createPrismaAccountDirectory(db);

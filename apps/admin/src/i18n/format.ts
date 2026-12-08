@@ -48,8 +48,11 @@ export function formatDay(day: string): string {
   });
 }
 
-/** An instant in UTC with the zone named, e.g. "2026-12-07T12:30:00Z" → "07.12.2026, 12:30 UTC". */
-export function formatInstant(value: string): string {
+/**
+ * An instant in UTC with the zone named, e.g. "2026-12-07T12:30:05Z" → "07.12.2026, 12:30 UTC",
+ * or with `seconds` → "07.12.2026, 12:30:05 UTC".
+ */
+export function formatInstant(value: string, { seconds = false } = {}): string {
   return format.dateTime(parseInstant(value), {
     timeZone: TIME_ZONE,
     timeZoneName: "short",
@@ -58,5 +61,6 @@ export function formatInstant(value: string): string {
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    ...(seconds ? { second: "2-digit" } : {}),
   });
 }

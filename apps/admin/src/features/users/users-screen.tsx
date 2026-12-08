@@ -6,7 +6,6 @@ import {
   Button,
   DataGrid,
   type DataGridColumn,
-  type DataGridLabels,
   Dialog,
   DialogClose,
   DialogContent,
@@ -21,6 +20,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { type Dispatch, type FormEvent, useMemo, useReducer } from "react";
 import { formatDay, formatInstant } from "../../i18n/format.ts";
+import { useGridLabels } from "../../i18n/grid-labels.ts";
 import {
   blockUser,
   endAccess,
@@ -64,26 +64,6 @@ async function perform(send: Send, target: "invite" | "dialog", write: () => Pro
   const outcome = await write().catch((): Outcome => ({ ok: false, error: "unavailable" }));
   send({ type: "settled", target, outcome });
   return outcome;
-}
-
-function useGridLabels(): DataGridLabels {
-  const t = useTranslations("DataGrid");
-  const tUsers = useTranslations("Users");
-  return useMemo(
-    () => ({
-      selectAll: t("selectAll"),
-      dateFrom: t("dateFrom"),
-      dateTo: t("dateTo"),
-      invalidOddsPrefix: t("invalidOddsPrefix"),
-      empty: tUsers("list.empty"),
-      pagination: t("pagination"),
-      firstPage: t("firstPage"),
-      previousPage: t("previousPage"),
-      nextPage: t("nextPage"),
-      lastPage: t("lastPage"),
-    }),
-    [t, tUsers],
-  );
 }
 
 function useColumns(send: Send): readonly DataGridColumn<AdminUser>[] {
@@ -279,7 +259,7 @@ export function UsersScreen({ rows, today }: { rows: readonly AdminUser[]; today
     [router],
   );
   const columns = useColumns(send);
-  const labels = useGridLabels();
+  const labels = useGridLabels(t("list.empty"));
   const notice = state.notice && noticeMessage(state.notice, formatDay);
 
   return (

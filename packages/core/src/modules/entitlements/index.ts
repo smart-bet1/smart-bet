@@ -23,6 +23,7 @@ export {
   type AccessChangeProblem,
   AccessChangeRefused,
 } from "./application/entitlements.ts";
+export type { AccessAuditEntry } from "./application/ports.ts";
 export type { AccessChange } from "./domain/entitlement.ts";
 export {
   ACCESS_EXPIRED,

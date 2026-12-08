@@ -1,3 +1,4 @@
+import type { AuditAction } from "@smart-bet/contracts";
 import type { Role } from "../../access/index.ts";
 
 // Interfaces this module's use cases need; infrastructure/ implements them.
@@ -12,7 +13,8 @@ type AuditValues = Readonly<Record<string, string | null>>;
 export type AccessAuditEntry = {
   /** Null when the operator CLI acted, not a signed-in user. */
   actorId: string | null;
-  action: "access.changed" | "access.ended";
+  // Taken from the contract's list, so the admin area knows every action written.
+  action: Extract<AuditAction, `access.${string}`>;
   targetType: "user";
   targetId: string;
   before: AuditValues;

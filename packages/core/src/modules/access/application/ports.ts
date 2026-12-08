@@ -1,10 +1,11 @@
+import type { AuditAction, AuditValues as AuditValuesSchema } from "@smart-bet/contracts";
 import type { Invite } from "../domain/invite.ts";
 import type { Role } from "../domain/permissions.ts";
 
 // Interfaces this module's use cases need; infrastructure/ implements them.
 
-/** Flat JSON: what changed, as before and after values. */
-export type AuditValues = Readonly<Record<string, string | number | boolean | null>>;
+/** Flat JSON: what changed, as before and after values; the shape the admin area reads. */
+export type AuditValues = Readonly<AuditValuesSchema>;
 
 /** An audit record (ADR-003, "Users, Access and Billing"); `at` is set by the database. */
 export type AuditEntry = {
@@ -15,10 +16,11 @@ export type AuditEntry = {
   after: AuditValues | null;
 } & (
   | {
-      action: "invite.created" | "invite.used" | "invite.resent" | "invite.revoked";
+      // Taken from the contract's list, so the admin area knows every action written.
+      action: Extract<AuditAction, `invite.${string}`>;
       targetType: "invite";
     }
-  | { action: "user.blocked" | "user.unblocked"; targetType: "user" }
+  | { action: Extract<AuditAction, `user.${string}`>; targetType: "user" }
 );
 
 export type NewInvite = Invite & { tokenHash: string; createdById: string | null };
@@ -118,6 +120,49 @@ export type SignInGate = {
    * reads outside any transaction: one Better Auth holds on another connection could deadlock.
    */
   isBlocked: (userId: string, options: { waitForBlock: boolean }) => Promise<boolean>;
+};
+
+/** One audit record as the admin area reads it, with the current email of each ID it names. */
+export type AuditListing = {
+  id: string;
+  at: Date;
+  actorId: string | null;
+  /** The acting account's email; null without an actor, or when the account is gone. */
+  actorEmail: string | null;
+  action: string;
+  targetType: string;
+  targetId: string;
+  /** The target account's or invite's email; null when it is gone or of another type. */
+  targetEmail: string | null;
+  before: AuditValues | null;
+  after: AuditValues | null;
+};
+
+/** Keyset position: records strictly after this one, newest first. */
+export type AuditCursor = { at: Date; id: string };
+
+/** An account's email, normalized with normalizeEmail, or an exact ID: either one matches. */
+export type AuditParty = { id: string; email: string };
+
+/** Filters of the audit log; every one given must match. */
+export type AuditFilter = {
+  action?: string | undefined;
+  actor?: AuditParty | undefined;
+  /** A target email also matches the invites sent to that address. */
+  target?: AuditParty | undefined;
+  /** Inclusive. */
+  from?: Date | undefined;
+  /** Exclusive. */
+  until?: Date | undefined;
+};
+
+export type AuditLog = {
+  /** Records ordered by `at`, then id, both descending; at most `limit`. Never writes. */
+  list: (query: {
+    filter: AuditFilter;
+    cursor?: AuditCursor | undefined;
+    limit: number;
+  }) => Promise<AuditListing[]>;
 };
 
 /** The signed-in user as far as authorization is concerned. */

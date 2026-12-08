@@ -6,12 +6,15 @@ describe("hasPermission", () => {
     for (const permission of permissions) expect(hasPermission("admin", permission)).toBe(true);
   });
 
-  it.each(["users.invite", "users.read", "users.manageAccess", "users.block"] as const)(
-    "does not give a user %s",
-    (permission) => {
-      expect(hasPermission("user", permission)).toBe(false);
-    },
-  );
+  it.each([
+    "users.invite",
+    "users.read",
+    "users.manageAccess",
+    "users.block",
+    "audit.read",
+  ] as const)("does not give a user %s", (permission) => {
+    expect(hasPermission("user", permission)).toBe(false);
+  });
 
   it("gives only an admin access that never ends", () => {
     expect(hasPermission("admin", "access.permanent")).toBe(true);
