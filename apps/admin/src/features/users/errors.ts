@@ -1,3 +1,5 @@
+import { errorKeyByCode } from "../../server-api/error-keys.ts";
+
 // Maps an answer of the admin users API to a message key under "Users.errors" in
 // messages/ru.json. Status 0 means no answer arrived (a network error or a timeout).
 
@@ -42,15 +44,5 @@ const byCode: Readonly<Record<string, UsersErrorKey>> = {
   USER_NOT_BLOCKED: "userNotBlocked",
 };
 
-export function usersErrorKey(status: number, body: unknown): UsersErrorKey {
-  if (status === 0 || status >= 500) return "unavailable";
-  if (status === 401) return "signedOut";
-  if (status === 403) return "forbidden";
-  const code =
-    typeof body === "object" && body !== null && "code" in body ? String(body.code) : undefined;
-  const known = code === undefined ? undefined : byCode[code];
-  if (known) return known;
-  // A 404 without a known code: the accounts flag is off, so the API hides the routes.
-  if (status === 404) return "unavailable";
-  return "unexpected";
-}
+export const usersErrorKey: (status: number, body: unknown) => UsersErrorKey =
+  errorKeyByCode(byCode);
