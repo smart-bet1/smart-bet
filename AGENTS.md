@@ -85,9 +85,10 @@ scripts and checkers rather than in prose.
 `docs/adr/003-architecture-principles.md`, as amended by
 `docs/adr/004-platform-code-and-flag-delivery.md`, `docs/adr/005-accounts-and-sessions.md`,
 `docs/adr/006-access-expiry-and-entitlements.md` and `docs/adr/007-admin-app.md`, with ADR-005
-further amended by `docs/adr/008-blocked-accounts-and-last-sign-in.md`, governs code structure:
-where modules and platform code live, layers, analytics correctness (`asOf`), jobs, API, AI,
-frontend, the admin app, feature flags, accounts, access expiry, blocked accounts. Read them all before
+further amended by `docs/adr/008-blocked-accounts-and-last-sign-in.md` and
+`docs/adr/009-email-provider.md`, governs code structure: where modules and platform code live,
+layers, analytics correctness (`asOf`), jobs, API, AI, frontend, the admin app, feature flags,
+accounts, access expiry, blocked accounts, email. Read them all before
 adding a module, a job, an endpoint, a flag, a frontend page or analytics code.
 
 An ADR is binding for new code unless it is Deprecated or Superseded; read an amended ADR with

@@ -32,7 +32,7 @@ const access = createAccess({
   db,
   config: accessConfig,
   flags,
-  mailer: createMailer(accessConfig.mail.transport, log),
+  mailer: createMailer(accessConfig.mail, log),
   log,
 });
 

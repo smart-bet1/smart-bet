@@ -20,11 +20,15 @@
     "@smart-bet/contracts": "workspace:*",
     "better-auth": "1.7.29",
     "hono": "4.13.23",
+    "nodemailer": "10.6.2",
     "pg-boss": "12.40.0",
     "pino": "10.4.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "prisma": "7.10.1"
+    "@types/nodemailer": "8.0.2",
+    "@types/smtp-server": "3.5.13",
+    "prisma": "7.10.1",
+    "smtp-server": "3.21.8"
   }
 }

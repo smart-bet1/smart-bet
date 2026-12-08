@@ -43,11 +43,38 @@ const authSchema = {
   AUTH_RATE_LIMIT_SIGN_IN_MAX: positiveInt().default(3), // Better Auth
   AUTH_RATE_LIMIT_RESET_WINDOW_SECONDS: positiveInt().default(60), // Better Auth
   AUTH_RATE_LIMIT_RESET_MAX: positiveInt().default(3), // Better Auth
-  // "log" prints emails, links included, to the console: development only. Unset means no
-  // transport, and sending fails. The real provider comes with
-  // https://linear.app/smart-bet/issue/SMA-10.
-  MAIL_TRANSPORT: z.enum(["log"], 'expected "log" or unset').optional(),
+  // "smtp" sends through the provider (docs/adr/009-email-provider.md); "log" prints emails, links
+  // included, to the console: development only. Unset means no transport, and sending fails.
+  MAIL_TRANSPORT: z.enum(["log", "smtp"], 'expected "log", "smtp" or unset').optional(),
+  // Put before every subject, e.g. "[DEV]" on a test stand.
+  MAIL_SUBJECT_PREFIX: z.string().max(32, "expected at most 32 characters").optional(),
+  // Required with MAIL_TRANSPORT=smtp. SMTP_PASSWORD is a secret.
+  SMTP_HOST: z
+    .string()
+    .regex(/^[\w.-]+$/, "expected a host name")
+    .optional(),
+  SMTP_PORT: positiveInt(65535).optional(),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASSWORD: z.string().optional(),
+  MAIL_FROM: z.email("expected an email address").optional(),
+  // Shown as the sender's name, e.g. "Smart Bet". Optional; nodemailer quotes and encodes it.
+  MAIL_FROM_NAME: z
+    .string()
+    .max(64, "expected at most 64 characters")
+    .regex(
+      /^[^\r\n<>"]*[^\s<>"][^\r\n<>"]*$/,
+      "expected a name without quotes, angle brackets or line breaks",
+    )
+    .optional(),
 };
+
+const smtpVariables = [
+  "SMTP_HOST",
+  "SMTP_PORT",
+  "SMTP_USER",
+  "SMTP_PASSWORD",
+  "MAIL_FROM",
+] as const;
 
 const DEV_WEB_ORIGIN = "http://localhost:3000";
 // Another host, not only another port: cookies are per host, so the two sign-ins stay apart.
@@ -110,8 +137,27 @@ export type AccessConfig = {
   /** Origin of the admin app, e.g. https://admin.example.com; never the web app's host. */
   adminOrigin: string;
   auth: AuthConfig;
-  mail: { transport: "log" | "none" };
+  mail: MailConfig;
 };
+
+/** How email is sent (platform/mail); SMTP_PASSWORD ends up in `smtp.password`. */
+export type MailConfig = {
+  /** Put before every subject, e.g. "[DEV]", so mail from a test stand is never mistaken. */
+  subjectPrefix?: string | undefined;
+} & (
+  | { transport: "none" | "log" }
+  | {
+      transport: "smtp";
+      smtp: {
+        host: string;
+        port: number;
+        user: string;
+        password: string;
+        from: string;
+        fromName?: string | undefined;
+      };
+    }
+);
 
 export class ConfigError extends Error {
   override name = "ConfigError";
@@ -182,6 +228,28 @@ const accessSchema = z.object({ NODE_ENV: nodeEnv, ...authSchema }).superRefine(
     });
 });
 
+function mailConfig(values: z.infer<typeof accessSchema>): MailConfig {
+  const subjectPrefix = values.MAIL_SUBJECT_PREFIX;
+  if (values.MAIL_TRANSPORT !== "smtp")
+    return { subjectPrefix, transport: values.MAIL_TRANSPORT ?? "none" };
+  const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, MAIL_FROM } = values;
+  // Unreachable: parseAccessConfig has already required every SMTP variable; this narrows types.
+  if (!SMTP_HOST || !SMTP_PORT || !SMTP_USER || !SMTP_PASSWORD || !MAIL_FROM)
+    throw new ConfigError("Invalid configuration: incomplete SMTP settings");
+  return {
+    subjectPrefix,
+    transport: "smtp",
+    smtp: {
+      host: SMTP_HOST,
+      port: SMTP_PORT,
+      user: SMTP_USER,
+      password: SMTP_PASSWORD,
+      from: MAIL_FROM,
+      fromName: values.MAIL_FROM_NAME,
+    },
+  };
+}
+
 export function parseAccessConfig(env: Env): AccessConfig {
   const input = withoutEmpty(env);
   const result = accessSchema
@@ -194,6 +262,14 @@ export function parseAccessConfig(env: Env): AccessConfig {
           path: ["MAIL_TRANSPORT"],
           message: `required while ${flagEnvName("accounts")}=true`,
         });
+      if (values.MAIL_TRANSPORT === "smtp")
+        for (const name of smtpVariables)
+          if (values[name] === undefined)
+            ctx.addIssue({
+              code: "custom",
+              path: [name],
+              message: "required with MAIL_TRANSPORT=smtp",
+            });
     })
     .safeParse(input);
   if (!result.success) throw configError(result.error.issues);
@@ -218,7 +294,7 @@ export function parseAccessConfig(env: Env): AccessConfig {
         },
       },
     },
-    mail: { transport: values.MAIL_TRANSPORT ?? "none" },
+    mail: mailConfig(values),
   };
 }
 

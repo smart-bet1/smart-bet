@@ -6,7 +6,7 @@ export type InviteCommandInput = {
   email: string;
   /** YYYY-MM-DD: access lasts through the end of that day in UTC. */
   accessUntil: string;
-  mailTransport: "log" | "none";
+  mailTransport: "log" | "smtp" | "none";
   accountsOn: boolean;
   inviteUser: (input: {
     email: string;
