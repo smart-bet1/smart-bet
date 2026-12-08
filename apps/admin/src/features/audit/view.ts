@@ -52,9 +52,21 @@ export const NO_VALUE = "—";
 // The values are stored as ISO instants with Z; anything else is shown as it is.
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/;
 
+/**
+ * An instant in UTC to the second, since several records often share a minute. A value that
+ * cannot be read is shown as stored rather than failing the whole page.
+ */
+export function timeOf(value: string): string {
+  try {
+    return formatInstant(value, { seconds: true });
+  } catch {
+    return value;
+  }
+}
+
 function shown(value: string | number | boolean | null | undefined): string {
   if (value === null || value === undefined) return NO_VALUE;
-  if (typeof value === "string" && INSTANT.test(value)) return formatInstant(value);
+  if (typeof value === "string" && INSTANT.test(value)) return timeOf(value);
   return String(value);
 }
 

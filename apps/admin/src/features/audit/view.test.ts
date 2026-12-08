@@ -8,6 +8,7 @@ import {
   knownAction,
   NO_VALUE,
   targetOf,
+  timeOf,
 } from "./view.ts";
 
 const record = (fields: Partial<AuditRecord>): AuditRecord => ({
@@ -69,10 +70,24 @@ describe("knownAction and targetOf", () => {
   });
 });
 
+describe("timeOf", () => {
+  it("shows an instant in UTC to the second", () => {
+    expect(timeOf("2026-12-07T11:30:05.123Z")).toBe("07.12.2026, 11:30:05 UTC");
+  });
+
+  it("shows a value it cannot read as stored, instead of failing the page", () => {
+    expect(timeOf("2026-02-30T00:00:00.000Z")).toBe("2026-02-30T00:00:00.000Z");
+  });
+});
+
 describe("changesOf", () => {
   it("shows instants in UTC with the zone named", () => {
     expect(changesOf(record({}))).toEqual([
-      { field: "accessUntil", before: "01.01.2027, 00:00 UTC", after: "01.02.2027, 00:00 UTC" },
+      {
+        field: "accessUntil",
+        before: "01.01.2027, 00:00:00 UTC",
+        after: "01.02.2027, 00:00:00 UTC",
+      },
     ]);
   });
 

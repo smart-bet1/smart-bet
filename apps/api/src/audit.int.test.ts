@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import {
+  type AuditAction,
   type AuditRecord,
   auditActions,
   auditPageSchema,
   FORWARDED_CLIENT_IP_HEADER,
 } from "@smart-bet/contracts";
+import type { AccessAuditEntry, AuditEntry } from "@smart-bet/core";
 import { loadConfigOrExit } from "@smart-bet/core/platform/config";
 import { afterAll, describe, expect, it } from "vitest";
 import { ACCESS_UNTIL, ADMIN_ORIGIN, createTestApp } from "./test-access.ts";
@@ -138,7 +140,17 @@ async function all(query: string, limit = 50) {
 
 const bySeeded = `?target=${encodeURIComponent(seededEmail)}`;
 
+// The actions the modules may write are exactly the contract's list, which the admin area names
+// and filters by: a mismatch either way fails type checking here.
+type Written = AuditEntry["action"] | AccessAuditEntry["action"];
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+const writtenIsTheContractList: Same<Written, AuditAction> = true;
+
 describe("GET /api/admin/audit", () => {
+  it("writes exactly the contract's actions, as the compiler checks", () => {
+    expect(writtenIsTheContractList).toBe(true);
+  });
+
   it("shows a seeded record of every action, with its before and after values", async () => {
     const records = await all(bySeeded);
     expect([...new Set(records.map((r) => r.action))].sort()).toEqual([...auditActions].sort());

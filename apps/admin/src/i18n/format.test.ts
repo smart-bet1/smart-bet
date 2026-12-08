@@ -19,6 +19,12 @@ describe("formatInstant", () => {
     expect(formatInstant("2026-12-07T21:30:00.000Z")).toBe("07.12.2026, 21:30 UTC");
   });
 
+  it("shows seconds when asked", () => {
+    expect(formatInstant("2026-12-07T21:30:05.123Z", { seconds: true })).toBe(
+      "07.12.2026, 21:30:05 UTC",
+    );
+  });
+
   it("accepts an explicit offset", () => {
     expect(formatInstant("2026-12-08T00:30:00+03:00")).toBe("07.12.2026, 21:30 UTC");
   });

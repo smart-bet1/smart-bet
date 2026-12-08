@@ -829,6 +829,7 @@ describe("while the accounts flag is off", () => {
 
   it.each([
     ["GET", "/api/admin/users"],
+    ["GET", "/api/admin/audit"],
     ["POST", `/api/admin/invites/${randomUUID()}/resend`],
     ["POST", "/api/admin/users/x/access"],
     ["POST", "/api/admin/users/x/block"],

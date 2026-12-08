@@ -124,19 +124,24 @@ describe("AuditScreen", () => {
 
   it("shows the time in UTC with the zone named", () => {
     expect(Audit.columns.at).toContain("UTC");
-    expect(rowOf("invite.created")).toContain("07.12.2026, 11:30 UTC");
+    expect(rowOf("invite.created")).not.toContain("07.12.2026, 11:30 UTC");
+    expect(rowOf("invite.created")).toContain("07.12.2026, 11:30:00 UTC");
   });
 
   it("shows before → after for every field, instants in UTC", () => {
     const resent = rowOf("invite.resent");
-    expect(resent).toContain("expiresAt:</span> 14.12.2026, 12:00 UTC → 15.12.2026, 09:00 UTC");
-    expect(resent).toContain("accessUntil:</span> 01.01.2027, 00:00 UTC → 16.01.2027, 00:00 UTC");
+    expect(resent).toContain(
+      "expiresAt:</span> 14.12.2026, 12:00:00 UTC → 15.12.2026, 09:00:00 UTC",
+    );
+    expect(resent).toContain(
+      "accessUntil:</span> 01.01.2027, 00:00:00 UTC → 16.01.2027, 00:00:00 UTC",
+    );
     const created = rowOf("invite.created");
     expect(created).toContain("role:</span> — → user");
     expect(created).toContain("revokedInviteIds:</span> — → i1");
-    expect(rowOf("user.unblocked")).toContain("blockedAt:</span> 08.12.2026, 12:00 UTC → —");
+    expect(rowOf("user.unblocked")).toContain("blockedAt:</span> 08.12.2026, 12:00:00 UTC → —");
     expect(rowOf("access.ended")).toContain(
-      "accessUntil:</span> 01.02.2027, 00:00 UTC → 08.12.2026, 11:00 UTC",
+      "accessUntil:</span> 01.02.2027, 00:00:00 UTC → 08.12.2026, 11:00:00 UTC",
     );
   });
 

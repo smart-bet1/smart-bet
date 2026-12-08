@@ -27,7 +27,12 @@ import {
 // Billing"). Other modules guard their routes with `requirePermission` from here.
 
 export { InviteRefused } from "./application/invites.ts";
-export type { AccountCursor, AccountEntry, SessionUser } from "./application/ports.ts";
+export type {
+  AccountCursor,
+  AccountEntry,
+  AuditEntry,
+  SessionUser,
+} from "./application/ports.ts";
 export { AccessUntilInvalid, normalizeEmail } from "./domain/invite.ts";
 export {
   hasPermission,

@@ -1,10 +1,11 @@
+import type { AuditAction, AuditValues as AuditValuesSchema } from "@smart-bet/contracts";
 import type { Invite } from "../domain/invite.ts";
 import type { Role } from "../domain/permissions.ts";
 
 // Interfaces this module's use cases need; infrastructure/ implements them.
 
-/** Flat JSON: what changed, as before and after values. */
-export type AuditValues = Readonly<Record<string, string | number | boolean | null>>;
+/** Flat JSON: what changed, as before and after values; the shape the admin area reads. */
+export type AuditValues = Readonly<AuditValuesSchema>;
 
 /** An audit record (ADR-003, "Users, Access and Billing"); `at` is set by the database. */
 export type AuditEntry = {
@@ -15,10 +16,11 @@ export type AuditEntry = {
   after: AuditValues | null;
 } & (
   | {
-      action: "invite.created" | "invite.used" | "invite.resent" | "invite.revoked";
+      // Taken from the contract's list, so the admin area knows every action written.
+      action: Extract<AuditAction, `invite.${string}`>;
       targetType: "invite";
     }
-  | { action: "user.blocked" | "user.unblocked"; targetType: "user" }
+  | { action: Extract<AuditAction, `user.${string}`>; targetType: "user" }
 );
 
 export type NewInvite = Invite & { tokenHash: string; createdById: string | null };

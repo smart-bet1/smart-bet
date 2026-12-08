@@ -13,13 +13,7 @@ export type Deps = {
 };
 
 /** Message keys under "Audit.errors" in messages/ru.json. */
-export const auditErrorKeys = [
-  "invalid",
-  "signedOut",
-  "forbidden",
-  "unavailable",
-  "unexpected",
-] as const;
+const auditErrorKeys = ["invalid", "signedOut", "forbidden", "unavailable", "unexpected"] as const;
 export type AuditErrorKey = (typeof auditErrorKeys)[number];
 
 /** The filters and page of the URL, as the admin typed them; all optional. */

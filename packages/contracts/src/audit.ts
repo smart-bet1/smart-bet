@@ -42,7 +42,7 @@ export const auditCursorSchema = z
 export const auditCursor = (record: { at: string; id: string }): string =>
   `${record.at}_${record.id}`;
 
-export const AUDIT_PAGE_MAX = 100;
+const AUDIT_PAGE_MAX = 100;
 export const AUDIT_PAGE_DEFAULT = 50;
 
 /** An email address or an ID, as typed into a filter. */
@@ -67,7 +67,6 @@ export const auditQuerySchema = z
     message: "expected from on or before to",
     path: ["to"],
   });
-export type AuditQuery = z.input<typeof auditQuerySchema>;
 
 /** One record of the audit log, with the current email of each ID it names, when one exists. */
 export const auditRecordSchema = z.object({

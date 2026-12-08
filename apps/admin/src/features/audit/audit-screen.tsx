@@ -5,7 +5,6 @@ import {
   Button,
   DataGrid,
   type DataGridColumn,
-  type DataGridLabels,
   Field,
   Label,
   NativeSelect,
@@ -15,29 +14,9 @@ import { buttonVariants } from "@smart-bet/ui/components/button";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useMemo } from "react";
-import { formatInstant } from "../../i18n/format.ts";
+import { useGridLabels } from "../../i18n/grid-labels.ts";
 import type { AuditSearch } from "./api.ts";
-import { actorOf, changesOf, knownAction, targetOf } from "./view.ts";
-
-function useGridLabels(): DataGridLabels {
-  const t = useTranslations("DataGrid");
-  const tAudit = useTranslations("Audit");
-  return useMemo(
-    () => ({
-      selectAll: t("selectAll"),
-      dateFrom: t("dateFrom"),
-      dateTo: t("dateTo"),
-      invalidOddsPrefix: t("invalidOddsPrefix"),
-      empty: tAudit("list.empty"),
-      pagination: t("pagination"),
-      firstPage: t("firstPage"),
-      previousPage: t("previousPage"),
-      nextPage: t("nextPage"),
-      lastPage: t("lastPage"),
-    }),
-    [t, tAudit],
-  );
-}
+import { actorOf, changesOf, knownAction, targetOf, timeOf } from "./view.ts";
 
 function useColumns(): readonly DataGridColumn<AuditRecord>[] {
   const t = useTranslations("Audit");
@@ -58,7 +37,7 @@ function useColumns(): readonly DataGridColumn<AuditRecord>[] {
       {
         id: "at",
         header: t("columns.at"),
-        value: (record) => formatInstant(record.at),
+        value: (record) => timeOf(record.at),
         width: 180,
       },
       { id: "actor", header: t("columns.actor"), value: actor, width: 240 },
@@ -162,7 +141,7 @@ export function AuditScreen({
 }) {
   const t = useTranslations("Audit");
   const columns = useColumns();
-  const labels = useGridLabels();
+  const labels = useGridLabels(t("list.empty"));
   return (
     <div className="flex flex-col gap-4">
       <Filters search={search} />
