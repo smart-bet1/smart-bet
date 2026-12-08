@@ -39,11 +39,9 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # pnpm check is the local gate (repo checkers, lint, typecheck, boundaries, unit tests);
+      # calling it here keeps local and CI from drifting.
       - run: pnpm check
-      - run: pnpm lint
-      - run: pnpm typecheck
-      - run: pnpm boundaries
-      - run: pnpm test
       - run: pnpm test:integration
       - run: pnpm build
         env:

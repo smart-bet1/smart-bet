@@ -78,7 +78,10 @@ scripts and checkers rather than in prose.
   read the docs for that version — Context7 MCP (`.mcp.json`) or the `llms.txt` links in ADR-002 —
   before using an API you are unsure of. Version bumps follow the `dependency-upgrade` skill.
 - Routine commands live in the root `package.json` and workspace `package.json` files. Pick the
-  smallest check that proves the claim; `pnpm check` is the current full gate.
+  smallest check that proves the claim. `pnpm check` is the local gate: repo checkers
+  (`check:repo`), lint, typecheck, boundaries and unit tests. CI also runs `pnpm test:integration`
+  (needs `pnpm db:up` locally), `pnpm build` and `pnpm test:e2e`; run them when the change can
+  affect them.
 
 ## Architecture
 
