@@ -11,10 +11,13 @@ export type Deps = {
   fetch?: typeof fetch;
 };
 
-/** The keys the calls report themselves, so every feature's mapping has them too. */
+/**
+ * The keys the calls report themselves. They join the feature's own keys in every result, so a
+ * feature whose result type lacks one fails to type-check where it returns that result.
+ */
 type CallKey = "signedOut" | "unavailable" | "unexpected";
 
-export type Failed<E extends string> = { ok: false; error: E };
+type Failed<E extends string> = { ok: false; error: E };
 
 /** What the typed client's responses share, whatever their declared bodies. */
 export type Answer = { ok: boolean; status: number; json(): Promise<unknown> };

@@ -1,7 +1,8 @@
 import { type AuditPage, auditPageSchema, auditQuerySchema } from "@smart-bet/contracts";
 import type { AccessClient } from "@smart-bet/core";
 import { apiClient } from "@smart-bet/web-platform/server";
-import { apiCalls, type Deps } from "../../api/calls.ts";
+import { apiCalls, type Deps } from "../../server-api/calls.ts";
+import { errorKeyByCode } from "../../server-api/error-keys.ts";
 
 // Server side: the audit log's one call, GET /api/admin/audit. The log is read-only, so there is
 // nothing else to call.
@@ -19,15 +20,13 @@ export type AuditSearch = Partial<
 
 export type AuditListResult = { ok: true; page: AuditPage } | { ok: false; error: AuditErrorKey };
 
+const sharedErrorKey = errorKeyByCode<AuditErrorKey>({});
+
 /** A non-success answer as a message key. Status 0 means no answer arrived. */
 export function auditErrorKey(status: number): AuditErrorKey {
-  if (status === 0 || status >= 500) return "unavailable";
   if (status === 400) return "invalid";
-  if (status === 401) return "signedOut";
-  if (status === 403) return "forbidden";
-  // The accounts flag is off, so the API hides the route.
-  if (status === 404) return "unavailable";
-  return "unexpected";
+  // The audit API answers no codes of its own, so the body is not read.
+  return sharedErrorKey(status, null);
 }
 
 const { failed, refusal, calling, readBody } = apiCalls(auditErrorKey);

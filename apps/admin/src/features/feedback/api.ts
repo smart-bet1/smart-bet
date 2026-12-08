@@ -10,7 +10,8 @@ import {
 } from "@smart-bet/contracts";
 import type { FeedbackClient } from "@smart-bet/core";
 import { apiClient } from "@smart-bet/web-platform/server";
-import { apiCalls, type Deps } from "../../api/calls.ts";
+import { apiCalls, type Deps } from "../../server-api/calls.ts";
+import { errorKeyByCode } from "../../server-api/error-keys.ts";
 
 // Server side: the feedback inbox's calls to /api/admin/feedback.
 
@@ -45,18 +46,8 @@ const byCode: Readonly<Record<string, FeedbackErrorKey>> = {
 };
 
 /** A non-success answer as a message key. Status 0 means no answer arrived. */
-export function feedbackErrorKey(status: number, body: unknown): FeedbackErrorKey {
-  if (status === 0 || status >= 500) return "unavailable";
-  if (status === 401) return "signedOut";
-  if (status === 403) return "forbidden";
-  const code =
-    typeof body === "object" && body !== null && "code" in body ? String(body.code) : undefined;
-  const known = code === undefined ? undefined : byCode[code];
-  if (known) return known;
-  // A 404 without a known code: the accounts flag is off, so the API hides the routes.
-  if (status === 404) return "unavailable";
-  return "unexpected";
-}
+export const feedbackErrorKey: (status: number, body: unknown) => FeedbackErrorKey =
+  errorKeyByCode(byCode);
 
 const { failed, refusal, calling, readBody } = apiCalls(feedbackErrorKey);
 

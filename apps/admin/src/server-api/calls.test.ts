@@ -53,13 +53,14 @@ describe("calling", () => {
     { kind: "write", ms: 10_000 },
   ] as const)("gives a $kind $ms ms before it times out", async ({ kind, ms }) => {
     const timeout = vi.spyOn(AbortSignal, "timeout");
-    let signal: AbortSignal | null | undefined;
-    await calling("X /x", request, kind, async ({ init }) => {
-      signal = init.signal;
+    let init: RequestInit | undefined;
+    await calling("X /x", request, kind, async (options) => {
+      init = options.init;
       return done;
     });
     expect(timeout).toHaveBeenCalledExactlyOnceWith(ms);
-    expect(signal).toBe(timeout.mock.results[0]?.value);
+    expect(init?.cache).toBe("no-store");
+    expect(init?.signal).toBe(timeout.mock.results[0]?.value);
   });
 
   it("reports a timed-out call as unavailable", async () => {
@@ -68,7 +69,7 @@ describe("calling", () => {
     };
     expect(await calling("POST /x", request, "write", run)).toEqual(failed("unavailable"));
     expect(console.error).toHaveBeenCalledWith(
-      expect.stringContaining("POST /x failed (requestId req-1)"),
+      "POST /x failed (requestId req-1)",
       expect.any(DOMException),
     );
   });
@@ -79,7 +80,7 @@ describe("calling", () => {
     };
     expect(await calling("GET /x", request, "read", run)).toEqual(failed("unavailable"));
     expect(console.error).toHaveBeenCalledWith(
-      expect.stringContaining("failed"),
+      "GET /x failed (requestId req-1)",
       expect.any(TypeError),
     );
   });
