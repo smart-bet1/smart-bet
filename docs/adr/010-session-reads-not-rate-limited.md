@@ -4,16 +4,22 @@
 **Date:** 2026-12-09
 **Deciders:** Artsiom, Klim, Oleh (Smart Bet team)
 
-Amends [ADR-005](005-accounts-and-sessions.md), section "Client IP and rate limits": Better Auth's
-`get-session` is exempt from rate limiting. Every other auth route keeps the limits ADR-005 sets.
-Where they disagree, this ADR wins.
+Amends [ADR-005](005-accounts-and-sessions.md):
+
+- "Client IP and rate limits": Better Auth's `get-session` is exempt from rate limiting. Every
+  other auth route keeps the limits ADR-005 sets.
+- "Sessions and the web app": a failed session read is an error, not a signed-out visitor.
+- "Enforcement": the tests below are added.
+
+It changes no other section and no tool choice in [ADR-002](002-technology-stack.md). Where they
+disagree, this ADR wins.
 
 ## Context
 
 ADR-005 leaves every auth route without a rule of its own on Better Auth's general limit (100
 requests per 10 s per client IP). Web and admin read the session from `get-session` on every
 server render, so one client IP spends that budget on page views. Many users behind one NAT
-(an office, a mobile carrier) or one fast user reach it during normal use. With database storage,
+(an office, a mobile carrier) reach it during normal use. With database storage,
 each of those reads also updates the same per-IP counter row, so renders from one address queue on
 its lock. Found in [SMA-95](https://linear.app/smart-bet/issue/SMA-95).
 
@@ -41,9 +47,10 @@ its lock. Found in [SMA-95](https://linear.app/smart-bet/issue/SMA-95).
 - Positive: page views no longer count against a client's auth budget, and session reads write
   nothing to the rate-limit table.
 - Positive: an API failure can no longer show a signed-in user as signed out.
-- Negative: a flood of `get-session` calls with forged cookies is not slowed by the auth limiter.
-  It costs one signature check each and is left to the edge proxy, like any other unauthenticated
-  traffic.
+- Negative: nothing slows a flood of `get-session` calls. With a forged cookie each call costs
+  one signature check; with a valid one (the user's own or a stolen one), one session read from
+  the database. Limits at the edge belong to the hosting decision
+  ([SMA-10](https://linear.app/smart-bet/issue/SMA-10)); until then this is an accepted gap.
 
 ## Enforcement
 

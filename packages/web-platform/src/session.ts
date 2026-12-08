@@ -2,8 +2,8 @@ import { z } from "zod";
 import { apiReadHeaders, apiReadInit } from "./api-client.ts";
 import type { WebPlatformSettings } from "./settings.ts";
 
-// Server-side: who is signed in, asked of the API with the browser's cookies and its resolved
-// address, sent the same way as every read from the API.
+// Server-side: who is signed in, asked of the API with the browser's cookies. The resolved client
+// address goes along so Better Auth sees the real client, as on every API read.
 
 const sessionSchema = z.object({ user: z.object({ email: z.string() }) }).nullable();
 
