@@ -92,6 +92,14 @@ const inviteAs = async (adminCookie: string, email: string) => {
   return token ?? "";
 };
 
+const expectUnusedInvite = async (email: string) => {
+  const invite = await db.invite.findFirstOrThrow({ where: { email } });
+  expect(invite.usedAt).toBeNull();
+  expect(
+    await db.auditRecord.count({ where: { targetId: invite.id, action: "invite.used" } }),
+  ).toBe(0);
+};
+
 const adminEmail = newEmail();
 const userEmail = newEmail();
 await access.createAccount({ email: adminEmail, password: PASSWORD, role: "admin" });
@@ -108,7 +116,12 @@ const adminCookie = await sessionCookie(adminEmail);
 const userCookie = await sessionCookie(userEmail);
 
 describe("the operator commands", () => {
-  it("leave no session behind", () => {
+  it("create unverified accounts and leave no session behind", async () => {
+    const accounts = await db.user.findMany({
+      where: { email: { in: [adminEmail, userEmail] } },
+      select: { emailVerified: true },
+    });
+    expect(accounts).toEqual([{ emailVerified: false }, { emailVerified: false }]);
     expect(operatorSessions).toBe(0);
   });
 
@@ -177,12 +190,16 @@ describe("registration needs a valid invite", () => {
   });
 
   it("fails for an address other than the invited one", async () => {
-    const token = await inviteAs(adminCookie, newEmail());
-    const res = await signUp(newEmail(), token);
+    const invitedEmail = newEmail();
+    const token = await inviteAs(adminCookie, invitedEmail);
+    const email = newEmail();
+    const res = await signUp(email, token);
     expect(res.status).toBe(403);
+    expect(await db.user.findUnique({ where: { email } })).toBeNull();
+    await expectUnusedInvite(invitedEmail);
   });
 
-  it("succeeds once with a valid invite: signed in, role user, invite used and audited", async () => {
+  it("creates a verified user with a valid invite, signs them in, and records the redemption", async () => {
     const email = newEmail();
     const token = await inviteAs(adminCookie, email);
 
@@ -192,6 +209,7 @@ describe("registration needs a valid invite", () => {
 
     const user = await db.user.findUniqueOrThrow({ where: { email } });
     expect(user.role).toBe("user");
+    expect(user.emailVerified).toBe(true);
     const invite = await db.invite.findFirstOrThrow({ where: { email } });
     expect(invite.usedAt).not.toBeNull();
     const audit = await db.auditRecord.findMany({ where: { targetId: invite.id } });
@@ -249,6 +267,8 @@ describe("registration needs a valid invite", () => {
 
     const res = await signUp(email, token);
     expect(res.status).toBe(403);
+    expect(await db.user.findUnique({ where: { email } })).toBeNull();
+    await expectUnusedInvite(email);
   });
 
   it("does not reveal whether an address has an account", async () => {

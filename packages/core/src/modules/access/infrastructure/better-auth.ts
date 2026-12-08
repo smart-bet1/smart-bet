@@ -91,7 +91,13 @@ const invites = ({ now, random }: Pick<AuthDeps, "now" | "random">) =>
                     : null;
                 if (!grant) throw new APIError("FORBIDDEN", INVITE_INVALID);
                 return {
-                  data: { ...user, role: grant.role, accessUntil: grant.accessUntil },
+                  data: {
+                    ...user,
+                    role: grant.role,
+                    accessUntil: grant.accessUntil,
+                    // The operator CLI redeems an unsent invite by calling signUpEmail directly.
+                    emailVerified: context?.request !== undefined,
+                  },
                 };
               },
             },
