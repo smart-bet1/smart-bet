@@ -15,7 +15,7 @@ export type FilterKey = {
 /** -1 to move to the previous filter, 1 to the next, 0 to leave the key to the control. */
 export function filterArrowStep(event: FilterKey): -1 | 0 | 1 {
   if (event.modified) return 0;
-  const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+  const step = arrowStep(event.key);
   if (step === 0 || event.controlType === "date") return 0;
   if (event.controlType === "select") return step;
   const { selectionStart, selectionEnd } = event;
@@ -23,4 +23,10 @@ export function filterArrowStep(event: FilterKey): -1 | 0 | 1 {
   if (selectionStart === null || selectionStart !== selectionEnd) return 0;
   if (step === 1) return selectionEnd === event.valueLength ? 1 : 0;
   return selectionStart === 0 ? -1 : 0;
+}
+
+function arrowStep(key: string): -1 | 0 | 1 {
+  if (key === "ArrowRight") return 1;
+  if (key === "ArrowLeft") return -1;
+  return 0;
 }

@@ -171,62 +171,11 @@ const OVERSCAN_ROWS = 10;
 const ESTIMATED_ROW_HEIGHT = 28;
 
 export function DataGrid<TRow extends RowData>(props: DataGridProps<TRow>) {
-  const {
-    columns,
-    rows,
-    getRowId,
-    labels,
-    label,
-    currentRowId,
-    sorting,
-    onSortingChange,
-    filters,
-    onFiltersChange,
-    density,
-    className,
-  } = props;
+  const { columns, labels, label, currentRowId, filters, onFiltersChange, density, className } =
+    props;
   const paged = props.pagination !== undefined;
 
-  const columnDefs = useMemo(() => {
-    const helper = createColumnHelper<Features, TRow>();
-    return columns.map(
-      (column) =>
-        helper.accessor(column.value, {
-          id: column.id,
-          header: column.header,
-          cell: (context) =>
-            column.render ? column.render(context.row.original) : context.getValue(),
-          enableSorting: column.sortable ?? false,
-          // Ascending first for every column; TanStack would guess from the first row otherwise.
-          sortDescFirst: false,
-        }),
-      // accessor() types each column by its value type; the table takes them as one list.
-    ) as unknown as ColumnDef<Features, TRow, unknown>[];
-  }, [columns]);
-
-  const table = useTable({
-    features,
-    columns: columnDefs,
-    data: rows,
-    getRowId: (row) => getRowId(row),
-    manualSorting: true,
-    manualPagination: true,
-    enableSorting: onSortingChange !== undefined,
-    enableMultiSort: false,
-    ...(props.pagination === undefined ? {} : { rowCount: props.rowCount }),
-    state: {
-      sorting: sorting ?? [],
-      ...(props.pagination === undefined ? {} : { pagination: props.pagination }),
-    },
-    onSortingChange: (updater: Updater<SortingState>) =>
-      onSortingChange?.(functionalUpdate(updater, sorting ?? [])),
-    ...(props.pagination === undefined
-      ? {}
-      : {
-          onPaginationChange: (updater: Updater<PaginationState>) =>
-            props.onPaginationChange(functionalUpdate(updater, props.pagination)),
-        }),
-  });
+  const table = useGridTable(props);
 
   const columnsById = useMemo(
     () => new Map(columns.map((column) => [column.id, column])),
@@ -281,41 +230,17 @@ export function DataGrid<TRow extends RowData>(props: DataGridProps<TRow>) {
           </colgroup>
           <thead className="sticky top-0 z-10">
             <tr aria-rowindex={virtual ? 1 : undefined}>
-              {headers.map((header) => {
-                const column = columnsById.get(header.column.id);
-                const sorted = header.column.getIsSorted();
-                const title = flexRender(header.column.columnDef.header, header.getContext());
-                return (
-                  <th
-                    key={header.id}
-                    scope="col"
-                    aria-sort={
-                      sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : undefined
-                    }
-                    className={cn(
-                      "overflow-hidden whitespace-nowrap border-border-strong border-b bg-header font-semibold text-header-foreground",
-                      CELL,
-                      column?.numeric ? "text-right" : "text-left",
-                    )}
-                  >
-                    {header.column.getCanSort() ? (
-                      <button
-                        type="button"
-                        onClick={header.column.getToggleSortingHandler()}
-                        className={cn(
-                          "inline-flex max-w-full items-center gap-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                          column?.numeric && "flex-row-reverse",
-                        )}
-                      >
-                        <span className={column?.numeric ? undefined : "truncate"}>{title}</span>
-                        <SortMark direction={sorted} />
-                      </button>
-                    ) : (
-                      title
-                    )}
-                  </th>
-                );
-              })}
+              {headers.map((header) => (
+                <HeaderCell
+                  key={header.id}
+                  title={flexRender(header.column.columnDef.header, header.getContext())}
+                  sorted={header.column.getIsSorted()}
+                  onSort={
+                    header.column.getCanSort() ? header.column.getToggleSortingHandler() : undefined
+                  }
+                  numeric={columnsById.get(header.column.id)?.numeric === true}
+                />
+              ))}
             </tr>
             {showFilters && (
               <FilterRow
@@ -328,9 +253,7 @@ export function DataGrid<TRow extends RowData>(props: DataGridProps<TRow>) {
             )}
           </thead>
           <tbody ref={bodyRef}>
-            {virtual && rowWindow.paddingTop > 0 && (
-              <PaddingRow height={rowWindow.paddingTop} columnCount={columns.length} />
-            )}
+            <PaddingRow height={rowWindow.paddingTop} columnCount={columns.length} />
             {shownRows.map((row) => (
               <GridRow
                 key={row.id}
@@ -340,9 +263,7 @@ export function DataGrid<TRow extends RowData>(props: DataGridProps<TRow>) {
                 ariaRowIndex={virtual ? row.index + headerRows + 1 : undefined}
               />
             ))}
-            {virtual && rowWindow.paddingBottom > 0 && (
-              <PaddingRow height={rowWindow.paddingBottom} columnCount={columns.length} />
-            )}
+            <PaddingRow height={rowWindow.paddingBottom} columnCount={columns.length} />
             {tableRows.length === 0 && (
               <tr aria-rowindex={virtual ? headerRows + 1 : undefined}>
                 <td
@@ -396,6 +317,94 @@ export function DataGrid<TRow extends RowData>(props: DataGridProps<TRow>) {
 
 const EMPTY_FILTERS: DataGridFilterValues = {};
 
+/** The TanStack table behind the grid: sorting and paging are the caller's (manual). */
+function useGridTable<TRow extends RowData>(props: DataGridProps<TRow>) {
+  const { columns, rows, getRowId, sorting, onSortingChange } = props;
+  const columnDefs = useMemo(() => {
+    const helper = createColumnHelper<Features, TRow>();
+    return columns.map(
+      (column) =>
+        helper.accessor(column.value, {
+          id: column.id,
+          header: column.header,
+          cell: (context) =>
+            column.render ? column.render(context.row.original) : context.getValue(),
+          enableSorting: column.sortable ?? false,
+          // Ascending first for every column; TanStack would guess from the first row otherwise.
+          sortDescFirst: false,
+        }),
+      // accessor() types each column by its value type; the table takes them as one list.
+    ) as unknown as ColumnDef<Features, TRow, unknown>[];
+  }, [columns]);
+
+  return useTable({
+    features,
+    columns: columnDefs,
+    data: rows,
+    getRowId: (row) => getRowId(row),
+    manualSorting: true,
+    manualPagination: true,
+    enableSorting: onSortingChange !== undefined,
+    enableMultiSort: false,
+    ...(props.pagination === undefined ? {} : { rowCount: props.rowCount }),
+    state: {
+      sorting: sorting ?? [],
+      ...(props.pagination === undefined ? {} : { pagination: props.pagination }),
+    },
+    onSortingChange: (updater: Updater<SortingState>) =>
+      onSortingChange?.(functionalUpdate(updater, sorting ?? [])),
+    ...(props.pagination === undefined
+      ? {}
+      : {
+          onPaginationChange: (updater: Updater<PaginationState>) =>
+            props.onPaginationChange(functionalUpdate(updater, props.pagination)),
+        }),
+  });
+}
+
+const ARIA_SORT = { asc: "ascending", desc: "descending" } as const;
+
+function HeaderCell({
+  title,
+  sorted,
+  onSort,
+  numeric,
+}: {
+  title: ReactNode;
+  sorted: false | "asc" | "desc";
+  /** Absent for a column that cannot be sorted. */
+  onSort: ((event: unknown) => void) | undefined;
+  numeric: boolean;
+}) {
+  return (
+    <th
+      scope="col"
+      aria-sort={sorted === false ? undefined : ARIA_SORT[sorted]}
+      className={cn(
+        "overflow-hidden whitespace-nowrap border-border-strong border-b bg-header font-semibold text-header-foreground",
+        CELL,
+        numeric ? "text-right" : "text-left",
+      )}
+    >
+      {onSort ? (
+        <button
+          type="button"
+          onClick={onSort}
+          className={cn(
+            "inline-flex max-w-full items-center gap-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            numeric && "flex-row-reverse",
+          )}
+        >
+          <span className={numeric ? undefined : "truncate"}>{title}</span>
+          <SortMark direction={sorted} />
+        </button>
+      ) : (
+        title
+      )}
+    </th>
+  );
+}
+
 function SortMark({ direction }: { direction: false | "asc" | "desc" }) {
   return (
     <span aria-hidden className={cn("text-[0.7em]", direction === false && "opacity-30")}>
@@ -429,8 +438,10 @@ function PageButton({
   );
 }
 
-// Stands in for the rows scrolled out of view, so the scrollbar matches the full list.
+// Stands in for the rows scrolled out of view, so the scrollbar matches the full list; nothing
+// when there are none.
 function PaddingRow({ height, columnCount }: { height: number; columnCount: number }) {
+  if (height <= 0) return null;
   return (
     <tr aria-hidden>
       <td colSpan={columnCount} className="p-0" style={{ height }} />
@@ -554,7 +565,8 @@ function useRowWindow({
     };
   }, [enabled, update, scrollRef]);
 
-  return { ...range, update };
+  // The last window outlives a switch to unwindowed rendering; its padding must not.
+  return { ...range, ...(enabled ? {} : { paddingTop: 0, paddingBottom: 0 }), update };
 }
 
 const FILTER_CONTROL = "[data-grid-filter]";
@@ -642,7 +654,6 @@ function FilterControl<TRow>({
   onChange: (columnId: string, value: DataGridFilterValue) => void;
   labels: DataGridLabels;
 }) {
-  const errorId = useId();
   const text = typeof value === "string" ? value : "";
   const set = (next: DataGridFilterValue) => onChange(column.id, next);
   const clearOnEscape = (event: KeyboardEvent<HTMLElement>, empty: DataGridFilterValue) => {
@@ -651,35 +662,16 @@ function FilterControl<TRow>({
 
   switch (filter.type) {
     case "oddsPrefix":
-    case "text": {
-      // An unreadable prefix is not applied (the caller ignores it); the field says why.
-      const invalid = filter.type === "oddsPrefix" && parseOddsPrefix(text).kind === "invalid";
+    case "text":
       return (
-        <>
-          <input
-            data-grid-filter
-            type="text"
-            inputMode={filter.type === "oddsPrefix" ? "decimal" : undefined}
-            autoComplete="off"
-            spellCheck={false}
-            aria-label={column.header}
-            aria-invalid={invalid || undefined}
-            aria-describedby={invalid ? errorId : undefined}
-            aria-errormessage={invalid ? errorId : undefined}
-            title={invalid ? labels.invalidOddsPrefix : undefined}
-            value={text}
-            onChange={(event) => set(event.target.value)}
-            onKeyDown={(event) => clearOnEscape(event, "")}
-            className={cn(CONTROL, column.numeric && "text-right")}
-          />
-          {invalid && (
-            <span id={errorId} className="sr-only">
-              {labels.invalidOddsPrefix}
-            </span>
-          )}
-        </>
+        <TextFilter
+          column={column}
+          odds={filter.type === "oddsPrefix"}
+          text={text}
+          onChange={set}
+          labels={labels}
+        />
       );
-    }
     case "select":
       return (
         <select
@@ -726,4 +718,50 @@ function FilterControl<TRow>({
       );
     }
   }
+}
+
+function TextFilter<TRow>({
+  column,
+  odds,
+  text,
+  onChange,
+  labels,
+}: {
+  column: DataGridColumn<TRow>;
+  /** An odds prefix: typed as a decimal and checked as one. */
+  odds: boolean;
+  text: string;
+  onChange: (value: string) => void;
+  labels: DataGridLabels;
+}) {
+  const errorId = useId();
+  // An unreadable prefix is not applied (the caller ignores it); the field says why.
+  const invalid = odds && parseOddsPrefix(text).kind === "invalid";
+  return (
+    <>
+      <input
+        data-grid-filter
+        type="text"
+        inputMode={odds ? "decimal" : undefined}
+        autoComplete="off"
+        spellCheck={false}
+        aria-label={column.header}
+        aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? errorId : undefined}
+        aria-errormessage={invalid ? errorId : undefined}
+        title={invalid ? labels.invalidOddsPrefix : undefined}
+        value={text}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") onChange("");
+        }}
+        className={cn(CONTROL, column.numeric && "text-right")}
+      />
+      {invalid && (
+        <span id={errorId} className="sr-only">
+          {labels.invalidOddsPrefix}
+        </span>
+      )}
+    </>
+  );
 }

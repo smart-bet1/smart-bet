@@ -132,6 +132,8 @@ upgrade makes it wrong. Until scoped files exist, rules go here:
   input (e.g. an unknown time zone) to the console and returns a fallback string.
 - next-intl `dateTime`: always pass a `timeZone`, not rely on the request config — without one it
   falls back to the server's time zone.
+- Biome 2.6 lint: run `biome ci --error-on-warnings` (`pnpm lint`), not plain `biome ci` —
+  recommended rules such as `noUnusedImports` and `noExplicitAny` are warnings, which exit 0.
 - Biome GritQL plugins: use non-capturing groups `(?:…)` in regex patterns, not `(…)` — a
   capturing group binds a Grit variable and the plugin errors on every file.
 - Prisma 7: use the `prisma-client` generator with `moduleFormat = "esm"` and

@@ -41,6 +41,13 @@ const TONE: Record<DisplaySign, RateTone> = {
 
 type Shown = { value: string; tone: RateTone };
 
+/** The display props for a shown value: none for a count, an empty value for a missing one. */
+function shownFields(shown: Shown | null | undefined) {
+  if (shown === undefined) return {};
+  if (shown === null) return { value: null };
+  return { value: shown.value, tone: shown.tone };
+}
+
 function shownValue(props: RateProps): Shown | null | undefined {
   switch (props.kind) {
     case "units": {
@@ -75,11 +82,7 @@ export function useRateView(): (props: RateProps) => RateViewProps {
     });
     const shown = shownValue(props);
     return {
-      ...(shown === undefined
-        ? {}
-        : shown === null
-          ? { value: null }
-          : { value: shown.value, tone: shown.tone }),
+      ...shownFields(shown),
       ...(props.kind === "matches" ? {} : { unit: t(`unit.${props.kind}`) }),
       sampleSize,
       smallSampleThreshold,

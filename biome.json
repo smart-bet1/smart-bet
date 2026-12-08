@@ -43,7 +43,20 @@
     "rules": {
       "preset": "recommended",
       "style": {
-        "noProcessEnv": "error"
+        "noProcessEnv": "error",
+        "noNestedTernary": "error"
+      },
+      "complexity": {
+        "noExcessiveCognitiveComplexity": {
+          "level": "error",
+          "options": {
+            "maxAllowedComplexity": 15
+          }
+        }
+      },
+      "nursery": {
+        "noFloatingPromises": "error",
+        "noMisusedPromises": "error"
       }
     }
   },

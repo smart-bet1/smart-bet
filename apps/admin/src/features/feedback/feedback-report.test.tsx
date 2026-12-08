@@ -127,14 +127,11 @@ function elements(node: ReactNode): ReactElement<Props>[] {
   return [node, ...elements(props.children)];
 }
 
-const textOf = (node: ReactNode): string =>
-  Array.isArray(node)
-    ? node.map(textOf).join("")
-    : isValidElement<Props>(node)
-      ? textOf(node.props.children)
-      : typeof node === "string"
-        ? node
-        : "";
+function textOf(node: ReactNode): string {
+  if (Array.isArray(node)) return node.map(textOf).join("");
+  if (isValidElement<Props>(node)) return textOf(node.props.children);
+  return typeof node === "string" ? node : "";
+}
 
 describe("the status control", () => {
   it("sends the status the page shows with the one asked for", async () => {

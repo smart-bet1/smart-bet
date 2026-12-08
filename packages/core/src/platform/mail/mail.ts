@@ -85,18 +85,23 @@ const withSubjectPrefix = (mailer: Mailer, prefix: string): Mailer => ({
   send: (mail) => mailer.send({ ...mail, subject: `${prefix} ${mail.subject}` }),
 });
 
+function transportMailer(
+  settings: MailSettings,
+  log: Logger,
+  tls?: { rejectUnauthorized: boolean },
+): Mailer {
+  if (settings.transport === "smtp") return createSmtpMailer(settings.smtp, log, tls);
+  if (settings.transport === "log") return createLogMailer(log);
+  return unconfiguredMailer;
+}
+
 /** `tls` is passed to the SMTP transport, for tests against a self-signed local server. */
 export const createMailer = (
   settings: MailSettings,
   log: Logger,
   tls?: { rejectUnauthorized: boolean },
 ): Mailer => {
-  const mailer =
-    settings.transport === "smtp"
-      ? createSmtpMailer(settings.smtp, log, tls)
-      : settings.transport === "log"
-        ? createLogMailer(log)
-        : unconfiguredMailer;
+  const mailer = transportMailer(settings, log, tls);
   return settings.subjectPrefix && mailer !== unconfiguredMailer
     ? withSubjectPrefix(mailer, settings.subjectPrefix)
     : mailer;

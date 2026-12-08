@@ -84,11 +84,14 @@ export function parseWebPlatformSettings(
       issues: result.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`),
     };
   const { API_URL, CLIENT_IP_HEADER, TRUSTED_PROXY_HOPS } = result.data;
-  const clientIp: ClientIpSource =
-    CLIENT_IP_HEADER !== undefined
-      ? { kind: "header", name: CLIENT_IP_HEADER }
-      : TRUSTED_PROXY_HOPS !== undefined
-        ? { kind: "forwardedFor", hops: TRUSTED_PROXY_HOPS }
-        : { kind: "local" };
-  return { ok: true, settings: { apiUrl: API_URL, clientIp } };
+  return {
+    ok: true,
+    settings: { apiUrl: API_URL, clientIp: clientIpSource(CLIENT_IP_HEADER, TRUSTED_PROXY_HOPS) },
+  };
+}
+
+function clientIpSource(header: string | undefined, hops: number | undefined): ClientIpSource {
+  if (header !== undefined) return { kind: "header", name: header };
+  if (hops !== undefined) return { kind: "forwardedFor", hops };
+  return { kind: "local" };
 }
