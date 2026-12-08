@@ -311,6 +311,29 @@ function orExit<T>(load: () => T): T {
 
 export const loadConfigOrExit = (): Config => orExit(() => parseConfig(process.env, flags));
 
+const oddsIngestionSchema = z
+  .object({
+    ODDS_INGESTION_PROVIDER: z.enum(["primatips", "odds-history", "sgodds"]).default("primatips"),
+    ODDS_INGESTION_ARCHIVE_DATE: z.iso.date().optional(),
+  })
+  .refine(
+    (values) =>
+      values.ODDS_INGESTION_PROVIDER === "primatips" || !!values.ODDS_INGESTION_ARCHIVE_DATE,
+    { path: ["ODDS_INGESTION_ARCHIVE_DATE"], message: "required for Odds History and Sgodds" },
+  );
+
+export function parseOddsIngestionConfig(env: Env) {
+  const result = oddsIngestionSchema.safeParse(withoutEmpty(env));
+  if (!result.success) throw configError(result.error.issues);
+  return {
+    provider: result.data.ODDS_INGESTION_PROVIDER,
+    archiveDate: result.data.ODDS_INGESTION_ARCHIVE_DATE,
+  };
+}
+
+export const loadOddsIngestionConfigOrExit = () =>
+  orExit(() => parseOddsIngestionConfig(process.env));
+
 /** The api and the operator commands only; the worker does not serve accounts. */
 export const loadAccessConfigOrExit = (): AccessConfig =>
   orExit(() => parseAccessConfig(process.env));

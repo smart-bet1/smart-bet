@@ -30,6 +30,13 @@ still open in [SMA-5](https://linear.app/smart-bet/issue/SMA-5).
   and 2. Bundesliga. Store published 1X2, totals, both teams to score and available double-chance
   selections. The source does not identify a bookmaker, an odds phase or a quote timestamp for
   these rows. Asian handicap is outside this adapter's coverage.
+- An explicit archive date runs one day on a provider- and date-specific queue without scheduling
+  hourly refresh. This is the pilot entry point for Odds History and Sgodds. Both adapters read
+  completed Premier League listings and public match HTML. Odds History supplies Pinnacle 1X2,
+  totals and Asian handicap. Sgodds supplies Singapore Pools prices for public markets, including
+  both teams to score and first-half markets. Store closing prices with bookmaker and quote phase.
+  Sgodds dates follow its Singapore calendar. Its archive lists dates and scores without a kickoff
+  timestamp, so leave kickoff unset. Report cross-provider overlap after verifying fixture identity.
 - Persist each fixture snapshot with its source URL, actual database receipt time, kickoff,
   known score and available prices. Preserve archive and refresh snapshots as observations.
   Keep historical archive imports out of past `asOf` queries using

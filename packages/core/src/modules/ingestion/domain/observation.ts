@@ -1,7 +1,25 @@
 export type CaptureKind = "archive" | "refresh";
 
 export type Quote = {
-  market: "1x2" | "totals" | "btts" | "double_chance";
+  market:
+    | "1x2"
+    | "totals"
+    | "btts"
+    | "double_chance"
+    | "asian_handicap"
+    | "handicap"
+    | "half_time_full_time"
+    | "correct_score"
+    | "exact_goals"
+    | "first_team_to_score"
+    | "goals_odd_even"
+    | "first_half_1x2"
+    | "first_half_correct_score"
+    | "first_half_totals"
+    | "first_half_goals_odd_even"
+    | "first_half_exact_goals"
+    | "first_half_first_team_to_score"
+    | "first_half_btts";
   line: string;
   selection: string;
   price: string;
@@ -16,6 +34,8 @@ export type FixtureObservation = {
   homeTeam: string;
   awayTeam: string;
   score: { home: number; away: number } | null;
+  bookmaker?: string;
+  quotePhase?: "closing";
   quotes: Quote[];
 };
 

@@ -1,5 +1,5 @@
 import { flags as flagList } from "@smart-bet/contracts";
-import { loadConfigOrExit } from "@smart-bet/core/platform/config";
+import { loadConfigOrExit, loadOddsIngestionConfigOrExit } from "@smart-bet/core/platform/config";
 import type { Db } from "@smart-bet/core/platform/db";
 import { createFlags } from "@smart-bet/core/platform/flags";
 import { createBoss } from "@smart-bet/core/platform/jobs";
@@ -18,12 +18,23 @@ try {
   await boss.start();
   if (oddsIngestion) {
     const { createDb } = await import("@smart-bet/core/platform/db");
-    const { createIngestionStore, createPrimaTipsProvider, registerIngestionJobs } = await import(
-      "@smart-bet/core/ingestion"
-    );
+    const {
+      createIngestionStore,
+      createOddsHistoryProvider,
+      createPrimaTipsProvider,
+      createSgoddsProvider,
+      registerIngestionJobs,
+    } = await import("@smart-bet/core/ingestion");
+    const { provider, archiveDate } = loadOddsIngestionConfigOrExit();
+    const providers = {
+      primatips: createPrimaTipsProvider,
+      "odds-history": createOddsHistoryProvider,
+      sgodds: createSgoddsProvider,
+    };
     db = createDb(databaseUrl);
-    await registerIngestionJobs(boss, log, createPrimaTipsProvider(), createIngestionStore(db), {
+    await registerIngestionJobs(boss, log, providers[provider](), createIngestionStore(db), {
       enabled: ingestionEnabled,
+      archiveDate,
     });
   }
 } catch (err) {

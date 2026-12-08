@@ -209,6 +209,8 @@ model IngestedFixtureCapture {
   fixture     IngestedFixture @relation(fields: [fixtureId], references: [id])
   sourceUrl   String          @map("source_url")
   competition String
+  bookmaker   String?
+  quotePhase  String?         @map("quote_phase")
   fixtureDate DateTime        @map("fixture_date") @db.Date
   kickoffAt   DateTime?       @map("kickoff_at") @db.Timestamptz(3)
   homeTeam    String          @map("home_team")

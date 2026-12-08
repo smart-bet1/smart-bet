@@ -5,6 +5,7 @@ export {
   type LogLevel,
   loadAccessConfigOrExit,
   loadConfigOrExit,
+  loadOddsIngestionConfigOrExit,
   type MailConfig,
   type RateLimitRule,
 } from "./config.ts";

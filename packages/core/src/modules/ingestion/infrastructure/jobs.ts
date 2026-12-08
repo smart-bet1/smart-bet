@@ -6,7 +6,6 @@ import { type IngestionStore, ingestDay, type OddsProvider } from "../applicatio
 import { archiveDates, day, dayOffset } from "../domain/observation.ts";
 
 const dayPayload = z.object({ date: z.iso.date(), kind: z.enum(["archive", "refresh"]) });
-const ingestJob = defineJob<z.infer<typeof dayPayload>>("odds-ingest-day");
 const refreshJob = defineJob<Record<string, never>>("odds-refresh-calendar");
 
 export async function registerIngestionJobs(
@@ -14,8 +13,21 @@ export async function registerIngestionJobs(
   log: Logger,
   provider: OddsProvider,
   store: IngestionStore,
-  { enabled, now = () => new Date() }: { enabled: () => Promise<boolean>; now?: () => Date },
+  {
+    enabled,
+    now = () => new Date(),
+    archiveDate,
+  }: {
+    enabled: () => Promise<boolean>;
+    now?: () => Date;
+    archiveDate?: string | undefined;
+  },
 ) {
+  if (archiveDate && archiveDate >= day(now()))
+    throw new Error("Odds pilot archive date must be in the past");
+  const ingestJob = defineJob<z.infer<typeof dayPayload>>(
+    archiveDate ? `odds-ingest-pilot-${provider.name}-${archiveDate}` : "odds-ingest-day",
+  );
   await boss.createQueue(ingestJob.name, {
     policy: "exclusive",
     retryLimit: 4,
@@ -23,7 +35,6 @@ export async function registerIngestionJobs(
     retryBackoff: true,
     expireInSeconds: 900,
   });
-  await boss.createQueue(refreshJob.name, { policy: "exclusive", retryLimit: 4 });
 
   function dayJobs(
     dates: readonly string[],
@@ -61,6 +72,8 @@ export async function registerIngestionJobs(
     async (payload, context) => {
       if (!(await enabled())) return;
       const { date, kind } = dayPayload.parse(payload);
+      if (archiveDate && (kind !== "archive" || date !== archiveDate))
+        throw new Error("Unexpected date or job kind in the odds pilot queue");
       const counts = await ingestDay(provider, store, date, kind, context.jobId, context.signal);
       context.log.info(
         { ...counts, provider: provider.name, date, kind },
@@ -69,6 +82,13 @@ export async function registerIngestionJobs(
     },
     { groupConcurrency: 1 },
   );
+  if (archiveDate) {
+    if ((await enabled()) && !(await store.archiveDayComplete(provider.name, archiveDate))) {
+      await boss.insert(ingestJob.name, dayJobs([archiveDate], "archive"));
+    }
+    return;
+  }
+  await boss.createQueue(refreshJob.name, { policy: "exclusive", retryLimit: 4 });
   await workJobs(boss, log, refreshJob, refresh);
   await boss.schedule(refreshJob.name, "0 * * * *", { payload: {} }, { missed: "once", tz: "UTC" });
 

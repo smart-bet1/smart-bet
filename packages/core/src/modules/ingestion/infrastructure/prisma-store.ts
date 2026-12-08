@@ -42,6 +42,8 @@ export function createIngestionStore(db: Db): IngestionStore {
             fixtureId,
             sourceUrl: fixture.sourceUrl,
             competition: fixture.competition,
+            bookmaker: fixture.bookmaker ?? null,
+            quotePhase: fixture.quotePhase ?? null,
             fixtureDate: dateValue(fixture.fixtureDate),
             kickoffAt: fixture.kickoffAt,
             homeTeam: fixture.homeTeam,
