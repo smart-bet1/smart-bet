@@ -1,6 +1,8 @@
 // Arrow keys leave a text filter at its edge for the next or previous filter, like cells in a
 // spreadsheet. Selects always move; date inputs keep their arrows for day, month and year.
 
+const ARROW_STEP: Readonly<Record<string, -1 | 1>> = { ArrowLeft: -1, ArrowRight: 1 };
+
 export type FilterKey = {
   key: string;
   /** Any of Alt, Ctrl, Meta or Shift held: selection and word moves stay with the input. */
@@ -15,7 +17,7 @@ export type FilterKey = {
 /** -1 to move to the previous filter, 1 to the next, 0 to leave the key to the control. */
 export function filterArrowStep(event: FilterKey): -1 | 0 | 1 {
   if (event.modified) return 0;
-  const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+  const step = ARROW_STEP[event.key] ?? 0;
   if (step === 0 || event.controlType === "date") return 0;
   if (event.controlType === "select") return step;
   const { selectionStart, selectionEnd } = event;

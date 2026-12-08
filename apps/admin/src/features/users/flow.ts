@@ -74,29 +74,39 @@ export function screenReducer(state: ScreenState, event: ScreenEvent): ScreenSta
     case "inviteEdited":
       return state.inviteError === null ? state : { ...state, inviteError: null };
     case "submitted":
-      if (event.target === "invite")
-        return { ...state, notice: null, invitePending: true, inviteError: null };
-      return state.dialog === null
-        ? state
-        : { ...state, dialog: { ...state.dialog, pending: true, error: null } };
-    case "settled": {
-      const { outcome } = event;
-      if (outcome.ok)
-        return {
-          ...state,
-          notice: outcome.notice,
-          invitesSent: state.invitesSent + (event.target === "invite" ? 1 : 0),
-          inviteError: null,
-          invitePending: event.target === "invite" ? false : state.invitePending,
-          dialog: event.target === "dialog" ? null : state.dialog,
-        };
-      if (event.target === "invite")
-        return { ...state, invitePending: false, inviteError: outcome.error };
-      return state.dialog === null
-        ? state
-        : { ...state, dialog: { ...state.dialog, pending: false, error: outcome.error } };
-    }
+      return event.target === "invite"
+        ? { ...state, notice: null, invitePending: true, inviteError: null }
+        : updateDialog(state, { pending: true, error: null });
+    case "settled":
+      return event.outcome.ok
+        ? succeeded(state, event.target, event.outcome.notice)
+        : failed(state, event.target, event.outcome.error);
   }
+}
+
+/** Changes the open dialog; without one there is nothing to change. */
+const updateDialog = (state: ScreenState, change: Partial<Dialog>): ScreenState =>
+  state.dialog === null ? state : { ...state, dialog: { ...state.dialog, ...change } };
+
+function succeeded(state: ScreenState, target: "invite" | "dialog", notice: Notice): ScreenState {
+  if (target === "dialog") return { ...state, notice, inviteError: null, dialog: null };
+  return {
+    ...state,
+    notice,
+    invitesSent: state.invitesSent + 1,
+    inviteError: null,
+    invitePending: false,
+  };
+}
+
+function failed(
+  state: ScreenState,
+  target: "invite" | "dialog",
+  error: UsersErrorKey,
+): ScreenState {
+  return target === "invite"
+    ? { ...state, invitePending: false, inviteError: error }
+    : updateDialog(state, { pending: false, error });
 }
 
 /** The message key and values of a notice under "Users". */

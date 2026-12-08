@@ -103,12 +103,10 @@ function useColumns(send: Send): readonly DataGridColumn<AdminUser>[] {
         id: "lastSignIn",
         header: t("columns.lastSignIn"),
         // Only an account signs in; an invite row has no sign-in to show.
-        value: (row) =>
-          row.lastSignInAt
-            ? formatInstant(row.lastSignInAt)
-            : isInvite(row)
-              ? ""
-              : t("lastSignIn.never"),
+        value: (row) => {
+          if (row.lastSignInAt) return formatInstant(row.lastSignInAt);
+          return isInvite(row) ? "" : t("lastSignIn.never");
+        },
         width: 180,
       },
       {
