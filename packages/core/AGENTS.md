@@ -30,6 +30,8 @@ govern this package. Recipes below point to those sections rather than restate t
   (ADR-004 section 2).
 - Request and response schemas, error codes and cursors shared with the frontends live in
   `packages/contracts/src/<module>.ts`, not here.
+- A rule two modules need lives in one function that both call, never in two copies kept in step
+  by a comment.
 
 ## Recipes
 
