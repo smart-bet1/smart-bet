@@ -104,7 +104,9 @@ describe("calling", () => {
         failed("unavailable"),
       );
       expect(run).not.toHaveBeenCalled();
-      expect(console.error).toHaveBeenCalledWith(expect.stringContaining("not sent"));
+      expect(console.error).toHaveBeenCalledWith(
+        "X /x not sent: no client address or Origin (requestId req-1)",
+      );
     },
   );
 
