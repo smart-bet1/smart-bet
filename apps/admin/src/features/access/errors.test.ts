@@ -5,6 +5,7 @@ import { authErrorKey } from "./errors.ts";
 describe("authErrorKey", () => {
   it.each([
     [401, { code: "INVALID_EMAIL_OR_PASSWORD" }, "invalidCredentials"],
+    [403, { code: "USER_BLOCKED", message: "Account blocked" }, "blocked"],
     [429, { message: "Too many requests" }, "tooManyRequests"],
     [403, { code: "INVALID_ORIGIN" }, "unexpected"],
     [502, "not json", "unexpected"],

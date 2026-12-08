@@ -10,6 +10,7 @@ export type AuthErrorKey =
   | "resetLinkInvalid"
   | "alreadyRegistered"
   | "tooManyRequests"
+  | "blocked"
   | "unexpected";
 
 const BY_CODE: Readonly<Record<string, AuthErrorKey>> = {
@@ -20,6 +21,7 @@ const BY_CODE: Readonly<Record<string, AuthErrorKey>> = {
   INVALID_TOKEN: "resetLinkInvalid",
   USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "alreadyRegistered",
   USER_ALREADY_EXISTS: "alreadyRegistered",
+  USER_BLOCKED: "blocked",
 };
 
 export function authErrorKey(status: number, body: unknown): AuthErrorKey {
