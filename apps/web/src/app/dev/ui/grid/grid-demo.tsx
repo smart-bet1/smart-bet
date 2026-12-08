@@ -4,6 +4,7 @@ import { compareDecimal, isOddsInPrefixRange, parseOddsPrefix } from "@smart-bet
 import type { FeedbackFilters } from "@smart-bet/contracts";
 import {
   DataGrid,
+  type DataGridCellTone,
   type DataGridColumn,
   type DataGridFilterValues,
   type DataGridPagination,
@@ -235,6 +236,51 @@ function DemoGrid({
 
 export type GridDemoMode = "all" | "plain" | "virtual";
 
+type ToneRow = { tone: DataGridCellTone | "default"; value: string };
+const TONE_ROWS: readonly ToneRow[] = [
+  { tone: "default", value: "2.10" },
+  { tone: "win", value: "2.10" },
+  { tone: "positive", value: "+12.40" },
+  { tone: "negative", value: "-12.40" },
+  { tone: "half-win", value: "2.10" },
+  { tone: "half-loss", value: "2.10" },
+  { tone: "void", value: "2.10" },
+];
+
+function ToneDemo({ density }: { density: Density }) {
+  const t = useTranslations("DevUiGridPage");
+  const labels = useDataGridLabels();
+  const columns = useMemo(
+    (): readonly DataGridColumn<ToneRow>[] => [
+      {
+        id: "state",
+        header: t("tones.state"),
+        value: (row) => t(`tones.${row.tone}`),
+        width: 260,
+      },
+      {
+        id: "value",
+        header: t("tones.value"),
+        value: (row) => row.value,
+        numeric: true,
+        tone: (row) => (row.tone === "default" ? undefined : row.tone),
+        width: 180,
+      },
+    ],
+    [t],
+  );
+  return (
+    <DataGrid
+      label={t("tones.title")}
+      labels={labels}
+      columns={columns}
+      rows={TONE_ROWS}
+      getRowId={(row) => row.tone}
+      density={density}
+    />
+  );
+}
+
 export function GridDemo({ mode }: { mode: GridDemoMode }) {
   const t = useTranslations("DevUiGridPage");
   const tGrid = useTranslations("DataGrid");
@@ -273,11 +319,13 @@ export function GridDemo({ mode }: { mode: GridDemoMode }) {
           className={`${theme} flex flex-col gap-4 rounded-lg border border-border bg-background p-4 text-foreground`}
         >
           <h2 className="font-semibold text-lg">{t(theme)}</h2>
+          <p className="text-muted-foreground text-sm">{t("tones.note")}</p>
           {(["compact", "comfortable"] as const).map((density) => (
             <div key={density} className="flex flex-col gap-2">
               <h3 className="font-medium text-muted-foreground text-sm">
                 {tGrid(`density.${density}`)}
               </h3>
+              <ToneDemo density={density} />
               <DemoGrid rows={SMALL_ROWS} density={density} paged />
             </div>
           ))}

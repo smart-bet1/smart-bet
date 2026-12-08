@@ -58,7 +58,7 @@ export type {
 
 export type DataGridSorting = SortingState;
 export type DataGridPagination = PaginationState;
-export type DataGridCellTone = "win" | "positive" | "negative";
+export type DataGridCellTone = "win" | "positive" | "negative" | "half-win" | "half-loss" | "void";
 
 export type DataGridColumn<TRow> = {
   id: string;
@@ -468,12 +468,14 @@ const GridRow = memo(function GridRow<TRow extends RowData>({
       {row.getAllCells().map((cell) => {
         const column = columnsById.get(cell.column.id);
         const numeric = column?.numeric ?? false;
+        const tone = column?.tone?.(row.original);
         return (
           <td
             key={cell.id}
+            data-tone={tone}
             title={numeric ? column?.value(row.original) : undefined}
             className={cn(
-              tableCellVariants({ tone: column?.tone?.(row.original), numeric }),
+              tableCellVariants({ tone, numeric }),
               "border-border border-b",
               numeric ? "overflow-hidden text-clip" : "truncate",
               CELL,

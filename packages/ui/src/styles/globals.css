@@ -46,6 +46,12 @@
   --color-row-current-foreground: var(--row-current-foreground);
   --color-win: var(--win);
   --color-win-foreground: var(--win-foreground);
+  --color-half-win: var(--half-win);
+  --color-half-win-foreground: var(--half-win-foreground);
+  --color-half-loss: var(--half-loss);
+  --color-half-loss-foreground: var(--half-loss-foreground);
+  --color-void: var(--void);
+  --color-void-foreground: var(--void-foreground);
   --color-positive: var(--positive);
   --color-negative: var(--negative);
   --color-warning: var(--warning);
@@ -92,6 +98,12 @@
   --row-current-foreground: #09090b;
   --win: #15803d;
   --win-foreground: #ffffff;
+  --half-win: #dcfce7;
+  --half-win-foreground: #166534;
+  --half-loss: #fee2e2;
+  --half-loss-foreground: #991b1b;
+  --void: #e4e4e7;
+  --void-foreground: #3f3f46;
   --positive: #15803d;
   --negative: #b91c1c;
   --warning: #fef3c7;
@@ -129,6 +141,12 @@
   --row-current-foreground: #fafafa;
   --win: #15803d;
   --win-foreground: #ffffff;
+  --half-win: #052e16;
+  --half-win-foreground: #86efac;
+  --half-loss: #450a0a;
+  --half-loss-foreground: #fca5a5;
+  --void: #27272a;
+  --void-foreground: #d4d4d8;
   --positive: #4ade80;
   --negative: #f87171;
   --warning: #451a03;
