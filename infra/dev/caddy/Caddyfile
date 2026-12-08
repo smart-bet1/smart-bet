@@ -1,5 +1,13 @@
 # The public edge of the dev stand: HTTPS with Let's Encrypt certificates, basic auth for the
 # whole team, and the client's address for the apps' rate limits.
+{
+	servers {
+		# HTTP/3 early data has no verified client address ({remote_host} is empty), so web and
+		# admin would get no X-Real-IP; it can also be replayed, sign-in POSTs included.
+		0rtt off
+	}
+}
+
 (app) {
 	basic_auth {
 		{$BASIC_AUTH_USER} {$BASIC_AUTH_HASH}
