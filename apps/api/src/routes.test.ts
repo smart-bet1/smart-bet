@@ -60,7 +60,8 @@ describe("route policies", () => {
     ["POST", "/api/admin/users/:id/access", "users.manageAccess"],
     ["POST", "/api/admin/users/:id/block", "users.block"],
     ["POST", "/api/admin/users/:id/unblock", "users.block"],
-  ])("%s %s of the users screen needs %s", (method, path, permission) => {
+    ["GET", "/api/admin/audit", "audit.read"],
+  ])("%s %s of the admin area needs %s", (method, path, permission) => {
     const { app } = createTestApp({ databaseUrl: "postgres://none@localhost:1/none" });
     const route = app.routes.find(
       (r) => r.method === method && r.path === path && routePolicy(r.handler),
