@@ -20,10 +20,18 @@ const { requireActiveAccount } = await import("./session.ts");
 const session = { user: { email: "ann@example.com" } };
 
 /** Answers the API's session and entitlements calls. */
-const api = (answers: { session: unknown; data?: boolean; entitlementsStatus?: number }) =>
+const api = (answers: {
+  session: unknown;
+  data?: boolean;
+  entitlementsStatus?: number;
+  sessionStatus?: number;
+}) =>
   vi.fn(async (url: URL | RequestInfo) => {
     const path = new URL(String(url)).pathname;
-    if (path === "/api/auth/get-session") return Response.json(answers.session);
+    if (path === "/api/auth/get-session")
+      return answers.sessionStatus
+        ? new Response(null, { status: answers.sessionStatus })
+        : Response.json(answers.session);
     // Any other path means the client called the wrong URL.
     if (path !== "/api/me/entitlements") return new Response(null, { status: 404 });
     // The API answers 401 to a cookie it does not know, on every route.
@@ -70,6 +78,15 @@ describe("requireActiveAccount", () => {
       expect(new Headers(init.headers).get("origin")).toBeNull();
     }
   });
+
+  it.each([429, 500])(
+    "shows an error, not sign-in, when the session read answers %i",
+    async (status) => {
+      vi.stubGlobal("fetch", api({ session, data: true, sessionStatus: status }));
+      await expect(requireActiveAccount()).rejects.toThrow(`answered ${status}`);
+      expect(redirect).not.toHaveBeenCalled();
+    },
+  );
 
   it("fails rather than guess when the API cannot answer", async () => {
     vi.stubGlobal("fetch", api({ session, entitlementsStatus: 500 }));
