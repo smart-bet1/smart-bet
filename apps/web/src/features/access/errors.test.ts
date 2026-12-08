@@ -11,6 +11,7 @@ describe("authErrorKey", () => {
     [403, { code: "USER_BLOCKED", message: "Account blocked" }, "blocked"],
     [429, { message: "Too many requests" }, "tooManyRequests"],
     [500, { code: "SOMETHING_NEW" }, "unexpected"],
+    [400, { code: "constructor" }, "unexpected"],
     [502, "not json", "unexpected"],
   ] as const)("%i %j → %s", (status, body, key) => {
     expect(authErrorKey(status, body)).toBe(key);

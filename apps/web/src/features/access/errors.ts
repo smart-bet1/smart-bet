@@ -28,5 +28,5 @@ export function authErrorKey(status: number, body: unknown): AuthErrorKey {
   if (status === 429) return "tooManyRequests";
   const code =
     typeof body === "object" && body !== null && "code" in body ? String(body.code) : undefined;
-  return (code && BY_CODE[code]) || "unexpected";
+  return (code !== undefined && Object.hasOwn(BY_CODE, code) && BY_CODE[code]) || "unexpected";
 }
