@@ -69,6 +69,11 @@ export const tableCellVariants = cva("h-8 whitespace-nowrap px-2 align-middle", 
       default: "",
       // A winning outcome: solid fill so it reads at a glance in a dense grid.
       win: "bg-win font-bold text-win-foreground",
+      "half-win":
+        "bg-half-win font-semibold text-half-win-foreground underline decoration-dashed underline-offset-4",
+      "half-loss":
+        "bg-half-loss font-semibold text-half-loss-foreground underline decoration-dotted underline-offset-4",
+      void: "bg-void text-void-foreground italic",
       positive: "text-positive",
       negative: "text-negative",
     },
