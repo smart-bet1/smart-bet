@@ -18,6 +18,9 @@ export default async function AdminHomePage() {
         <Link href="/audit" className="text-sm underline underline-offset-4">
           {t("auditLink")}
         </Link>
+        <Link href="/feedback" className="text-sm underline underline-offset-4">
+          {t("feedbackLink")}
+        </Link>
       </nav>
       <div className="w-fit">
         <SignOutButton />
