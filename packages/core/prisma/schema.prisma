@@ -136,6 +136,9 @@ model AuditRecord {
   after      Json?
 
   @@index([targetType, targetId])
+  // The admin audit log pages newest first by (at, id) and filters by actor.
+  @@index([at(sort: Desc), id(sort: Desc)])
+  @@index([actorId])
   @@map("audit_record")
 }
 

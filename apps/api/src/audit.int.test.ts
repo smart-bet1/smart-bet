@@ -334,3 +334,13 @@ describe("the audit log stays append-only", () => {
     });
   });
 });
+
+describe("the audit log is indexed for its paging and actor filter", () => {
+  it("has an (at DESC, id DESC) index and an actor_id index", async () => {
+    const rows = await db.$queryRaw<{ indexdef: string }[]>`
+      SELECT indexdef FROM pg_indexes WHERE schemaname = current_schema() AND tablename = 'audit_record'`;
+    const definitions = rows.map((row) => row.indexdef);
+    expect(definitions).toContainEqual(expect.stringContaining("(at DESC, id DESC)"));
+    expect(definitions).toContainEqual(expect.stringContaining("(actor_id)"));
+  });
+});
