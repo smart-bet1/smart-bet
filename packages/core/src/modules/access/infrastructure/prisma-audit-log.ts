@@ -20,9 +20,16 @@ export const createPrismaAuditLog = (db: Db): AuditLog => ({
   list: async ({ filter, cursor, limit }) => {
     const conditions: Prisma.Sql[] = [];
     if (filter.action !== undefined) conditions.push(Prisma.sql`a.action = ${filter.action}`);
-    if (filter.actor)
-      conditions.push(Prisma.sql`(a.actor_id = ${filter.actor.id}
-        OR a.actor_id IN (SELECT u.id FROM "user" u WHERE u.email = ${filter.actor.email}))`);
+    if (filter.actor) {
+      // Resolve the email first: with an OR over a subquery, or an array built from one at run
+      // time, the planner cannot see the IDs and does not use the actor_id index.
+      const byEmail = await db.user.findMany({
+        where: { email: filter.actor.email },
+        select: { id: true },
+      });
+      const actorIds = [filter.actor.id, ...byEmail.map((user) => user.id)];
+      conditions.push(Prisma.sql`a.actor_id = ANY(${actorIds}::text[])`);
+    }
     if (filter.target)
       conditions.push(Prisma.sql`(a.target_id = ${filter.target.id}
         OR (a.target_type = 'user' AND a.target_id IN (
