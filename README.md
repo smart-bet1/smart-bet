@@ -36,6 +36,11 @@ PostgreSQL as a service container. api and worker require `DATABASE_URL` (see `.
 Prisma schema and migrations live in `packages/core/prisma/`; `pnpm install` generates the client.
 api and worker run TypeScript directly on Node 24, with no build step.
 
+On a research instance, `FLAG_ODDS_INGESTION=true` enables the odds worker after the database
+schema is applied. Start it with `pnpm --filter @smart-bet/worker start` and `DATABASE_URL` in the
+environment. The worker queues the last 12 months on startup and refreshes nearby dates hourly.
+See [ADR-010](docs/adr/010-odds-ingestion-pilot.md) for coverage and data semantics.
+
 ## Working with agents
 
 This repo is built agentic-first (see [ADR-001](docs/adr/001-agentic-first-development.md)).

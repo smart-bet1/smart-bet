@@ -184,3 +184,67 @@ model Feedback {
   @@index([authorId])
   @@map("feedback")
 }
+
+// --- Web odds pilot (ADR-010) ---
+model IngestedFixture {
+  id         String                   @id @default(uuid()) @db.Uuid
+  provider   String
+  externalId String                   @map("external_id")
+  captures   IngestedFixtureCapture[]
+
+  @@unique([provider, externalId])
+  @@map("ingested_fixture")
+}
+
+enum OddsCaptureKind {
+  archive
+  refresh
+
+  @@map("odds_capture_kind")
+}
+
+model IngestedFixtureCapture {
+  id          BigInt          @id @default(autoincrement())
+  fixtureId   String          @map("fixture_id") @db.Uuid
+  fixture     IngestedFixture @relation(fields: [fixtureId], references: [id])
+  sourceUrl   String          @map("source_url")
+  competition String
+  fixtureDate DateTime        @map("fixture_date") @db.Date
+  kickoffAt   DateTime?       @map("kickoff_at") @db.Timestamptz(3)
+  homeTeam    String          @map("home_team")
+  awayTeam    String          @map("away_team")
+  homeGoals   Int?            @map("home_goals")
+  awayGoals   Int?            @map("away_goals")
+  captureKind OddsCaptureKind @map("capture_kind")
+  captureKey  String          @map("capture_key")
+  receivedAt  DateTime        @default(now()) @map("received_at") @db.Timestamptz(3)
+  odds        IngestedOdds[]
+
+  @@unique([fixtureId, captureKey])
+  @@index([fixtureId, receivedAt])
+  @@index([competition, fixtureDate])
+  @@map("ingested_fixture_capture")
+}
+
+model IngestedOdds {
+  id        BigInt                 @id @default(autoincrement())
+  captureId BigInt                 @map("capture_id")
+  capture   IngestedFixtureCapture @relation(fields: [captureId], references: [id])
+  market    String
+  line      String
+  selection String
+  price     Decimal                @db.Decimal(9, 4)
+
+  @@unique([captureId, market, line, selection])
+  @@map("ingested_odds")
+}
+
+model IngestedArchiveDay {
+  provider    String
+  fixtureDate DateTime @map("fixture_date") @db.Date
+  fixtures    Int
+  completedAt DateTime @default(now()) @map("completed_at") @db.Timestamptz(3)
+
+  @@id([provider, fixtureDate])
+  @@map("ingested_archive_day")
+}

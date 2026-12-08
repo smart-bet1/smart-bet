@@ -50,6 +50,7 @@ export type JobRunContext = {
   /** Bound to jobId, queue and, when the job came from a request, requestId. */
   log: Logger;
   jobId: string;
+  signal: AbortSignal;
   /** Pass on to `sendJob` when this job enqueues another. */
   requestId?: string;
 };
@@ -84,7 +85,7 @@ export function handleJobs<T extends object>(
         } satisfies LogContext;
         if (requestId !== undefined) jobLog = jobLog.child({ requestId });
         jobLog.info({ retryCount: job.retryCount }, "job started");
-        await handler(payload, { ...context, log: jobLog });
+        await handler(payload, { ...context, log: jobLog, signal: job.signal });
         jobLog.info({ durationMs: elapsed(started) }, "job completed");
         results.push({ id: job.id, status: "completed" });
       } catch (err) {

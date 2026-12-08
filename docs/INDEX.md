@@ -15,6 +15,7 @@ taken. Plans and specs live in Linear, not here (see [AGENTS.md](AGENTS.md)).
    [adr/007-admin-app.md](adr/007-admin-app.md) (the admin app on its own origin); ADR-005 is amended by
    [adr/008-blocked-accounts-and-last-sign-in.md](adr/008-blocked-accounts-and-last-sign-in.md) (blocked accounts, last sign-in) and
    [adr/009-email-provider.md](adr/009-email-provider.md) (email provider, sending in the request)
+   See [adr/010-odds-ingestion-pilot.md](adr/010-odds-ingestion-pilot.md) for the PostgreSQL odds worker.
 4. [../AGENTS.md](../AGENTS.md) — how agents and humans work in this repo
 
 ## Canon map
