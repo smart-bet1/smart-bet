@@ -249,7 +249,12 @@ describe("parseAccessConfig", () => {
 
   it("reads SMTP settings and the subject prefix, in production too", () => {
     expect(
-      parseAccessConfig({ ...production, ...smtp, MAIL_SUBJECT_PREFIX: "[DEV]" }).mail,
+      parseAccessConfig({
+        ...production,
+        ...smtp,
+        MAIL_SUBJECT_PREFIX: "[DEV]",
+        MAIL_FROM_NAME: "Smart Bet",
+      }).mail,
     ).toEqual({
       transport: "smtp",
       subjectPrefix: "[DEV]",
@@ -259,6 +264,7 @@ describe("parseAccessConfig", () => {
         user: "key-id",
         password: "key-secret-value",
         from: "no-reply@notify.example.com",
+        fromName: "Smart Bet",
       },
     });
   });
@@ -273,13 +279,19 @@ describe("parseAccessConfig", () => {
     const { SMTP_HOST: _, ...withoutHost } = smtp;
     let message = "";
     try {
-      dev({ ...withoutHost, SMTP_PORT: "70000", MAIL_FROM: "not-an-address" });
+      dev({
+        ...withoutHost,
+        SMTP_PORT: "70000",
+        MAIL_FROM: "not-an-address",
+        MAIL_FROM_NAME: "Smart Bet\r\nBcc: x@example.com",
+      });
     } catch (error) {
       message = (error as Error).message;
     }
     expect(message).toMatch(/SMTP_HOST: required/);
     expect(message).toMatch(/SMTP_PORT: expected at most 65535/);
     expect(message).toMatch(/MAIL_FROM: expected an email address/);
+    expect(message).toMatch(/MAIL_FROM_NAME: expected a name without/);
     expect(message).not.toContain("key-secret-value");
   });
 

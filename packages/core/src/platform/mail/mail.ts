@@ -70,7 +70,12 @@ export const createSmtpMailer = (
   });
   return {
     send: async ({ to, subject, text }) => {
-      const info = await transport.sendMail({ from: smtp.from, to, subject, text });
+      const info = await transport.sendMail({
+        from: smtp.fromName ? { name: smtp.fromName, address: smtp.from } : smtp.from,
+        to,
+        subject,
+        text,
+      });
       log.info({ messageId: info.messageId }, "mail sent over SMTP");
     },
   };

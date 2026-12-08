@@ -21,6 +21,7 @@ x-api-env: &api-env
   SMTP_USER: ${SMTP_USER:-}
   SMTP_PASSWORD: ${SMTP_PASSWORD:-}
   MAIL_FROM: ${MAIL_FROM:-}
+  MAIL_FROM_NAME: Smart Bet
   WEB_ORIGIN: https://${WEB_HOST:?}
   ADMIN_ORIGIN: https://${ADMIN_HOST:?}
   AUTH_SECRET: ${AUTH_SECRET:?}

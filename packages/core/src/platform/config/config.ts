@@ -57,6 +57,12 @@ const authSchema = {
   SMTP_USER: z.string().optional(),
   SMTP_PASSWORD: z.string().optional(),
   MAIL_FROM: z.email("expected an email address").optional(),
+  // Shown as the sender's name, e.g. "Smart Bet". Optional; nodemailer quotes and encodes it.
+  MAIL_FROM_NAME: z
+    .string()
+    .max(64, "expected at most 64 characters")
+    .regex(/^[^\r\n<>"]+$/, "expected a name without quotes, angle brackets or line breaks")
+    .optional(),
 };
 
 const smtpVariables = [
@@ -139,7 +145,14 @@ export type MailConfig = {
   | { transport: "none" | "log" }
   | {
       transport: "smtp";
-      smtp: { host: string; port: number; user: string; password: string; from: string };
+      smtp: {
+        host: string;
+        port: number;
+        user: string;
+        password: string;
+        from: string;
+        fromName?: string | undefined;
+      };
     }
 );
 
@@ -229,6 +242,7 @@ function mailConfig(values: z.infer<typeof accessSchema>): MailConfig {
       user: SMTP_USER,
       password: SMTP_PASSWORD,
       from: MAIL_FROM,
+      fromName: values.MAIL_FROM_NAME,
     },
   };
 }

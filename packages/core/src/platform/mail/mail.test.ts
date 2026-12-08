@@ -96,15 +96,19 @@ describe("createSmtpMailer", () => {
   });
   afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
-  it("sends the mail from the configured sender with the subject prefix, over STARTTLS", async () => {
+  it("sends the mail from the named sender with the subject prefix, over STARTTLS", async () => {
     const logs = captureLogs("test");
-    const smtp = { transport: "smtp" as const, subjectPrefix: "[DEV]", smtp: settings };
+    const smtp = {
+      transport: "smtp" as const,
+      subjectPrefix: "[DEV]",
+      smtp: { ...settings, fromName: "Smart Bet" },
+    };
     await createMailer(smtp, logs.log, testTls).send(mail);
 
     const last = received.at(-1);
     expect(last?.from).toBe("no-reply@notify.example.com");
     expect(last?.to).toEqual(["a@example.com"]);
-    expect(last?.data).toMatch(/^From: no-reply@notify\.example\.com$/m);
+    expect(last?.data).toMatch(/^From: "?Smart Bet"? <no-reply@notify\.example\.com>$/m);
     expect(last?.data).toMatch(/^Subject: \[DEV\] Invite$/m);
     expect(last?.data).toContain("https://x/invite?token=t");
     expect(JSON.stringify(logs.lines())).not.toContain("token=t");
