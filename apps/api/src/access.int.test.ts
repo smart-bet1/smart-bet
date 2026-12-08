@@ -476,6 +476,20 @@ describe("rate limiting", () => {
     expect(other.status).toBe(401);
   });
 
+  it("does not limit session reads, which web and admin make on every render", async () => {
+    const ip = newIp();
+    const statuses = new Set<number>();
+    // More than the general rule's 100 requests per 10 s from one address.
+    for (let i = 0; i < 150; i++)
+      statuses.add(
+        (await call("/api/auth/get-session", { ip, method: "GET", cookie: userCookie })).status,
+      );
+
+    expect([...statuses]).toEqual([200]);
+    // Not counted at all, so page renders from one address do not queue on one counter row.
+    expect(await db.rateLimit.count({ where: { key: `${ip}|/get-session` } })).toBe(0);
+  });
+
   it("keeps its counters in the database", async () => {
     expect(await db.rateLimit.count()).toBeGreaterThan(0);
   });

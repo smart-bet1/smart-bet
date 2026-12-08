@@ -63,11 +63,28 @@ describe("readSession", () => {
   });
 
   it.each([
-    ["an error status", () => new Response(null, { status: 500 })],
-    ["an answer of another shape", () => Response.json({ user: { id: 1 } })],
-    ["a body that is not JSON", () => new Response("<html>")],
+    ["no session", () => Response.json(null)],
+    ["401", () => new Response(null, { status: 401 })],
   ])("counts %s as signed out", async (_case, response) => {
     vi.stubGlobal("fetch", answering(response));
     expect(await readSession(settings)).toBeNull();
+  });
+
+  it.each([429, 500, 503])("throws on %i instead of counting it as signed out", async (status) => {
+    vi.stubGlobal(
+      "fetch",
+      answering(() => new Response(null, { status })),
+    );
+    await expect(readSession(settings)).rejects.toThrow(
+      `GET /api/auth/get-session answered ${status}`,
+    );
+  });
+
+  it.each([
+    ["an answer of another shape", () => Response.json({ user: { id: 1 } })],
+    ["a body that is not JSON", () => new Response("<html>")],
+  ])("throws on %s", async (_case, response) => {
+    vi.stubGlobal("fetch", answering(response));
+    await expect(readSession(settings)).rejects.toThrow();
   });
 });

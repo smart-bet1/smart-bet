@@ -217,6 +217,9 @@ export function createAuth({
         "/sign-in/*": rule(config.rateLimit.signIn),
         "/sign-up/*": rule(config.rateLimit.signIn),
         "/request-password-reset": rule(config.rateLimit.passwordReset),
+        // Web and admin read the session on every render, and the token already guards it: a
+        // per-IP limit would show users behind one NAT as signed out.
+        "/get-session": false,
       },
     },
     // Rate limits count per client address, read only from the header the frontends set. Never

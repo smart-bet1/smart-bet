@@ -147,6 +147,9 @@ upgrade makes it wrong. Until scoped files exist, rules go here:
   `redact` paths — paths are fixed-depth and case-sensitive, so `user.Email` slips through.
 - Better Auth 1.7 `rateLimit`: set `enabled: true` and `storage: "database"` explicitly, not
   rely on the defaults — it is off outside production and kept in process memory.
+- Better Auth 1.7 `rateLimit`: turn it off for `/get-session` with `customRules` (`false`), not
+  leave it on the general rule — that counts every page render per IP, and a 429 there looks like
+  a signed-out user.
 - Better Auth 1.7 client IP: set `advanced.ipAddress.ipAddressHeaders` to the one header web and
   admin set (`FORWARDED_CLIENT_IP_HEADER`), not the default `x-forwarded-for` — a proxy that
   appends to it leaves several entries, which resolve to no IP, and every client shares one bucket.
