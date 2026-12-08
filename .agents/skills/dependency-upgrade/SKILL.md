@@ -33,9 +33,8 @@ An upgrade is a code change with its own evidence. Never bump a version blind.
 5. **Apply.** Run the official codemod when one exists. Fix remaining usages by hand. Update any
    `Library rules` entry in the nearest `AGENTS.md` that the new version makes wrong, and add one
    for a new pitfall found on the way.
-6. **Verify.** `pnpm install`, then the full gate (`pnpm check` and, once they exist,
-   typecheck/test/build). Exercise the affected
-   feature when tests do not cover it.
+6. **Verify.** `pnpm install`, then `pnpm check`, `pnpm test:integration`,
+   `pnpm build` and `pnpm test:e2e`. Exercise the affected feature when tests do not cover it.
 7. **PR.** Title `chore(deps): upgrade <pkg> to <version>`. Body: version range, breaking changes
    found, what was changed, verification evidence, links to the release notes read.
 

@@ -47,8 +47,8 @@ evidence. Keep both truthful and quiet.
 
 ## 4. Verify
 
-Run the smallest checks that prove each criterion, then the full gate (`pnpm check` and, once
-they exist, typecheck/test/build). Record exactly what ran and its result. Failing or skipped
+Run the smallest checks that prove each criterion, then the local gate `pnpm check`, plus
+`pnpm test:integration`, `pnpm build` or `pnpm test:e2e` when the change can affect them. Record exactly what ran and its result. Failing or skipped
 checks are reported as such.
 
 Independent review, before opening a PR and before pushing a non-trivial update to it, for any

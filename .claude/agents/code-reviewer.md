@@ -70,7 +70,7 @@ ADR together with the ADRs that amend it).
 - **Delivery:** at most 40 changed files (`pnpm check:pr-size`); no unrelated changes bundled in;
   the PR description, when given, says what the diff does and nothing it does not.
 
-Run the checks: `pnpm check`, `pnpm lint`, `pnpm typecheck`, `pnpm boundaries`, `pnpm test`, and
+Run the checks: `pnpm check` (repo checkers, lint, typecheck, boundaries, unit tests), and
 `pnpm test:integration` when the change touches the database and it is reachable. Report each
 failure; say which checks you could not run.
 
