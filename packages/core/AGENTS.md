@@ -12,8 +12,8 @@ point to the ADRs rather than restate them.
 - `pnpm boundaries`: dependency-cruiser checks the layering below.
 - `pnpm db:up`, then `pnpm test:integration`: behaviour against PostgreSQL. Module tests live in
   `apps/api/src/*.int.test.ts`, next to the routes they call; platform tests next to their code.
-- `pnpm db:migrate:new <name>` creates a migration from `prisma/schema.prisma` without applying
-  it; `pnpm db:migrate` applies pending ones. `src/generated/` is Prisma's output: never edit it.
+- `pnpm db:migrate:new <name>` (needs `pnpm db:up`) creates a migration from
+  `prisma/schema.prisma` without applying it; `pnpm db:migrate` applies pending ones. `src/generated/` is Prisma's output: never edit it.
 
 ## Layout
 
@@ -43,7 +43,8 @@ point to the ADRs rather than restate them.
 1. Check that no existing module owns the capability; a module is a business capability, not a
    technical layer (ADR-003 section 2).
 2. Create `domain/`, `application/` (with `ports.ts`), `infrastructure/` and `http/` as needed,
-   and `index.ts` with `createX(deps)` and `export type XClient = X["routes"]`.
+   and `index.ts` with `createX(deps)`, `export type X = ReturnType<typeof createX>` and
+   `export type XClient = X["routes"]`.
 3. Use another module only through its `index.ts`, and take what it gives as a dependency of
    `createX` (e.g. `requirePermission` from access).
 4. Export `createX` and its types from `src/index.ts`.
@@ -64,7 +65,9 @@ point to the ADRs rather than restate them.
    `apps/api/src/routes.test.ts` fails on a route that leaves out a required one.
 4. A route behind a feature flag gets the flag gate from `platform/flags` in the module's
    `http/` (ADR-004 section 3). A cookie-authenticated write gets `sameOriginJson` for its
-   origin: web's, or admin's for `/api/admin/*`.
+   origin: web's, or admin's for `/api/admin/*`. Attach both with
+   `app.use(path, asMiddleware(...))` (`asMiddleware` from access), as the feedback routes do;
+   only the permission and the entitlement go in `createRoute({ middleware })`.
 5. The handler calls one use case and answers a refusal with the one error shape (`ApiError`
    from contracts; `errorResponse` declares it in the route). No rules or queries in the handler.
    An admin action or a change of a user's access writes its audit record in the same
@@ -147,7 +150,7 @@ Format and upkeep: root `AGENTS.md`, "Library Rules".
   `prisma.user`, `prisma.rateLimit` by Better Auth's names.
 - @hono/zod-openapi 1.x: build route apps with `createOpenApiRoutes()` (`platform/http`), not a
   bare `new OpenAPIHono()` — without a `defaultHook` a failed schema answers 400 with the raw
-  ZodError. `biome-plugins/no-bare-openapi-hono.grit` enforces it.
+  ZodError, not our error shape; `biome-plugins/no-bare-openapi-hono.grit` enforces it.
 - @hono/zod-openapi 1.x: mount `OpenAPIHono` sub-apps and put a route's permission and
   entitlement in `createRoute({ middleware })`, not a plain `Hono` or `app.use` — only
   `OpenAPIHono` sub-apps reach the document, and `middleware` runs first, before validation.

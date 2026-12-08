@@ -9,5 +9,10 @@ backend Library Rules live in `packages/core/AGENTS.md`.
   `src/test-access.ts` builds the same app for tests.
 - Module integration tests live here as `src/*.int.test.ts` (`pnpm db:up`, then
   `pnpm test:integration`). `src/routes.test.ts` checks that every route declares its policy.
-- Operator commands (the `package.json` scripts that run `src/<command>.ts`, such as `invite`)
+- Operator commands (the `package.json` scripts that run a file in `src/`, such as `invite`)
   run as `pnpm --filter @smart-bet/api run <name>`.
+
+## Library Rules
+
+Rules for this app live in `packages/core/AGENTS.md`, "Library Rules", with the other backend
+rules.
