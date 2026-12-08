@@ -40,10 +40,13 @@ export function actorOf(record: AuditRecord): Actor {
 export const knownAction = (record: AuditRecord): AuditAction | null =>
   isAuditAction(record.action) ? record.action : null;
 
+const targetTypes = ["user", "invite", "feedback"] as const;
+type TargetType = (typeof targetTypes)[number];
+
 /** What the action was done to: its type, if known, and its email while it exists, or its ID. */
-export function targetOf(record: AuditRecord): { type: "user" | "invite" | null; name: string } {
+export function targetOf(record: AuditRecord): { type: TargetType | null; name: string } {
   const { type, id, email } = record.target;
-  return { type: type === "user" || type === "invite" ? type : null, name: email ?? id };
+  return { type: targetTypes.find((known) => known === type) ?? null, name: email ?? id };
 }
 
 /** Shown for a value that is null or absent on one side. */

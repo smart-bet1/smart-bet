@@ -13,6 +13,7 @@ export const auditActions = [
   "access.ended",
   "user.blocked",
   "user.unblocked",
+  "feedback.status_changed",
 ] as const;
 export type AuditAction = (typeof auditActions)[number];
 

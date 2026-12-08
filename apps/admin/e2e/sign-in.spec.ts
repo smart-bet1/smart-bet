@@ -31,3 +31,10 @@ test("the audit page without a session shows sign-in", async ({ page }) => {
   await expect(page.getByRole("heading", { name: ru.Access.signIn.title })).toBeVisible();
   await expect(page.getByRole("heading", { name: ru.Audit.title, exact: true })).toHaveCount(0);
 });
+
+test("the feedback inbox without a session shows sign-in", async ({ page }) => {
+  await page.goto("/feedback");
+  await expect(page).toHaveURL(/\/sign-in$/);
+  await expect(page.getByRole("heading", { name: ru.Access.signIn.title })).toBeVisible();
+  await expect(page.getByRole("heading", { name: ru.Feedback.title, exact: true })).toHaveCount(0);
+});

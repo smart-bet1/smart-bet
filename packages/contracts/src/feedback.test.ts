@@ -4,7 +4,12 @@ import {
   FEEDBACK_TEXT_MAX_LENGTH,
   FEEDBACK_URL_MAX_LENGTH,
   type FeedbackDraft,
+  feedbackCursor,
+  feedbackCursorSchema,
   feedbackDraftSchema,
+  feedbackQuerySchema,
+  feedbackStatusRequestSchema,
+  isFeedbackPagePath,
   isSecretParam,
   sanitizeFeedbackUrl,
 } from "./feedback.ts";
@@ -163,5 +168,52 @@ describe("feedbackDraftSchema", () => {
   it("accepts no category", () => {
     const input = { ...(draft() as object), category: null };
     expect(feedbackDraftSchema.parse(input).category).toBeNull();
+  });
+});
+
+describe("isFeedbackPagePath", () => {
+  it.each([
+    ["/matches?sport=football", true],
+    ["/", true],
+    ["//evil.example/x", false],
+    ["/\\evil.example", false],
+    ["/\t/evil.example", false],
+    ["https://evil.example/", false],
+    ["javascript:alert(1)", false],
+    ["matches", false],
+  ])("%j → %s", (value, expected) => {
+    expect(isFeedbackPagePath(value)).toBe(expected);
+  });
+});
+
+describe("feedback inbox contracts", () => {
+  const id = "0b9a7f3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
+
+  it("reads back the cursor feedbackCursor wrote", () => {
+    const cursor = feedbackCursor({ createdAt: "2026-12-01T10:00:00.000Z", id });
+    expect(feedbackCursorSchema.parse(cursor)).toEqual({
+      createdAt: new Date("2026-12-01T10:00:00.000Z"),
+      id,
+    });
+    expect(feedbackCursorSchema.safeParse("nonsense").success).toBe(false);
+  });
+
+  it("filters by status and by category, `none` included", () => {
+    expect(feedbackQuerySchema.parse({ status: "in_progress", category: "none" })).toEqual({
+      status: "in_progress",
+      category: "none",
+    });
+    expect(feedbackQuerySchema.safeParse({ status: "closed" }).success).toBe(false);
+    expect(feedbackQuerySchema.safeParse({ limit: "101" }).success).toBe(false);
+  });
+
+  it("takes the status the admin saw and the one to change to, both known", () => {
+    const body = { from: "new", status: "done" };
+    expect(feedbackStatusRequestSchema.parse(body)).toEqual(body);
+    expect(feedbackStatusRequestSchema.safeParse({ status: "done" }).success).toBe(false);
+    expect(feedbackStatusRequestSchema.safeParse({ ...body, status: "closed" }).success).toBe(
+      false,
+    );
+    expect(feedbackStatusRequestSchema.safeParse({ ...body, x: 1 }).success).toBe(false);
   });
 });

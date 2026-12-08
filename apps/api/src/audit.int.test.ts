@@ -6,10 +6,10 @@ import {
   auditPageSchema,
   FORWARDED_CLIENT_IP_HEADER,
 } from "@smart-bet/contracts";
-import type { AccessAuditEntry, AuditEntry } from "@smart-bet/core";
+import type { AccessAuditEntry, AuditEntry, FeedbackAuditEntry } from "@smart-bet/core";
 import { loadConfigOrExit } from "@smart-bet/core/platform/config";
 import { afterAll, describe, expect, it } from "vitest";
-import { ACCESS_UNTIL, ADMIN_ORIGIN, createTestApp } from "./test-access.ts";
+import { ACCESS_UNTIL, ADMIN_ORIGIN, createTestApp, WEB_ORIGIN } from "./test-access.ts";
 
 // The admin audit log: every action written today is readable with its before and after values,
 // filtered and paged, by admins only, and nothing can change or delete a record.
@@ -23,15 +23,15 @@ const newEmail = (prefix = "") => `${prefix}${randomUUID()}@example.com`;
 // Sign-in is rate-limited per client address, so every request speaks from its own.
 const newIp = () => `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 250) + 1).join(".")}`;
 
-type Call = { method?: string; cookie?: string; body?: unknown };
+type Call = { method?: string; cookie?: string; body?: unknown; origin?: string };
 
-const call = (path: string, { method = "POST", cookie, body }: Call = {}) =>
+const call = (path: string, { method = "POST", cookie, body, origin = ADMIN_ORIGIN }: Call = {}) =>
   app.request(path, {
     method,
     headers: {
       "content-type": "application/json",
       [FORWARDED_CLIENT_IP_HEADER]: newIp(),
-      origin: ADMIN_ORIGIN,
+      origin,
       ...(cookie ? { cookie } : {}),
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -114,6 +114,31 @@ await ok(
 await entitlements.changeAccess({ email: seededEmail, change: { kind: "end" } });
 await ok(call(`/api/admin/users/${seeded.id}/block`, { cookie: adminCookie, body: {} }));
 await ok(call(`/api/admin/users/${seeded.id}/unblock`, { cookie: adminCookie, body: {} }));
+// The seeded user reports something from the web app, and an admin works on it.
+const report = await ok(
+  call("/api/feedback", {
+    origin: WEB_ORIGIN,
+    cookie: await signedIn(seededEmail),
+    body: {
+      text: "Не грузится",
+      category: null,
+      context: {
+        url: "/",
+        filters: {},
+        theme: "light",
+        appVersion: "0.0.0",
+        clientTime: "2026-12-07T12:00:00.000Z",
+      },
+    },
+  }),
+  201,
+);
+await ok(
+  call(`/api/admin/feedback/${report.id}/status`, {
+    cookie: adminCookie,
+    body: { from: "new", status: "done" },
+  }),
+);
 
 const get = (query: string, cookie = adminCookie) =>
   call(`/api/admin/audit${query}`, { method: "GET", cookie });
@@ -139,10 +164,11 @@ async function all(query: string, limit = 50) {
 }
 
 const bySeeded = `?target=${encodeURIComponent(seededEmail)}`;
+const byReport = `?target=${report.id}`;
 
 // The actions the modules may write are exactly the contract's list, which the admin area names
 // and filters by: a mismatch either way fails type checking here.
-type Written = AuditEntry["action"] | AccessAuditEntry["action"];
+type Written = AuditEntry["action"] | AccessAuditEntry["action"] | FeedbackAuditEntry["action"];
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 const writtenIsTheContractList: Same<Written, AuditAction> = true;
 
@@ -152,11 +178,11 @@ describe("GET /api/admin/audit", () => {
   });
 
   it("shows a seeded record of every action, with its before and after values", async () => {
-    const records = await all(bySeeded);
+    const records = [...(await all(bySeeded)), ...(await all(byReport))];
     expect([...new Set(records.map((r) => r.action))].sort()).toEqual([...auditActions].sort());
 
     const stored = await db.auditRecord.findMany({
-      where: { targetId: { in: [first.id, second.id, seeded.id] } },
+      where: { targetId: { in: [first.id, second.id, seeded.id, report.id] } },
     });
     expect(records).toHaveLength(stored.length);
     for (const row of stored)
@@ -175,6 +201,13 @@ describe("GET /api/admin/audit", () => {
       expect(actorOf(action)).toEqual({ id: admin.id, email: adminEmail });
     expect(actorOf("invite.used")).toBeNull();
     expect(actorOf("access.ended")).toBeNull();
+    expect((await all(byReport))[0]).toMatchObject({
+      action: "feedback.status_changed",
+      actor: { id: admin.id, email: adminEmail },
+      target: { type: "feedback", id: report.id, email: null },
+      before: { status: "new" },
+      after: { status: "done" },
+    });
   });
 
   it("names each target by its account's or invite's email", async () => {
