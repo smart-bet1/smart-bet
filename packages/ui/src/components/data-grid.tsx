@@ -439,8 +439,8 @@ function PageButton({
   );
 }
 
-// Stands in for the rows scrolled out of view, so the scrollbar matches the full list.
-/** Stands in for the rows above or below the window; nothing when there are none. */
+// Stands in for the rows scrolled out of view, so the scrollbar matches the full list; nothing
+// when there are none.
 function PaddingRow({ height, columnCount }: { height: number; columnCount: number }) {
   if (height <= 0) return null;
   return (
@@ -566,7 +566,8 @@ function useRowWindow({
     };
   }, [enabled, update, scrollRef]);
 
-  return { ...range, update };
+  // The last window outlives a switch to unwindowed rendering; its padding must not.
+  return { ...range, ...(enabled ? {} : { paddingTop: 0, paddingBottom: 0 }), update };
 }
 
 const FILTER_CONTROL = "[data-grid-filter]";
