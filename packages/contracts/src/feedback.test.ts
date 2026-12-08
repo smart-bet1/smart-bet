@@ -207,9 +207,13 @@ describe("feedback inbox contracts", () => {
     expect(feedbackQuerySchema.safeParse({ limit: "101" }).success).toBe(false);
   });
 
-  it("takes exactly one known status to change to", () => {
-    expect(feedbackStatusRequestSchema.parse({ status: "done" })).toEqual({ status: "done" });
-    expect(feedbackStatusRequestSchema.safeParse({ status: "closed" }).success).toBe(false);
-    expect(feedbackStatusRequestSchema.safeParse({ status: "done", x: 1 }).success).toBe(false);
+  it("takes the status the admin saw and the one to change to, both known", () => {
+    const body = { from: "new", status: "done" };
+    expect(feedbackStatusRequestSchema.parse(body)).toEqual(body);
+    expect(feedbackStatusRequestSchema.safeParse({ status: "done" }).success).toBe(false);
+    expect(feedbackStatusRequestSchema.safeParse({ ...body, status: "closed" }).success).toBe(
+      false,
+    );
+    expect(feedbackStatusRequestSchema.safeParse({ ...body, x: 1 }).success).toBe(false);
   });
 });

@@ -136,7 +136,7 @@ const report = await ok(
 await ok(
   call(`/api/admin/feedback/${report.id}/status`, {
     cookie: adminCookie,
-    body: { status: "done" },
+    body: { from: "new", status: "done" },
   }),
 );
 

@@ -124,8 +124,8 @@ const statusRoute = (requirePermission: RequirePermission) =>
       403: errorResponse("Missing permission, or a write from another origin"),
       404: errorResponse("No such report (FEEDBACK_NOT_FOUND), or accounts are off"),
       409: errorResponse(
-        "The report already has this status (FEEDBACK_STATUS_UNCHANGED), or its status changed " +
-          "at the same time (FEEDBACK_STATUS_CONFLICT)",
+        "The report already has this status (FEEDBACK_STATUS_UNCHANGED), or its status is no " +
+          "longer `from` (FEEDBACK_STATUS_CONFLICT)",
       ),
       415: errorResponse("Body is not JSON"),
     },
@@ -202,9 +202,11 @@ export const createFeedbackRoutes = ({
     })
     .openapi(statusRoute(requirePermission), async (c) => {
       try {
+        const { from, status } = c.req.valid("json");
         const changed = await changeStatus({
           id: c.req.valid("param").id,
-          status: c.req.valid("json").status,
+          from,
+          status,
           actorId: c.get("user").id,
         });
         return c.json(changed, 200);

@@ -130,21 +130,25 @@ describe("getFeedbackReport", () => {
 describe("setFeedbackStatus", () => {
   it("posts the status as JSON with the browser's Origin", async () => {
     const fetch = answering(200, { id: ID, status: "done" });
-    const result = await setFeedbackStatus({ id: ID, status: "done" }, depsWith(fetch));
+    const result = await setFeedbackStatus(
+      { id: ID, from: "new", status: "done" },
+      depsWith(fetch),
+    );
     expect(result).toEqual({ ok: true, status: "done" });
 
     const [url, init] = fetch.mock.calls[0] ?? [];
     expect(new URL(String(url)).pathname).toBe(`/api/admin/feedback/${ID}/status`);
     expect(init?.method).toBe("POST");
-    expect(JSON.parse(String(init?.body))).toEqual({ status: "done" });
+    expect(JSON.parse(String(init?.body))).toEqual({ from: "new", status: "done" });
     const headers = new Headers(init?.headers);
     expect(headers.get("origin")).toBe(ADMIN_ORIGIN);
     expect(headers.get("content-type")).toMatch(/^application\/json/);
   });
 
   it.each([
-    { id: ID, status: "closed" },
-    { id: "x", status: "done" },
+    { id: ID, from: "new", status: "closed" },
+    { id: ID, from: "open", status: "done" },
+    { id: "x", from: "new", status: "done" },
   ])("refuses %j without asking the API", async (input) => {
     const fetch = answering(200);
     expect(await setFeedbackStatus(input, depsWith(fetch))).toEqual({
@@ -157,7 +161,7 @@ describe("setFeedbackStatus", () => {
   it("does not send a write without an Origin", async () => {
     const fetch = answering(200);
     const result = await setFeedbackStatus(
-      { id: ID, status: "done" },
+      { id: ID, from: "new", status: "done" },
       depsWith(fetch, { origin: null }),
     );
     expect(result).toEqual({ ok: false, error: "unavailable" });
@@ -170,7 +174,8 @@ describe("setFeedbackStatus", () => {
     [404, "FEEDBACK_NOT_FOUND", "notFound"],
   ])("names a %s %s refusal", async (status, code, error) => {
     const fetch = answering(status, { code, message: "x" });
-    expect(await setFeedbackStatus({ id: ID, status: "done" }, depsWith(fetch))).toEqual({
+    const input = { id: ID, from: "new", status: "done" };
+    expect(await setFeedbackStatus(input, depsWith(fetch))).toEqual({
       ok: false,
       error,
     });

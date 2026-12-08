@@ -126,7 +126,7 @@ export async function listFeedback(search: FeedbackSearch, deps: Deps): Promise<
   // A hand-edited URL is refused here, with the same rules the API applies.
   const checked = feedbackQuerySchema.safeParse(search);
   if (!checked.success) return failed("invalid");
-  // Sent as chosen, apart from the values the check narrowed: the parsed cursor is an object.
+  // The raw cursor is sent, not the parsed one (an object); status and category as narrowed.
   const query = { ...search, status: checked.data.status, category: checked.data.category };
   const { requestId } = deps.request;
   return calling(call, deps.request, "read", async (headers): Promise<ListResult> => {
@@ -155,12 +155,18 @@ export async function getFeedbackReport(id: string, deps: Deps): Promise<ReportR
   });
 }
 
-/** POST /api/admin/feedback/{id}/status: gives the report another status. */
+/**
+ * POST /api/admin/feedback/{id}/status: moves the report from the status the admin saw (`from`)
+ * to another; the API refuses it if the report has moved on since.
+ */
 export async function setFeedbackStatus(
-  input: { id: string; status: string },
+  input: { id: string; from: string; status: string },
   deps: Deps,
 ): Promise<StatusResult> {
-  const checked = feedbackStatusRequestSchema.safeParse({ status: input.status });
+  const checked = feedbackStatusRequestSchema.safeParse({
+    from: input.from,
+    status: input.status,
+  });
   if (!isId(input.id) || !checked.success) return failed("invalid");
   const call = "POST /api/admin/feedback/{id}/status";
   const { requestId } = deps.request;

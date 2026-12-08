@@ -1,6 +1,6 @@
 "use client";
 
-import type { FeedbackReport, FeedbackStatus } from "@smart-bet/contracts";
+import { type FeedbackReport, type FeedbackStatus, feedbackThemes } from "@smart-bet/contracts";
 import { Badge, Button, FormMessage } from "@smart-bet/ui";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -17,7 +17,8 @@ import {
   refreshesAfter,
 } from "./view.ts";
 
-const THEMES = new Set(["light", "dark"]);
+/** A theme the catalogue names; null for any other stored value, which is shown as it is. */
+const themeOf = (theme: string) => feedbackThemes.find((known) => known === theme) ?? null;
 
 function Row({ term, children }: { term: string; children: ReactNode }) {
   return (
@@ -37,7 +38,7 @@ function StatusControl({ report }: { report: FeedbackReport }) {
 
   const move = (status: FeedbackStatus) =>
     startTransition(async () => {
-      const answer = await changeFeedbackStatus(report.id, status).catch(
+      const answer = await changeFeedbackStatus(report.id, report.status, status).catch(
         (): StatusResult => ({ ok: false, error: "unavailable" }),
       );
       setResult(answer);
@@ -83,6 +84,7 @@ function StatusControl({ report }: { report: FeedbackReport }) {
 export function FeedbackReportView({ report }: { report: FeedbackReport }) {
   const t = useTranslations("Feedback");
   const { context } = report;
+  const theme = themeOf(context.theme);
   const author = authorOf(report);
   const link = pageLinkOf(report);
   return (
@@ -130,11 +132,7 @@ export function FeedbackReportView({ report }: { report: FeedbackReport }) {
               {filtersText(report)}
             </pre>
           </Row>
-          <Row term={t("report.theme")}>
-            {THEMES.has(context.theme)
-              ? t(`report.themes.${context.theme as "light" | "dark"}`)
-              : context.theme}
-          </Row>
+          <Row term={t("report.theme")}>{theme ? t(`report.themes.${theme}`) : context.theme}</Row>
           <Row term={t("report.appVersion")}>
             <code>{context.appVersion}</code>
           </Row>

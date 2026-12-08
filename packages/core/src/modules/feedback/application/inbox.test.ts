@@ -63,6 +63,13 @@ describe("webLinkOf", () => {
   ])("never links a stored %j anywhere else", (url) => {
     expect(webLinkOf(WEB, url)).toBeNull();
   });
+
+  it.each([
+    ["/%2F%2Fevil.example", "https://smartbet.example/%2F%2Fevil.example"],
+    ["/..//evil.example", "https://smartbet.example//evil.example"],
+  ])("keeps %j a path on the web origin", (url, link) => {
+    expect(webLinkOf(WEB, url)).toBe(link);
+  });
 });
 
 describe("listFeedback", () => {
@@ -96,7 +103,8 @@ describe("changeFeedbackStatus", () => {
     ["new", "done"],
   ] as const)("moves %s to %s and audits it", async (from, to) => {
     const { store, audit } = memoryStore([report({ status: from })]);
-    const changed = await changeFeedbackStatus({ store }, { id: "f1", status: to, actorId: "a1" });
+    const input = { id: "f1", from, status: to, actorId: "a1" };
+    const changed = await changeFeedbackStatus({ store }, input);
     expect(changed).toEqual({ id: "f1", status: to });
     expect(audit).toEqual([
       {
@@ -111,12 +119,20 @@ describe("changeFeedbackStatus", () => {
   });
 
   it.each([
-    ["the status it already has", [report({ status: "done" })], "done", {}, "unchanged"],
-    ["an unknown report", [], "done", {}, "notFound"],
-    ["a change that lost a race", [report()], "done", { loseRace: true }, "conflict"],
-  ] as const)("refuses %s, writing nothing", async (_, rows, status, options, problem) => {
+    ["the status it already has", [report({ status: "done" })], "new", "done", {}, "unchanged"],
+    ["an unknown report", [], "new", "done", {}, "notFound"],
+    [
+      "a change from a stale page",
+      [report({ status: "in_progress" })],
+      "new",
+      "done",
+      {},
+      "conflict",
+    ],
+    ["a change that lost a race", [report()], "new", "done", { loseRace: true }, "conflict"],
+  ] as const)("refuses %s, writing nothing", async (_, rows, from, status, options, problem) => {
     const { store, audit } = memoryStore([...rows], options);
-    const change = changeFeedbackStatus({ store }, { id: "f1", status, actorId: "a1" });
+    const change = changeFeedbackStatus({ store }, { id: "f1", from, status, actorId: "a1" });
     await expect(change).rejects.toThrow(FeedbackStatusRefused);
     await expect(change).rejects.toMatchObject({ problem });
     expect(audit).toEqual([]);

@@ -272,8 +272,14 @@ export const feedbackPageSchema = z.object({
 });
 export type FeedbackPage = z.infer<typeof feedbackPageSchema>;
 
-/** Body of POST /api/admin/feedback/{id}/status. */
-export const feedbackStatusRequestSchema = z.strictObject({ status: z.enum(feedbackStatuses) });
+/**
+ * Body of POST /api/admin/feedback/{id}/status: the status the admin saw (`from`) and the one to
+ * set. A report whose status is no longer `from` is refused, so a stale page changes nothing.
+ */
+export const feedbackStatusRequestSchema = z.strictObject({
+  from: z.enum(feedbackStatuses),
+  status: z.enum(feedbackStatuses),
+});
 export type FeedbackStatusRequest = z.infer<typeof feedbackStatusRequestSchema>;
 
 /** Response of POST /api/admin/feedback/{id}/status: the stored status. */

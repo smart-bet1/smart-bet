@@ -79,6 +79,10 @@ describe("a feedback report", () => {
     expect(html).toContain(Feedback.report.noLink);
   });
 
+  it("shows a theme the catalogue does not name as stored", () => {
+    expect(render({ context: { ...base.context, theme: "sepia" } })).toContain(">sepia<");
+  });
+
   it("marks a context that was cut", () => {
     expect(render({ context: { ...base.context, truncated: true } })).toContain(
       Feedback.report.truncated,

@@ -4,8 +4,10 @@ import type { NewFeedback } from "../domain/feedback.ts";
 // Interfaces this module's use cases need; infrastructure/ implements them.
 
 /** A stored report as the admin inbox reads it, with its author's current email. */
-export type FeedbackListing = Omit<NewFeedback, "clientTime"> & {
+export type FeedbackListing = Omit<NewFeedback, "clientTime" | "theme"> & {
   id: string;
+  /** As stored: an unknown value is shown as it is rather than failing the inbox. */
+  theme: string;
   status: FeedbackStatus;
   /** The author's email; null when the account no longer exists. */
   authorEmail: string | null;

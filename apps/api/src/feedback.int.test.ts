@@ -264,8 +264,13 @@ async function walk(query: string, ids: string[], limit = 50) {
   return seen;
 }
 
-const setStatus = (id: string, status: unknown, cookie = admin.cookie, origin = ADMIN_ORIGIN) =>
-  call(`/api/admin/feedback/${id}/status`, { cookie, origin, body: { status } });
+const setStatus = (
+  id: string,
+  from: unknown,
+  status: unknown,
+  cookie = admin.cookie,
+  origin = ADMIN_ORIGIN,
+) => call(`/api/admin/feedback/${id}/status`, { cookie, origin, body: { from, status } });
 
 const auditOf = (id: string) =>
   db.auditRecord.findMany({
@@ -287,7 +292,7 @@ describe("the admin feedback inbox", () => {
   it("filters by status and by category, a report without one included", async () => {
     const idea = await sent(user.cookie, { category: "idea" });
     const none = await sent(user.cookie, { category: null });
-    expect((await setStatus(idea, "in_progress")).status).toBe(200);
+    expect((await setStatus(idea, "new", "in_progress")).status).toBe(200);
 
     const inProgress = await walk("&status=in_progress", [idea]);
     expect(inProgress.map((report) => report.id)).toContain(idea);
@@ -350,6 +355,17 @@ describe("the admin feedback inbox", () => {
     expect(report.context).toMatchObject({ url, webUrl: null });
   });
 
+  it("returns a stored theme it does not know as it is, in the list and the report", async () => {
+    const { id } = await db.feedback.create({
+      data: { ...storedRow(), theme: "sepia" },
+      select: { id: true },
+    });
+    const listed = await walk("", [id]);
+    expect(listed.find((report) => report.id === id)?.context.theme).toBe("sepia");
+    const report = feedbackReportSchema.parse(await (await read(`/${id}`)).json());
+    expect(report.context.theme).toBe("sepia");
+  });
+
   it("shows the raw author ID once the account is gone", async () => {
     const authorId = randomUUID();
     const { id } = await db.feedback.create({
@@ -380,7 +396,7 @@ describe("the admin feedback inbox", () => {
 describe("changing a report's status", () => {
   it("stores the change and audits it with the actor, before and after", async () => {
     const id = await sent(user.cookie);
-    const res = await setStatus(id, "in_progress");
+    const res = await setStatus(id, "new", "in_progress");
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ id, status: "in_progress" });
     expect((await stored(id)).status).toBe("in_progress");
@@ -398,8 +414,11 @@ describe("changing a report's status", () => {
 
   it("moves in any direction, reopening a done report included", async () => {
     const id = await sent(user.cookie);
-    for (const status of ["done", "new", "in_progress", "new"])
-      expect((await setStatus(id, status)).status).toBe(200);
+    let from = "new";
+    for (const status of ["done", "new", "in_progress", "new"]) {
+      expect((await setStatus(id, from, status)).status).toBe(200);
+      from = status;
+    }
     expect((await auditOf(id)).map((record) => record.after)).toEqual([
       { status: "done" },
       { status: "new" },
@@ -408,26 +427,38 @@ describe("changing a report's status", () => {
     ]);
   });
 
+  it("refuses a change made from a stale page with 409, writing nothing", async () => {
+    const id = await sent(user.cookie);
+    const other = await signedIn("admin");
+    // Another admin moves the report while the first still sees it as new.
+    expect((await setStatus(id, "new", "in_progress", other.cookie)).status).toBe(200);
+    const res = await setStatus(id, "new", "done");
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "FEEDBACK_STATUS_CONFLICT" });
+    expect((await stored(id)).status).toBe("in_progress");
+    expect((await auditOf(id)).map((record) => record.actorId)).toEqual([other.id]);
+  });
+
   it("refuses the status the report already has with 409, writing nothing", async () => {
     const id = await sent(user.cookie);
-    const res = await setStatus(id, "new");
+    const res = await setStatus(id, "new", "new");
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ code: "FEEDBACK_STATUS_UNCHANGED" });
     expect(await auditOf(id)).toEqual([]);
   });
 
   it("answers 404 for an unknown report and 400 for an unknown status", async () => {
-    const missing = await setStatus(randomUUID(), "done");
+    const missing = await setStatus(randomUUID(), "new", "done");
     expect(missing.status).toBe(404);
     expect(await missing.json()).toMatchObject({ code: "FEEDBACK_NOT_FOUND" });
     const id = await sent(user.cookie);
-    expect((await setStatus(id, "closed")).status).toBe(400);
+    expect((await setStatus(id, "new", "closed")).status).toBe(400);
     expect((await stored(id)).status).toBe("new");
   });
 
   it("is refused from the web origin", async () => {
     const id = await sent(user.cookie);
-    expect((await setStatus(id, "done", admin.cookie, WEB_ORIGIN)).status).toBe(403);
+    expect((await setStatus(id, "new", "done", admin.cookie, WEB_ORIGIN)).status).toBe(403);
     expect((await stored(id)).status).toBe("new");
   });
 
@@ -456,7 +487,7 @@ describe("changing a report's status", () => {
 
     it("keeps the old status", async () => {
       const id = await sent(user.cookie, { text: `rollback-${randomUUID()}` });
-      expect((await setStatus(id, "done")).status).toBe(500);
+      expect((await setStatus(id, "new", "done")).status).toBe(500);
       expect((await stored(id)).status).toBe("new");
     });
   });
@@ -470,7 +501,7 @@ describe("only admins reach the inbox", () => {
   ])(
     "%s /api/admin/feedback%s answers 403 to a user and 401 without a session",
     async (method, path) => {
-      const body = method === "POST" ? { status: "done" } : undefined;
+      const body = method === "POST" ? { from: "new", status: "done" } : undefined;
       const asUser = await call(`/api/admin/feedback${path}`, {
         method,
         cookie: user.cookie,

@@ -61,7 +61,7 @@ export class FeedbackStatusRefused extends Error {
       {
         notFound: "No feedback report has this ID",
         unchanged: "The report already has this status",
-        conflict: "The report's status changed at the same time; read it again",
+        conflict: "The report's status changed since it was read; read it again",
       }[problem],
     );
     this.problem = problem;
@@ -69,23 +69,25 @@ export class FeedbackStatusRefused extends Error {
 }
 
 /**
- * Admin use case: gives a report a new status, from any status to any other, with an audit
- * record in the same transaction. Throws FeedbackStatusRefused, writing nothing, when the report
- * does not exist, already has the status, or changed meanwhile.
+ * Admin use case: moves a report from the status the admin saw (`from`) to another, in any
+ * direction, with an audit record in the same transaction. Throws FeedbackStatusRefused, writing
+ * nothing, when the report does not exist, already has the status, or is no longer at `from`.
  */
 export async function changeFeedbackStatus(
   deps: Pick<InboxDeps, "store">,
-  input: { id: string; status: FeedbackStatus; actorId: string },
+  input: { id: string; from: FeedbackStatus; status: FeedbackStatus; actorId: string },
 ): Promise<{ id: string; status: FeedbackStatus }> {
   const report = await deps.store.findById(input.id);
   if (!report) throw new FeedbackStatusRefused("notFound");
   if (report.status === input.status) throw new FeedbackStatusRefused("unchanged");
-  const changed = await deps.store.setStatus(report.id, report.status, input.status, {
+  // The admin decided on a page that showed `from`; a change since then makes it stale.
+  if (report.status !== input.from) throw new FeedbackStatusRefused("conflict");
+  const changed = await deps.store.setStatus(report.id, input.from, input.status, {
     actorId: input.actorId,
     action: "feedback.status_changed",
     targetType: "feedback",
     targetId: report.id,
-    before: { status: report.status },
+    before: { status: input.from },
     after: { status: input.status },
   });
   if (!changed) throw new FeedbackStatusRefused("conflict");

@@ -8,7 +8,12 @@ import { type StatusResult, setFeedbackStatus } from "./api.ts";
 // same-origin request, and the admin server calls the API with the admin's cookie and Origin.
 // The API checks the route's own permission, so the action needs no admin check of its own.
 
-export async function changeFeedbackStatus(id: string, status: string): Promise<StatusResult> {
+/** Moves the report from the status the page showed (`from`) to `status`. */
+export async function changeFeedbackStatus(
+  id: string,
+  from: string,
+  status: string,
+): Promise<StatusResult> {
   const { apiUrl, clientIp } = adminConfig();
-  return setFeedbackStatus({ id, status }, { apiUrl, request: await apiRequest(clientIp) });
+  return setFeedbackStatus({ id, from, status }, { apiUrl, request: await apiRequest(clientIp) });
 }

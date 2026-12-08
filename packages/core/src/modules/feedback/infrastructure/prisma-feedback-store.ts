@@ -1,4 +1,3 @@
-import { feedbackThemes } from "@smart-bet/contracts";
 import type { Prisma } from "../../../generated/prisma/client.ts";
 import type { Db } from "../../../platform/db/index.ts";
 import type { FeedbackListing, FeedbackStore } from "../application/ports.ts";
@@ -29,12 +28,6 @@ function filtersOf(row: Row): FeedbackListing["filters"] {
   throw new Error(`Feedback ${row.id} holds a filter state that is not a JSON object`);
 }
 
-function themeOf(row: Row): FeedbackListing["theme"] {
-  const theme = feedbackThemes.find((known) => known === row.theme);
-  if (!theme) throw new Error(`Feedback ${row.id} holds an unknown theme`);
-  return theme;
-}
-
 /** The rows with their authors' current emails: the author is a plain ID, not a foreign key. */
 async function withAuthors(db: Db, rows: Row[]): Promise<FeedbackListing[]> {
   const authors = await db.user.findMany({
@@ -45,7 +38,6 @@ async function withAuthors(db: Db, rows: Row[]): Promise<FeedbackListing[]> {
   return rows.map((row) => ({
     ...row,
     filters: filtersOf(row),
-    theme: themeOf(row),
     authorEmail: emails.get(row.authorId) ?? null,
   }));
 }
