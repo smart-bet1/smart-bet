@@ -108,11 +108,16 @@ describe("createSmtpMailer", () => {
     const last = received.at(-1);
     expect(last?.from).toBe("no-reply@notify.example.com");
     expect(last?.to).toEqual(["a@example.com"]);
-    expect(last?.data).toMatch(/^From: "?Smart Bet"? <no-reply@notify\.example\.com>$/m);
+    expect(last?.data).toMatch(/^From: Smart Bet <no-reply@notify\.example\.com>$/m);
     expect(last?.data).toMatch(/^Subject: \[DEV\] Invite$/m);
     expect(last?.data).toContain("https://x/invite?token=t");
     expect(JSON.stringify(logs.lines())).not.toContain("token=t");
     expect(JSON.stringify(logs.lines())).not.toContain("a@example.com");
+  });
+
+  it("sends from the bare address when no sender name is set", async () => {
+    await createSmtpMailer(settings, captureLogs("test").log, testTls).send(mail);
+    expect(received.at(-1)?.data).toMatch(/^From: no-reply@notify\.example\.com$/m);
   });
 
   it("fails the send when the server refuses the credentials", async () => {

@@ -61,7 +61,10 @@ const authSchema = {
   MAIL_FROM_NAME: z
     .string()
     .max(64, "expected at most 64 characters")
-    .regex(/^[^\r\n<>"]+$/, "expected a name without quotes, angle brackets or line breaks")
+    .regex(
+      /^[^\r\n<>"]*[^\s<>"][^\r\n<>"]*$/,
+      "expected a name without quotes, angle brackets or line breaks",
+    )
     .optional(),
 };
 
