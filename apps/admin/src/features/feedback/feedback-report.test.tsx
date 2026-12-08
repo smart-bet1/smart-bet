@@ -1,4 +1,5 @@
 import type { FeedbackReport } from "@smart-bet/contracts";
+import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import messages from "../../../messages/ru.json" with { type: "json" };
@@ -19,7 +20,15 @@ vi.mock("next-intl", async (original) => ({
   useTranslations: lookup,
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
-vi.mock("./actions.ts", () => ({ changeFeedbackStatus: vi.fn() }));
+const changeFeedbackStatus = vi.hoisted(() => vi.fn());
+vi.mock("./actions.ts", () => ({ changeFeedbackStatus }));
+// No DOM in unit tests: state is fixed and a transition runs its work at once, so the component
+// can be called outside React and a click driven through the button's handler.
+vi.mock("react", async (original) => ({
+  ...(await original<typeof import("react")>()),
+  useTransition: () => [false, (work: () => unknown) => void work()],
+  useState: <T,>(initial: T) => [initial, () => {}],
+}));
 
 const { FeedbackReportView } = await import("./feedback-report.tsx");
 const { Feedback } = messages;
@@ -101,5 +110,45 @@ describe("a feedback report", () => {
     for (const status of ["new", "in_progress"] as const)
       expect(html).toContain(`Перевести в «${Feedback.statuses[status]}»`);
     expect(html).not.toContain(`Перевести в «${Feedback.statuses.done}»`);
+  });
+});
+
+type Props = { children?: ReactNode; onClick?: () => void };
+
+/** Every element of the tree, function components rendered by calling them. */
+function elements(node: ReactNode): ReactElement<Props>[] {
+  if (Array.isArray(node)) return node.flatMap(elements);
+  if (!isValidElement<Props>(node)) return [];
+  const { type, props } = node;
+  if (typeof type === "function" && !("prototype" in type && type.prototype?.render)) {
+    const rendered = (type as (p: Props) => ReactNode)(props);
+    return [node, ...elements(rendered)];
+  }
+  return [node, ...elements(props.children)];
+}
+
+const textOf = (node: ReactNode): string =>
+  Array.isArray(node)
+    ? node.map(textOf).join("")
+    : isValidElement<Props>(node)
+      ? textOf(node.props.children)
+      : typeof node === "string"
+        ? node
+        : "";
+
+describe("the status control", () => {
+  it("sends the status the page shows with the one asked for", async () => {
+    changeFeedbackStatus.mockReset().mockResolvedValue({ ok: true, status: "done" });
+    const tree = elements(FeedbackReportView({ report: { ...base, status: "new" } }));
+    const move = tree.find(
+      (element) =>
+        element.props.onClick && textOf(element.props.children).includes(Feedback.statuses.done),
+    );
+    expect(move).toBeDefined();
+    move?.props.onClick?.();
+    await vi.waitFor(() =>
+      expect(changeFeedbackStatus).toHaveBeenCalledWith(base.id, "new", "done"),
+    );
+    expect(changeFeedbackStatus).toHaveBeenCalledOnce();
   });
 });

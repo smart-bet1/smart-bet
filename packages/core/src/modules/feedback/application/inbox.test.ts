@@ -119,10 +119,25 @@ describe("changeFeedbackStatus", () => {
   });
 
   it.each([
-    ["the status it already has", [report({ status: "done" })], "new", "done", {}, "unchanged"],
+    [
+      "the status it already has, from a current page",
+      [report({ status: "done" })],
+      "done",
+      "done",
+      {},
+      "unchanged",
+    ],
+    [
+      "a stale page asking for the status the report now has",
+      [report({ status: "done" })],
+      "new",
+      "done",
+      {},
+      "conflict",
+    ],
     ["an unknown report", [], "new", "done", {}, "notFound"],
     [
-      "a change from a stale page",
+      "a stale page asking for another status",
       [report({ status: "in_progress" })],
       "new",
       "done",

@@ -71,7 +71,8 @@ export class FeedbackStatusRefused extends Error {
 /**
  * Admin use case: moves a report from the status the admin saw (`from`) to another, in any
  * direction, with an audit record in the same transaction. Throws FeedbackStatusRefused, writing
- * nothing, when the report does not exist, already has the status, or is no longer at `from`.
+ * nothing: notFound without a report, conflict when it is no longer at `from` (whatever is asked),
+ * unchanged when the page was current and asked for the status it already has.
  */
 export async function changeFeedbackStatus(
   deps: Pick<InboxDeps, "store">,
@@ -79,9 +80,10 @@ export async function changeFeedbackStatus(
 ): Promise<{ id: string; status: FeedbackStatus }> {
   const report = await deps.store.findById(input.id);
   if (!report) throw new FeedbackStatusRefused("notFound");
-  if (report.status === input.status) throw new FeedbackStatusRefused("unchanged");
-  // The admin decided on a page that showed `from`; a change since then makes it stale.
+  // The admin decided on a page that showed `from`; a change since then makes it stale, and that
+  // is the reason given even when the report now has the asked-for status.
   if (report.status !== input.from) throw new FeedbackStatusRefused("conflict");
+  if (report.status === input.status) throw new FeedbackStatusRefused("unchanged");
   const changed = await deps.store.setStatus(report.id, input.from, input.status, {
     actorId: input.actorId,
     action: "feedback.status_changed",

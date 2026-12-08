@@ -435,6 +435,10 @@ describe("changing a report's status", () => {
     const res = await setStatus(id, "new", "done");
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ code: "FEEDBACK_STATUS_CONFLICT" });
+    // Asking for the status it now has is stale too: someone else changed it.
+    const same = await setStatus(id, "new", "in_progress");
+    expect(same.status).toBe(409);
+    expect(await same.json()).toMatchObject({ code: "FEEDBACK_STATUS_CONFLICT" });
     expect((await stored(id)).status).toBe("in_progress");
     expect((await auditOf(id)).map((record) => record.actorId)).toEqual([other.id]);
   });
