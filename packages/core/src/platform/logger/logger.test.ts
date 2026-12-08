@@ -300,22 +300,19 @@ describe("message formatting", () => {
   });
 });
 
-describe("redaction cost", () => {
+// Up to about a second per case when idle; a busy machine must not turn that into a timeout.
+describe("redaction cost", { timeout: 30_000 }, () => {
   const repeatTo = (unit: string, length: number) =>
     unit.repeat(Math.ceil(length / unit.length)).slice(0, length);
-  // Fastest of a few runs, so a GC pause or JIT warm-up does not count.
-  const fastest = (input: string) => {
-    let best = Number.POSITIVE_INFINITY;
-    for (let run = 0; run < 3; run += 1) {
-      const started = performance.now();
-      redactString(input);
-      best = Math.min(best, performance.now() - started);
-    }
-    return best;
+  const timed = (inputs: readonly string[]) => {
+    const started = performance.now();
+    for (const input of inputs) redactString(input);
+    return performance.now() - started;
   };
 
-  // Independent of machine speed: 4x the input takes about 4x the time when linear and 16x when
-  // quadratic. Times under 1 ms are floored to 1 ms so timer noise cannot inflate the ratio.
+  // Same character count on both sides (one 8n string vs eight n strings): linear is about 1x,
+  // quadratic about 8x, so the limit sits at 3. Many alternating samples, fastest of each, so load
+  // slows both sides alike.
   it.each([
     ["a word", "a"],
     ["a hex string", "0123456789abcdef"],
@@ -327,11 +324,16 @@ describe("redaction cost", () => {
     ["schemes without hosts", "(a://:"],
     ["bare pairs", " a="],
   ])("redacts %s in linear time", (_name, unit) => {
-    const n = 50_000;
-    fastest(repeatTo(unit, n));
-    const small = Math.max(fastest(repeatTo(unit, n)), 1);
-    const large = fastest(repeatTo(unit, 4 * n));
-    expect(large / small).toBeLessThan(8);
+    const n = 25_000;
+    const pieces = Array.from({ length: 8 }, () => repeatTo(unit, n));
+    const whole = [repeatTo(unit, 8 * n)];
+    let piecesTime = Number.POSITIVE_INFINITY;
+    let wholeTime = Number.POSITIVE_INFINITY;
+    for (let round = 0; round < 20; round += 1) {
+      piecesTime = Math.min(piecesTime, timed(pieces));
+      wholeTime = Math.min(wholeTime, timed(whole));
+    }
+    expect(wholeTime / piecesTime).toBeLessThan(3);
   });
 });
 
