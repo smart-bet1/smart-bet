@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./ingestion": "./src/modules/ingestion/index.ts",
     "./platform/*": "./src/platform/*/index.ts"
   },
   "scripts": {

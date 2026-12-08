@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@smart-bet/contracts": "workspace:*",
     "@smart-bet/core": "workspace:*"
   }
 }

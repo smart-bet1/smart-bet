@@ -38,7 +38,8 @@ api and worker run TypeScript directly on Node 24, with no build step.
 
 On a research instance, `FLAG_ODDS_INGESTION=true` enables the odds worker after the database
 schema is applied. Start it with `pnpm --filter @smart-bet/worker start` and `DATABASE_URL` in the
-environment. The worker queues the last 12 months on startup and refreshes nearby dates hourly.
+environment. When enabling the flag in Compose, also set `WORKER_MEM_LIMIT=256m`. The worker queues
+the last 12 months on startup and refreshes nearby dates hourly.
 See [ADR-010](docs/adr/010-odds-ingestion-pilot.md) for coverage and data semantics.
 
 ## Working with agents

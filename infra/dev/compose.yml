@@ -78,7 +78,7 @@ services:
   worker:
     image: ${IMAGE_REPO:-ghcr.io/smart-bet1/smart-bet}/server:${IMAGE_TAG:?}
     restart: unless-stopped
-    mem_limit: 128m
+    mem_limit: ${WORKER_MEM_LIMIT:-128m}
     command: ["node", "apps/worker/src/main.ts"]
     environment: *worker-env
     depends_on:

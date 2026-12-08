@@ -5,4 +5,3 @@
 export * from "./modules/access/index.ts";
 export * from "./modules/entitlements/index.ts";
 export * from "./modules/feedback/index.ts";
-export * from "./modules/ingestion/index.ts";

@@ -14,7 +14,7 @@ export async function registerIngestionJobs(
   log: Logger,
   provider: OddsProvider,
   store: IngestionStore,
-  now: () => Date = () => new Date(),
+  { enabled, now = () => new Date() }: { enabled: () => Promise<boolean>; now?: () => Date },
 ) {
   await boss.createQueue(ingestJob.name, {
     policy: "exclusive",
@@ -25,31 +25,33 @@ export async function registerIngestionJobs(
   });
   await boss.createQueue(refreshJob.name, { policy: "exclusive", retryLimit: 4 });
 
-  function enqueue(dates: readonly string[], kind: z.infer<typeof dayPayload>["kind"]) {
-    const jobs: JobInsert<JobData<z.infer<typeof dayPayload>>>[] = dates.map((date) => ({
+  function dayJobs(
+    dates: readonly string[],
+    kind: z.infer<typeof dayPayload>["kind"],
+  ): JobInsert<JobData<z.infer<typeof dayPayload>>>[] {
+    return dates.map((date) => ({
       singletonKey: `${provider.name}:${kind}:${date}`,
       group: { id: provider.name },
       priority: kind === "refresh" ? 10 : 0,
       data: { payload: { date, kind } },
     }));
-    return boss.insert(ingestJob.name, jobs, { returnId: true });
   }
 
   async function refresh() {
+    if (!(await enabled())) return;
     const end = day(now());
-    await enqueue([dayOffset(end, -1), end, dayOffset(end, 1)], "refresh");
-
+    const recent = dayJobs([dayOffset(end, -1), end, dayOffset(end, 1)], "refresh");
     const dates = archiveDates(end);
-    const first = dates[0];
-    if (!first) return;
+    const first = dates[0] ?? end;
     const completed = new Set(await store.completedArchiveDays(provider.name, first, end));
     const remaining = dates.filter((date) => !completed.has(date)).reverse();
-    if (remaining.length === 0) return;
-    const enqueued = await enqueue(remaining, "archive");
-    log.info(
-      { provider: provider.name, start: first, endExclusive: end, enqueued: enqueued?.length ?? 0 },
-      "odds archive jobs queued",
-    );
+    await boss.insert(ingestJob.name, [...recent, ...dayJobs(remaining, "archive")]);
+    if (remaining.length > 0) {
+      log.info(
+        { provider: provider.name, start: first, endExclusive: end, remaining: remaining.length },
+        "odds archive jobs queued",
+      );
+    }
   }
 
   await workJobs(
@@ -57,6 +59,7 @@ export async function registerIngestionJobs(
     log,
     ingestJob,
     async (payload, context) => {
+      if (!(await enabled())) return;
       const { date, kind } = dayPayload.parse(payload);
       const counts = await ingestDay(provider, store, date, kind, context.jobId, context.signal);
       context.log.info(

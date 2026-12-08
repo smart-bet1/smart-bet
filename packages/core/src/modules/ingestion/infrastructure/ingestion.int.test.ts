@@ -1,7 +1,8 @@
+import { randomUUID } from "node:crypto";
+import { PgBoss } from "pg-boss";
 import { expect, it } from "vitest";
 import { loadConfigOrExit } from "../../../platform/config/index.ts";
 import { createDb } from "../../../platform/db/index.ts";
-import { createBoss } from "../../../platform/jobs/index.ts";
 import { createLogger } from "../../../platform/logger/index.ts";
 import type { OddsProvider } from "../application/ingest-day.ts";
 import { archiveDates } from "../domain/observation.ts";
@@ -11,15 +12,15 @@ import { createIngestionStore } from "./prisma-store.ts";
 it("runs both queues, resumes partial archive work, and records receipt time", async () => {
   const { databaseUrl } = loadConfigOrExit();
   const log = createLogger({ service: "ingestion-test", level: "silent" });
-  const boss = createBoss(databaseUrl, log);
+  const boss = new PgBoss({ connectionString: databaseUrl, schedule: false });
   const db = createDb(databaseUrl);
   const store = createIngestionStore(db);
-  const now = new Date("2026-12-08T10:00:00Z");
-  const pendingDate = "2026-10-10";
-  const otherDates = archiveDates("2026-12-08").filter((date) => date !== pendingDate);
+  const now = new Date("2024-12-08T10:00:00Z");
+  const pendingDate = "2024-10-10";
+  const otherDates = archiveDates("2024-12-08").filter((date) => date !== pendingDate);
   let archiveAttempts = 0;
   const provider: OddsProvider = {
-    name: "integration-test",
+    name: `integration-test-${randomUUID()}`,
     async *fixtures(date) {
       const isArchive = date === pendingDate;
       if (isArchive) archiveAttempts += 1;
@@ -44,7 +45,10 @@ it("runs both queues, resumes partial archive work, and records receipt time", a
   await boss.start();
   try {
     const registeredStore = { ...store, completedArchiveDays: async () => otherDates };
-    await registerIngestionJobs(boss, log, provider, registeredStore, () => now);
+    await registerIngestionJobs(boss, log, provider, registeredStore, {
+      now: () => now,
+      enabled: async () => true,
+    });
     expect(await boss.getSchedule("odds-refresh-calendar")).toMatchObject({ cron: "0 * * * *" });
     await expect
       .poll(
