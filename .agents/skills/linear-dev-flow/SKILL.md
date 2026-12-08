@@ -55,10 +55,17 @@ Independent review, before opening a PR and before pushing a non-trivial update 
 change outside `docs/` (agent instructions and skills count):
 
 - Run the `code-reviewer` subagent on the whole diff as a new subagent, not a fork, so it starts
-  without your context. Give it the issue's goal and acceptance criteria, not your own reasoning.
+  without your context. Give it the issue's goal, acceptance criteria and the draft PR
+  description, not your own reasoning.
 - Fix every `blocker`. Fix every `should-fix`, or say in the PR why it is not fixed. Re-run the
   checks, then the reviewer once more. If blockers remain after the second round, stop and ask
   the user.
+- When a review finding is a kind of mistake that recurs (also found on an earlier PR), or that
+  `code-reviewer` missed and a person or bot caught, prevent the repeat in the same PR: a checker
+  or lint rule when it can be decided mechanically, else a Library Rule for a library surprise,
+  else a short bullet in `.claude/agents/code-reviewer.md` that names the kind of mistake, not
+  this instance. If a checker would not fit this PR, add the bullet now and open a follow-up
+  issue for the checker.
 
 Further required reviews before the PR is marked ready:
 
