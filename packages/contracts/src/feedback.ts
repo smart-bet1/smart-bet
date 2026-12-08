@@ -12,7 +12,7 @@ export const FEEDBACK_FILTERS_MAX_LENGTH = 8192;
 export const feedbackCategories = ["bug", "idea", "data"] as const;
 export type FeedbackCategory = (typeof feedbackCategories)[number];
 
-const feedbackThemes = ["light", "dark"] as const;
+export const feedbackThemes = ["light", "dark"] as const;
 
 // Names that carry credentials are never stored, in the query or anywhere in the filter state:
 // equal to a SECRET_NAMES entry or ending in a SECRET_SUFFIXES one, ignoring case, "-" and "_".
@@ -79,17 +79,18 @@ export function sanitizeFeedbackUrl(path: string): string {
   return kept.length > 0 ? `${pathname}?${kept.join("&")}` : pathname;
 }
 
+/**
+ * Whether the value is a path on this site: "//host" or "/\host" would name another one, and
+ * browsers drop tabs and newlines, so "/\t/host" would too; no control characters at all.
+ */
+export const isFeedbackPagePath = (value: string): boolean =>
+  value.startsWith("/") &&
+  !/^.[/\\]/.test(value) &&
+  [...value].every((char) => char.charCodeAt(0) > 0x1f && char.charCodeAt(0) !== 0x7f);
+
 const pagePath = z
   .string()
-  // A path on this site: "//host" or "/\host" would name another one, and browsers drop tabs
-  // and newlines, so "/\t/host" would too; no control characters at all.
-  .refine(
-    (value) =>
-      value.startsWith("/") &&
-      !/^.[/\\]/.test(value) &&
-      [...value].every((char) => char.charCodeAt(0) > 0x1f && char.charCodeAt(0) !== 0x7f),
-    "expected a page path",
-  )
+  .refine(isFeedbackPagePath, "expected a page path")
   .transform(sanitizeFeedbackUrl);
 
 type Json = z.infer<ReturnType<typeof z.json>>;
@@ -199,3 +200,85 @@ export type FeedbackRequest = z.output<typeof feedbackRequestSchema>;
 /** Response of POST /api/feedback: the stored report's ID. */
 export const feedbackResponseSchema = z.object({ id: z.string() });
 export type FeedbackResponse = z.infer<typeof feedbackResponseSchema>;
+
+// --- Admin inbox ---
+
+/** Where the team is with a report; any status may follow any other, reopening included. */
+export const feedbackStatuses = ["new", "in_progress", "done"] as const;
+export type FeedbackStatus = (typeof feedbackStatuses)[number];
+
+/** Category filter of the inbox: a category, or `none` for reports sent without one. */
+export const feedbackCategoryFilters = [...feedbackCategories, "none"] as const;
+export type FeedbackCategoryFilter = (typeof feedbackCategoryFilters)[number];
+
+/** `<createdAt ISO instant>_<report id>` of the last report of a page: the next starts after it. */
+export const feedbackCursorSchema = z
+  .string()
+  .regex(
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z_[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/,
+    "expected a cursor",
+  )
+  .transform((cursor) => {
+    const split = cursor.indexOf("_");
+    return { createdAt: new Date(cursor.slice(0, split)), id: cursor.slice(split + 1) };
+  })
+  .refine(({ createdAt }) => !Number.isNaN(createdAt.getTime()), "expected a cursor");
+
+export const feedbackCursor = (report: { createdAt: string; id: string }): string =>
+  `${report.createdAt}_${report.id}`;
+
+const FEEDBACK_PAGE_MAX = 100;
+export const FEEDBACK_PAGE_DEFAULT = 50;
+
+/** Query of GET /api/admin/feedback: every filter given must match. */
+export const feedbackQuerySchema = z.object({
+  cursor: feedbackCursorSchema.optional(),
+  limit: z.coerce.number().int().min(1).max(FEEDBACK_PAGE_MAX).optional(),
+  status: z.enum(feedbackStatuses).optional(),
+  category: z.enum(feedbackCategoryFilters).optional(),
+});
+
+/** One report as the admin inbox reads it. */
+export const feedbackReportSchema = z.object({
+  id: z.uuid(),
+  /** When the API stored it. */
+  createdAt: z.iso.datetime(),
+  status: z.enum(feedbackStatuses),
+  category: z.enum(feedbackCategories).nullable(),
+  text: z.string(),
+  /** The author's current email; null when the account no longer exists. */
+  author: z.object({ id: z.string(), email: z.string().nullable() }),
+  context: z.object({
+    /** As stored: a path with its query, never an origin. */
+    url: z.string(),
+    /** The stored URL on the web origin; null when the stored value is not a page path. */
+    webUrl: z.string().nullable(),
+    // Values as stored: z.json() here would send the OpenAPI generator into endless recursion.
+    filters: z.record(z.string(), z.unknown()),
+    theme: z.string(),
+    appVersion: z.string(),
+    /** By the tester's clock, in UTC. */
+    clientTime: z.iso.datetime(),
+    /** The URL or the filter state was cut to fit the limits. */
+    truncated: z.boolean(),
+  }),
+});
+export type FeedbackReport = z.infer<typeof feedbackReportSchema>;
+
+/** Response of GET /api/admin/feedback: newest first; nextCursor is null on the last page. */
+export const feedbackPageSchema = z.object({
+  reports: z.array(feedbackReportSchema),
+  nextCursor: z.string().nullable(),
+});
+export type FeedbackPage = z.infer<typeof feedbackPageSchema>;
+
+/** Body of POST /api/admin/feedback/{id}/status. */
+export const feedbackStatusRequestSchema = z.strictObject({ status: z.enum(feedbackStatuses) });
+export type FeedbackStatusRequest = z.infer<typeof feedbackStatusRequestSchema>;
+
+/** Response of POST /api/admin/feedback/{id}/status: the stored status. */
+export const feedbackStatusResponseSchema = z.object({
+  id: z.uuid(),
+  status: z.enum(feedbackStatuses),
+});
+export type FeedbackStatusResponse = z.infer<typeof feedbackStatusResponseSchema>;

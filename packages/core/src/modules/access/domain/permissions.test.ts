@@ -12,6 +12,8 @@ describe("hasPermission", () => {
     "users.manageAccess",
     "users.block",
     "audit.read",
+    "feedback.read",
+    "feedback.manage",
   ] as const)("does not give a user %s", (permission) => {
     expect(hasPermission("user", permission)).toBe(false);
   });

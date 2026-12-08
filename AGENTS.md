@@ -181,6 +181,9 @@ upgrade makes it wrong. Until scoped files exist, rules go here:
 - @hono/zod-openapi 1.x: mount `OpenAPIHono` sub-apps and put a route's permission and
   entitlement in `createRoute({ middleware })`, not a plain `Hono` or `app.use` — only
   `OpenAPIHono` sub-apps reach the document, and `middleware` runs first, before validation.
+- @hono/zod-openapi 1.x: describe free-form JSON in a response schema with `z.unknown()`, not
+  `z.json()` — the OpenAPI generator recurses into `z.json()` until the stack overflows, and
+  `/openapi.json` answers 500.
 
 ## Domain Principles
 

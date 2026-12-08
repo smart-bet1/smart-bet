@@ -27,6 +27,7 @@ const feedback = createFeedback({
   db,
   flags,
   webOrigin: accessConfig.webOrigin,
+  adminOrigin: accessConfig.adminOrigin,
   requirePermission: access.requirePermission,
 });
 const app = createApp({ flags, log, access, entitlements, feedback });

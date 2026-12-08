@@ -99,6 +99,13 @@ const records: AuditRecord[] = [
     before: { blockedAt: "2026-12-08T12:00:00.000Z" },
     after: { blockedAt: null },
   }),
+  record({
+    actor: ADMIN,
+    action: "feedback.status_changed",
+    target: { type: "feedback", id: "0b9a7f3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b", email: null },
+    before: { status: "new" },
+    after: { status: "done" },
+  }),
 ];
 
 /** The grid rows, in order. */
@@ -157,6 +164,8 @@ describe("AuditScreen", () => {
     expect(rowOf("invite.revoked")).toContain("ann@example.com");
     expect(rowOf("user.blocked")).toContain(Audit.targetTypes.user);
     expect(rowOf("user.unblocked")).toContain(">u9<");
+    expect(rowOf("feedback.status_changed")).toContain(Audit.targetTypes.feedback);
+    expect(rowOf("feedback.status_changed")).toContain("0b9a7f3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b");
   });
 
   it("offers no way to change a record", () => {

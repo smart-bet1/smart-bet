@@ -142,6 +142,9 @@ describe("OpenAPI document", () => {
     ["POST /api/admin/users/{id}/unblock", ["200", "400", "401", "403", "404", "409", "415"]],
     ["GET /api/me/entitlements", ["200", "401", "403", "404"]],
     ["POST /api/feedback", ["201", "400", "401", "403", "404", "413", "415"]],
+    ["GET /api/admin/feedback", ["200", "400", "401", "403", "404"]],
+    ["GET /api/admin/feedback/{id}", ["200", "400", "401", "403", "404"]],
+    ["POST /api/admin/feedback/{id}/status", ["200", "400", "401", "403", "404", "409", "415"]],
   ])("declares every status %s can answer", async (key, expected) => {
     expect(statuses(await servedDocument(), key)).toEqual(expected);
   });

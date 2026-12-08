@@ -1,7 +1,7 @@
 import type { FeedbackRequest } from "@smart-bet/contracts";
 import type { FeedbackStore } from "./ports.ts";
 
-/** Stores a signed-in user's feedback with its context. Nobody reads it back over the API. */
+/** Stores a signed-in user's feedback with its context, as a new report for the admin inbox. */
 export const submitFeedback = (
   store: FeedbackStore,
   { authorId, request }: { authorId: string; request: FeedbackRequest },

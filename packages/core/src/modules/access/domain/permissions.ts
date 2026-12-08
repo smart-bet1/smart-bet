@@ -21,6 +21,10 @@ export const permissions = [
   /** Block a user, so they cannot sign in, and unblock them. */
   "users.block",
   "feedback.create",
+  /** Read beta testers' feedback reports (admin feedback inbox). */
+  "feedback.read",
+  /** Change a feedback report's status. */
+  "feedback.manage",
   /** Read the audit log of admin actions and access changes (admin area). */
   "audit.read",
   /** Use the admin app at all; each admin route still checks its own permission. */
@@ -38,6 +42,8 @@ const granted: Readonly<Record<Role, readonly Permission[]>> = {
     "users.manageAccess",
     "users.block",
     "feedback.create",
+    "feedback.read",
+    "feedback.manage",
     "audit.read",
     "admin.access",
   ],

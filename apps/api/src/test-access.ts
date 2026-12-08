@@ -60,6 +60,7 @@ export function createTestApp({ databaseUrl, accounts = true, now = () => NOW }:
     db,
     flags,
     webOrigin: WEB_ORIGIN,
+    adminOrigin: ADMIN_ORIGIN,
     requirePermission: access.requirePermission,
   });
   const app = createApp({ flags, log, access, entitlements, feedback });
