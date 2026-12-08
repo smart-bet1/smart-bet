@@ -103,9 +103,10 @@ the ADRs that amend it (`docs/adr/TEMPLATE.md`, "Status and lifecycle").
 Agents repeat the same library mistakes unless they are written down. When you find that a
 library works differently from what you assumed (a wrong API, a changed default, a version
 pitfall), add a one-line rule to the `## Library Rules` section of the nearest scoped
-`AGENTS.md` for that code (`apps/api/AGENTS.md`, `apps/web/AGENTS.md`, …), in the same PR as
+`AGENTS.md` for that code (`packages/core/AGENTS.md`, `apps/web/AGENTS.md`, …), in the same PR as
 the fix. Format: `- <library>: <do this>, not <that> — <short reason>`. Remove a rule when an
-upgrade makes it wrong. Backend rules live in `packages/core/AGENTS.md`. Rules for code that has
+upgrade makes it wrong. Rules for backend code (`packages/core`, `apps/api`, `apps/worker`) live
+in `packages/core/AGENTS.md`. Rules for code that has
 no scoped file yet, and rules that apply to the whole repo, stay here:
 
 - TypeScript 7: use `tsc` for type checking only; tools that need the TypeScript JavaScript API

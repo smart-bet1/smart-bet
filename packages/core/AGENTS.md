@@ -1,16 +1,17 @@
 # packages/core
 
 Backend business modules and platform code, shared by `apps/api` and `apps/worker`. Read this
-with the root `AGENTS.md` and the ADRs it lists; ADR-003 sections 2–6 and ADR-004 section 2
-govern this package. Recipes below point to those sections rather than restate them.
+with the root `AGENTS.md` and every ADR it lists: ADR-003 and ADR-004 govern layout, data, jobs
+and flags here, and ADR-005 to ADR-010 govern access, admin and email code. The recipes below
+point to the ADRs rather than restate them.
 
 ## Commands
 
-- `pnpm --filter @smart-bet/core typecheck`; `pnpm vitest run packages/core/src/<path>` for one
-  area's unit tests.
+- `pnpm --filter @smart-bet/core typecheck`; `pnpm vitest run --project unit
+  packages/core/src/<path>` for one area's unit tests.
 - `pnpm boundaries`: dependency-cruiser checks the layering below.
-- `pnpm db:up`, then `pnpm test:integration`: module behaviour against PostgreSQL. The tests live
-  in `apps/api/src/*.int.test.ts`, next to the routes they call.
+- `pnpm db:up`, then `pnpm test:integration`: behaviour against PostgreSQL. Module tests live in
+  `apps/api/src/*.int.test.ts`, next to the routes they call; platform tests next to their code.
 - `pnpm db:migrate:new <name>` creates a migration from `prisma/schema.prisma` without applying
   it; `pnpm db:migrate` applies pending ones. `src/generated/` is Prisma's output: never edit it.
 
@@ -28,10 +29,12 @@ govern this package. Recipes below point to those sections rather than restate t
 - `src/platform/<concern>/` — cross-cutting infrastructure (e.g. config, flags, the database
   client, the logger), each behind its own `index.ts`. No business rules; never imports `modules/`
   (ADR-004 section 2).
-- Request and response schemas, error codes and cursors shared with the frontends live in
-  `packages/contracts/src/<module>.ts`, not here.
+- Request and response schemas and cursors shared with the frontends live in
+  `packages/contracts/src/`, one file per API area, not here.
 - A rule two modules need lives in one function that both call, never in two copies kept in step
-  by a comment.
+  by a comment: a pure rule in `packages/contracts` or `packages/analytics`, otherwise exported
+  from the owning module's `index.ts` and called from `application/` or `infrastructure/`
+  (`domain/` imports no other module). A copy an ADR allows on purpose is the exception.
 
 ## Recipes
 
@@ -46,26 +49,33 @@ govern this package. Recipes below point to those sections rather than restate t
 4. Export `createX` and its types from `src/index.ts`.
 5. Wire it in `apps/api/src/main.ts`, `createApp`'s `AppDeps` (`apps/api/src/app.ts`) and
    `createTestApp` (`apps/api/src/test-access.ts`).
-6. Run `pnpm boundaries` and `pnpm check`.
+6. Run `pnpm check` (it includes `pnpm boundaries`) and `pnpm test:integration`.
 
 ### Add an endpoint
 
-1. Put the request and response schemas and any new error code in
-   `packages/contracts/src/<module>.ts`, exported from that package's `index.ts`.
+1. Put the request and response schemas in the contracts file for that API area
+   (`packages/contracts/src/`), exported from that package's `index.ts`.
 2. Declare the route with `createRoute` in the module's `http/routes.ts`, on a sub-app built
    with `createOpenApiRoutes()` (`platform/http`; a Biome plugin refuses a bare `OpenAPIHono`).
 3. Put the policy in `createRoute({ middleware })`: first a permission (`requirePermission(...)`
-   from access) or `publicRoute()`, then the feature it serves (`requireEntitlement(...)` from
-   entitlements) or `noEntitlement()`. `apps/api/src/routes.test.ts` fails on a route without them.
+   from access) or `publicRoute()`. A route that a role without `access.permanent` may call then
+   declares the feature it serves (`requireEntitlement(...)` from entitlements) or
+   `noEntitlement()`; admin-only and public routes declare none (ADR-006).
+   `apps/api/src/routes.test.ts` fails on a route that leaves out a required one.
 4. A route behind a feature flag gets the flag gate from `platform/flags` in the module's
    `http/` (ADR-004 section 3). A cookie-authenticated write gets `sameOriginJson` for its
    origin: web's, or admin's for `/api/admin/*`.
 5. The handler calls one use case and answers a refusal with the one error shape (`ApiError`
    from contracts; `errorResponse` declares it in the route). No rules or queries in the handler.
-6. A list is cursor-paginated (ADR-003 section 5): follow an existing list (the feedback inbox)
-   and reuse its cursor and page helpers instead of writing new ones.
-7. Add integration tests in `apps/api/src/<module>.int.test.ts`: the success path, the 403
-   without the permission, and the 404 while the flag is off.
+   An admin action or a change of a user's access writes its audit record in the same
+   transaction (ADR-003 section 9).
+6. A list is cursor-paginated (ADR-003 section 5). Model it on the feedback inbox: its own cursor
+   schema and page limits in contracts (`feedbackCursorSchema`, `FEEDBACK_PAGE_*`) and a keyset
+   query in the store, in `createdAt, id` order.
+7. Add integration tests in `apps/api/src/<module>.int.test.ts`: the success path and each guard
+   the route has — 403 for a role without the permission (every admin route answers 403 to
+   `user`), 403 `ACCESS_EXPIRED` after the access date when it needs an entitlement, 404 while its
+   flag is off, 403 for a write from the other origin.
 
 ### Add a migration
 
@@ -73,13 +83,12 @@ govern this package. Recipes below point to those sections rather than restate t
    Never edit a migration that has been merged.
 2. Expand → migrate → contract (ADR-003 section 3): add first; drop or rename only in a later PR,
    once no deployed code uses the old shape.
-3. Timestamps are `@db.Timestamptz(3)`; odds are `numeric(9,4)` (ADR-003 section 3).
-4. Every new filter, sort or cursor on a table that grows has an index that serves it
-   (composite, in cursor order), or the PR says why not. Put the `EXPLAIN` of a new list query in
-   the PR.
-5. Prisma runs each migration in one transaction, so `CREATE INDEX CONCURRENTLY` is not
-   available. A migration that locks or rewrites a large, often-written table says in the PR how
-   long it locks, or splits the work into steps.
+3. Timestamps are `timestamptz` (ADR-003 section 3), written `@db.Timestamptz(3)` as in the rest
+   of the schema; odds are `@db.Decimal(9, 4)`, which is `numeric(9,4)`.
+4. Every new filter, sort or cursor has an index that serves it (composite, in cursor order), or
+   the PR says why not. Put the `EXPLAIN` of a new list query in the PR.
+5. A plain `CREATE INDEX` blocks writes while it builds. A migration that locks or rewrites a
+   large, often-written table says in the PR how long it locks, or splits the work into steps.
 6. Run `pnpm db:migrate` and `pnpm test:integration`.
 
 ### Add a job
@@ -93,7 +102,7 @@ govern this package. Recipes below point to those sections rather than restate t
    a recovery path for claims that never finished (ADR-003 section 6).
 4. A job behind a feature flag checks the flag when it starts and does nothing while it is off
    (ADR-004 section 3).
-5. Test it against PostgreSQL, including a second run of the same job.
+5. Test it against PostgreSQL in a `*.int.test.ts`, including a second run of the same job.
 
 ## Library Rules
 
@@ -136,8 +145,9 @@ Format and upkeep: root `AGENTS.md`, "Library Rules".
 - Better Auth Prisma adapter: keep Prisma model names equal to Better Auth's (`User`,
   `RateLimit`) and rename tables with `@@map`, not the models — the adapter looks up
   `prisma.user`, `prisma.rateLimit` by Better Auth's names.
-- @hono/zod-openapi 1.x: build route apps with `createOpenApiRoutes()` — enforced by
-  `biome-plugins/no-bare-openapi-hono.grit`.
+- @hono/zod-openapi 1.x: build route apps with `createOpenApiRoutes()` (`platform/http`), not a
+  bare `new OpenAPIHono()` — without a `defaultHook` a failed schema answers 400 with the raw
+  ZodError. `biome-plugins/no-bare-openapi-hono.grit` enforces it.
 - @hono/zod-openapi 1.x: mount `OpenAPIHono` sub-apps and put a route's permission and
   entitlement in `createRoute({ middleware })`, not a plain `Hono` or `app.use` — only
   `OpenAPIHono` sub-apps reach the document, and `middleware` runs first, before validation.
