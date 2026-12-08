@@ -137,6 +137,8 @@ describe("OpenAPI document", () => {
     ["POST /api/admin/invites/{id}/resend", ["200", "400", "401", "403", "404", "409", "415"]],
     ["GET /api/admin/users", ["200", "400", "401", "403", "404"]],
     ["POST /api/admin/users/{id}/access", ["200", "400", "401", "403", "404", "409", "415"]],
+    ["POST /api/admin/users/{id}/block", ["200", "400", "401", "403", "404", "409", "415"]],
+    ["POST /api/admin/users/{id}/unblock", ["200", "400", "401", "403", "404", "409", "415"]],
     ["GET /api/me/entitlements", ["200", "401", "403", "404"]],
     ["POST /api/feedback", ["201", "400", "401", "403", "404", "413", "415"]],
   ])("declares every status %s can answer", async (key, expected) => {

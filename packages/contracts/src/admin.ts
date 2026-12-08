@@ -19,10 +19,11 @@ export type AdminMe = z.infer<typeof adminMeSchema>;
 
 /**
  * Where an account stands: `active` while it may use the product, `accessEnded` after its
- * access-until date. An unused invite whose address has no account yet is `invited` while its
- * link works and `expired` after. Derived in one place, the entitlements module.
+ * access-until date, `blocked` while an admin has blocked it, whatever its date. An unused invite
+ * whose address has no account yet is `invited` while its link works and `expired` after.
+ * Derived in one place, the entitlements module.
  */
-export const userStatuses = ["active", "accessEnded", "invited", "expired"] as const;
+export const userStatuses = ["active", "accessEnded", "blocked", "invited", "expired"] as const;
 export type UserStatus = (typeof userStatuses)[number];
 
 /** `<createdAt ISO instant>_<id>` of the last row of a page: the next page starts after it. */
@@ -64,6 +65,10 @@ export const adminUserSchema = z.object({
   /** Email of the admin who sent the invite; null for the operator commands. */
   invitedBy: z.string().nullable(),
   createdAt: z.iso.datetime(),
+  /** Since when the account is blocked; null when it is not, and for an invite. */
+  blockedAt: z.iso.datetime().nullable(),
+  /** The account's last successful sign-in; null before the first, and for an invite. */
+  lastSignInAt: z.iso.datetime().nullable(),
 });
 export type AdminUser = z.infer<typeof adminUserSchema>;
 
@@ -87,3 +92,10 @@ export const accessChangeResponseSchema = z.object({
   accessUntil: z.iso.datetime(),
 });
 export type AccessChangeResponse = z.infer<typeof accessChangeResponseSchema>;
+
+/** Response of POST /api/admin/users/{id}/block and /unblock: since when it is blocked, if it is. */
+export const blockResponseSchema = z.object({
+  id: z.string(),
+  blockedAt: z.iso.datetime().nullable(),
+});
+export type BlockResponse = z.infer<typeof blockResponseSchema>;

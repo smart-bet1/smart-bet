@@ -10,12 +10,16 @@ export type AuditValues = Readonly<Record<string, string | number | boolean | nu
 export type AuditEntry = {
   /** Null when no signed-in user acted: the operator CLI, or an invitee registering. */
   actorId: string | null;
-  action: "invite.created" | "invite.used" | "invite.resent" | "invite.revoked";
-  targetType: "invite";
   targetId: string;
   before: AuditValues | null;
   after: AuditValues | null;
-};
+} & (
+  | {
+      action: "invite.created" | "invite.used" | "invite.resent" | "invite.revoked";
+      targetType: "invite";
+    }
+  | { action: "user.blocked" | "user.unblocked"; targetType: "user" }
+);
 
 export type NewInvite = Invite & { tokenHash: string; createdById: string | null };
 
@@ -58,6 +62,10 @@ type AccountFields = {
   /** Email of the admin who sent the (used) invite; null when the operator CLI did. */
   invitedBy: string | null;
   createdAt: Date;
+  /** Since when the account is blocked; null when it is not, and for an invite. */
+  blockedAt: Date | null;
+  /** The account's last successful sign-in; null before the first, and for an invite. */
+  lastSignInAt: Date | null;
 };
 
 /** One entry of the account directory: an account, or an unused invite whose address has none. */
@@ -88,6 +96,28 @@ export type InviteRedemptionStore = InviteLookup & {
    */
   markUsed: (id: string, tokenHash: string, at: Date) => Promise<boolean>;
   appendAudit: (entry: AuditEntry) => Promise<void>;
+};
+
+/** An account as far as blocking is concerned. */
+export type BlockTarget = { id: string; role: Role; blockedAt: Date | null };
+
+export type BlockStore = {
+  findById: (id: string) => Promise<BlockTarget | null>;
+  /**
+   * Blocks the account (`blockedAt` a date) and ends all its sessions, or unblocks it (null), and
+   * writes the audit record, in one transaction. False, writing nothing, when the account is
+   * already in that state (another admin was faster).
+   */
+  setBlocked: (id: string, blockedAt: Date | null, audit: AuditEntry) => Promise<boolean>;
+};
+
+export type SignInGate = {
+  /**
+   * Whether the account is blocked; false for an unknown account. With `waitForBlock` it reads
+   * under a share lock, so a block being written is waited for and its result seen. Only for
+   * reads outside any transaction: one Better Auth holds on another connection could deadlock.
+   */
+  isBlocked: (userId: string, options: { waitForBlock: boolean }) => Promise<boolean>;
 };
 
 /** The signed-in user as far as authorization is concerned. */

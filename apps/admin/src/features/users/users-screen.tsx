@@ -21,7 +21,14 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { type Dispatch, type FormEvent, useMemo, useReducer } from "react";
 import { formatDay, formatInstant } from "../../i18n/format.ts";
-import { endAccess, inviteUser, resendUserInvite, setLastDay } from "./actions.ts";
+import {
+  blockUser,
+  endAccess,
+  inviteUser,
+  resendUserInvite,
+  setLastDay,
+  unblockUser,
+} from "./actions.ts";
 import {
   type Dialog as DialogState,
   errorMessageKey,
@@ -35,11 +42,21 @@ import {
   screenReducer,
   writeFor,
 } from "./flow.ts";
-import { actionsFor, lastDayOf, rowKey } from "./view.ts";
+import {
+  actionsFor,
+  confirmedActions,
+  isInvite,
+  lastDayOf,
+  rowKey,
+  type UserAction,
+} from "./view.ts";
 
 type Send = Dispatch<ScreenEvent>;
 
-const DIALOG_ACTIONS = { resendUserInvite, setLastDay, endAccess };
+const DIALOG_ACTIONS = { resendUserInvite, setLastDay, endAccess, blockUser, unblockUser };
+
+/** Ends or takes away something the user has: drawn as a destructive button. */
+const DESTRUCTIVE: ReadonlySet<UserAction> = new Set(["endAccess", "block"]);
 
 /** Runs a server action and reports it; a thrown action (admin server unreachable) as failed. */
 async function perform(send: Send, target: "invite" | "dialog", write: () => Promise<Outcome>) {
@@ -77,12 +94,12 @@ function useColumns(send: Send): readonly DataGridColumn<AdminUser>[] {
       return day === "permanent" || day === "none" ? t(`lastDay.${day}`) : formatDay(day);
     };
     return [
-      { id: "email", header: t("columns.email"), value: (row) => row.email, width: 240 },
+      { id: "email", header: t("columns.email"), value: (row) => row.email, width: 230 },
       {
         id: "role",
         header: t("columns.role"),
         value: (row) => t(`roles.${row.role}`),
-        width: 130,
+        width: 120,
       },
       { id: "lastDay", header: t("columns.lastDay"), value: lastDay, width: 210 },
       {
@@ -94,19 +111,31 @@ function useColumns(send: Send): readonly DataGridColumn<AdminUser>[] {
             {t(`statuses.${row.status}`)}
           </Badge>
         ),
-        width: 150,
+        width: 140,
       },
       {
         id: "invitedBy",
         header: t("columns.invitedBy"),
         value: (row) => row.invitedBy ?? t("invitedBy.none"),
-        width: 220,
+        width: 200,
+      },
+      {
+        id: "lastSignIn",
+        header: t("columns.lastSignIn"),
+        // Only an account signs in; an invite row has no sign-in to show.
+        value: (row) =>
+          row.lastSignInAt
+            ? formatInstant(row.lastSignInAt)
+            : isInvite(row)
+              ? ""
+              : t("lastSignIn.never"),
+        width: 180,
       },
       {
         id: "createdAt",
         header: t("columns.createdAt"),
         value: (row) => formatInstant(row.createdAt),
-        width: 190,
+        width: 180,
       },
       {
         id: "actions",
@@ -118,7 +147,7 @@ function useColumns(send: Send): readonly DataGridColumn<AdminUser>[] {
               <Button
                 key={action}
                 size="sm"
-                variant={action === "endAccess" ? "destructive" : "outline"}
+                variant={DESTRUCTIVE.has(action) ? "destructive" : "outline"}
                 onClick={() => send({ type: "open", action, row })}
               >
                 {t(`${action}.open`)}
@@ -126,7 +155,7 @@ function useColumns(send: Send): readonly DataGridColumn<AdminUser>[] {
             ))}
           </div>
         ),
-        width: 280,
+        width: 360,
       },
     ];
   }, [t, send]);
@@ -206,10 +235,10 @@ function ActionDialog({ dialog, send, today }: { dialog: DialogState; send: Send
           <DialogTitle>{t(`${action}.title`)}</DialogTitle>
           <DialogDescription>{t(`${action}.description`, { email })}</DialogDescription>
         </DialogHeader>
-        {action === "endAccess" ? (
+        {confirmedActions.has(action) ? (
           <div className="flex flex-col gap-4">
             {error && <FormMessage tone="error">{t(errorMessageKey(error, "dialog"))}</FormMessage>}
-            {footer(t("endAccess.submit"), true, () => {
+            {footer(t(`${action}.submit`), DESTRUCTIVE.has(action), () => {
               void perform(send, "dialog", writeFor(dialog, "", DIALOG_ACTIONS));
             })}
           </div>

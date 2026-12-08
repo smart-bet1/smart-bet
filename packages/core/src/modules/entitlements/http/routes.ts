@@ -126,6 +126,8 @@ const userRow = (user: UserListing): UsersPage["users"][number] => ({
   invitedBy: user.invitedBy,
   expiresAt: user.expiresAt?.toISOString() ?? null,
   createdAt: user.createdAt.toISOString(),
+  blockedAt: user.blockedAt?.toISOString() ?? null,
+  lastSignInAt: user.lastSignInAt?.toISOString() ?? null,
 });
 
 // The value openapi() returns carries the route types for the Hono client (ADR-003, "API

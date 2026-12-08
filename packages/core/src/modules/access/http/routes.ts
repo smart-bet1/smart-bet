@@ -2,6 +2,8 @@ import { createRoute } from "@hono/zod-openapi";
 import {
   type ApiError,
   adminMeSchema,
+  type BlockResponse,
+  blockResponseSchema,
   inviteRequestSchema,
   inviteResponseSchema,
   resendInviteRequestSchema,
@@ -14,6 +16,7 @@ import {
   jsonContent,
   sameOriginJson,
 } from "../../../platform/http/index.ts";
+import { type BlockProblem, BlockRefused } from "../application/blocks.ts";
 import { type InviteProblem, InviteRefused } from "../application/invites.ts";
 import { AccessUntilInvalid, type Invite } from "../domain/invite.ts";
 import type { Permission } from "../domain/permissions.ts";
@@ -38,7 +41,11 @@ export type AccessRoutesDeps = {
     accessUntil: Date;
     actorId: string;
   }) => Promise<Invite>;
+  blockUser: (input: { userId: string; actorId: string }) => Promise<BlockResult>;
+  unblockUser: (input: { userId: string; actorId: string }) => Promise<BlockResult>;
 };
+
+type BlockResult = { userId: string; blockedAt: Date | null };
 
 const inviteRoute = (requirePermission: AccessRoutesDeps["requirePermission"]) =>
   createRoute({
@@ -103,6 +110,46 @@ const inviteBody = (invite: Pick<Invite, "id" | "email" | "expiresAt" | "accessU
   accessUntil: invite.accessUntil?.toISOString() ?? null,
 });
 
+const blockRoute = (
+  requirePermission: AccessRoutesDeps["requirePermission"],
+  action: "block" | "unblock",
+) =>
+  createRoute({
+    method: "post",
+    path: `/api/admin/users/{id}/${action}`,
+    summary:
+      action === "block"
+        ? "Block a user: no sign-in, and every session ends; the access-until date stays"
+        : "Unblock a user: sign-in works again, with the access-until date unchanged",
+    middleware: [requirePermission("users.block")] as const,
+    request: { params: z.object({ id: z.string().min(1).max(100) }) },
+    responses: {
+      200: {
+        description: action === "block" ? "Blocked" : "Unblocked",
+        content: jsonContent(blockResponseSchema),
+      },
+      400: errorResponse("Invalid ID"),
+      401: errorResponse("No session"),
+      403: errorResponse("Missing permission, or a write from another origin"),
+      404: errorResponse("No such account (USER_NOT_FOUND), or accounts are off"),
+      409: errorResponse(
+        action === "block"
+          ? "The admin's own account (BLOCK_SELF), another admin (BLOCK_ADMIN), or already " +
+              "blocked (USER_ALREADY_BLOCKED)"
+          : "Not blocked (USER_NOT_BLOCKED)",
+      ),
+      415: errorResponse("Body is not JSON"),
+    },
+  });
+
+const blockRefusals: Record<BlockProblem, { status: 404 | 409; code: string }> = {
+  noAccount: { status: 404, code: "USER_NOT_FOUND" },
+  self: { status: 409, code: "BLOCK_SELF" },
+  admin: { status: 409, code: "BLOCK_ADMIN" },
+  alreadyBlocked: { status: 409, code: "USER_ALREADY_BLOCKED" },
+  notBlocked: { status: 409, code: "USER_NOT_BLOCKED" },
+};
+
 const adminMeRoute = (requirePermission: AccessRoutesDeps["requirePermission"]) =>
   createRoute({
     method: "get",
@@ -124,6 +171,8 @@ export function createAccessRoutes({
   handleAuth,
   inviteUser,
   resendInvite,
+  blockUser,
+  unblockUser,
 }: AccessRoutesDeps) {
   const app = createOpenApiRoutes();
   app.use("/api/auth/*", asMiddleware(flagGate));
@@ -134,6 +183,22 @@ export function createAccessRoutes({
   // Sign-in, sign-up with an invite, sign-out, sessions and password reset. Better Auth's own
   // routes, validation and error shape, so not part of the OpenAPI document (ADR-005).
   app.on(["GET", "POST"], "/api/auth/*", publicRoute(), (c) => handleAuth(c.req.raw));
+
+  const blocking =
+    (write: AccessRoutesDeps["blockUser"]) => async (userId: string, actorId: string) => {
+      try {
+        const { blockedAt } = await write({ userId, actorId });
+        const body: BlockResponse = { id: userId, blockedAt: blockedAt?.toISOString() ?? null };
+        return { ok: true as const, body };
+      } catch (error) {
+        if (!(error instanceof BlockRefused)) throw error;
+        const { status, code } = blockRefusals[error.problem];
+        const refused: ApiError = { code, message: error.message };
+        return { ok: false as const, status, refused };
+      }
+    };
+  const block = blocking(blockUser);
+  const unblock = blocking(unblockUser);
 
   return app
     .openapi(adminMeRoute(requirePermission), (c) => {
@@ -172,5 +237,13 @@ export function createAccessRoutes({
         const refused: ApiError = { code, message: error.message };
         return c.json(refused, status);
       }
+    })
+    .openapi(blockRoute(requirePermission, "block"), async (c) => {
+      const result = await block(c.req.valid("param").id, c.get("user").id);
+      return result.ok ? c.json(result.body, 200) : c.json(result.refused, result.status);
+    })
+    .openapi(blockRoute(requirePermission, "unblock"), async (c) => {
+      const result = await unblock(c.req.valid("param").id, c.get("user").id);
+      return result.ok ? c.json(result.body, 200) : c.json(result.refused, result.status);
     });
 }

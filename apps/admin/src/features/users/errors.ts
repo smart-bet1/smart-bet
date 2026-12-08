@@ -15,6 +15,10 @@ export const usersErrorKeys = [
   "accessPermanent",
   "accessAlreadyEnded",
   "accessChangeConflict",
+  "blockSelf",
+  "blockAdmin",
+  "userAlreadyBlocked",
+  "userNotBlocked",
   "unavailable",
   "unexpected",
 ] as const;
@@ -32,6 +36,10 @@ const byCode: Readonly<Record<string, UsersErrorKey>> = {
   ACCESS_PERMANENT: "accessPermanent",
   ACCESS_ALREADY_ENDED: "accessAlreadyEnded",
   ACCESS_CHANGE_CONFLICT: "accessChangeConflict",
+  BLOCK_SELF: "blockSelf",
+  BLOCK_ADMIN: "blockAdmin",
+  USER_ALREADY_BLOCKED: "userAlreadyBlocked",
+  USER_NOT_BLOCKED: "userNotBlocked",
 };
 
 export function usersErrorKey(status: number, body: unknown): UsersErrorKey {

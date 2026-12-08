@@ -1,6 +1,6 @@
 import type { AdminUser } from "@smart-bet/contracts";
 import { describe, expect, it } from "vitest";
-import { actionsFor, lastDayOf, rowKey, todayUtc } from "./view.ts";
+import { actionsFor, isInvite, lastDayOf, rowKey, todayUtc } from "./view.ts";
 
 const row = (fields: Partial<AdminUser>): AdminUser => ({
   id: "u1",
@@ -11,13 +11,16 @@ const row = (fields: Partial<AdminUser>): AdminUser => ({
   expiresAt: null,
   invitedBy: "admin@example.com",
   createdAt: "2026-12-01T10:00:00.000Z",
+  blockedAt: null,
+  lastSignInAt: null,
   ...fields,
 });
 
 describe("actionsFor", () => {
   it.each([
-    [{ status: "active" }, ["setLastDay", "endAccess"]],
-    [{ status: "accessEnded" }, ["setLastDay"]],
+    [{ status: "active" }, ["setLastDay", "endAccess", "block"]],
+    [{ status: "accessEnded" }, ["setLastDay", "block"]],
+    [{ status: "blocked", blockedAt: "2026-12-07T12:00:00.000Z" }, ["setLastDay", "unblock"]],
     [{ status: "invited" }, ["resend"]],
     [{ status: "expired" }, ["resend"]],
     [{ role: "admin", status: "active", accessUntil: null }, []],
@@ -38,10 +41,23 @@ describe("lastDayOf", () => {
   });
 });
 
+describe("isInvite", () => {
+  it.each([
+    ["invited", true],
+    ["expired", true],
+    ["active", false],
+    ["accessEnded", false],
+    ["blocked", false],
+  ] as const)("%s → %s", (status, expected) => {
+    expect(isInvite(row({ status }))).toBe(expected);
+  });
+});
+
 describe("rowKey", () => {
   it("tells an account from an invite with the same ID, whatever its status", () => {
     expect(rowKey(row({ status: "active" }))).toBe("user:u1");
     expect(rowKey(row({ status: "accessEnded" }))).toBe("user:u1");
+    expect(rowKey(row({ status: "blocked" }))).toBe("user:u1");
     expect(rowKey(row({ status: "invited" }))).toBe("invite:u1");
     expect(rowKey(row({ status: "expired" }))).toBe("invite:u1");
   });

@@ -131,12 +131,27 @@ describe("changeAccess by account ID", () => {
 
 describe("listUsers", () => {
   it("adds each entry's status and passes the page through", async () => {
-    const entry = { email: "x@x", invitedBy: null, createdAt: now, expiresAt: null };
+    const entry = {
+      email: "x@x",
+      invitedBy: null,
+      createdAt: now,
+      expiresAt: null,
+      blockedAt: null,
+      lastSignInAt: null,
+    };
     const link = { kind: "invite" as const, role: "user" as const, accessUntil: until };
     const entries = [
       { ...entry, kind: "user" as const, id: "ann", role: "user" as const, accessUntil: until },
       { ...entry, kind: "user" as const, id: "old", role: "user" as const, accessUntil: now },
       { ...entry, kind: "user" as const, id: "root", role: "admin" as const, accessUntil: null },
+      {
+        ...entry,
+        kind: "user" as const,
+        id: "shut",
+        role: "user" as const,
+        accessUntil: until,
+        blockedAt: now,
+      },
       { ...entry, ...link, id: "i1", expiresAt: new Date("2026-12-08T00:00:00Z") },
       { ...entry, ...link, id: "i2", expiresAt: now },
     ];
@@ -151,6 +166,7 @@ describe("listUsers", () => {
       ["ann", "active"],
       ["old", "accessEnded"],
       ["root", "active"],
+      ["shut", "blocked"],
       ["i1", "invited"],
       ["i2", "expired"],
     ]);

@@ -2,7 +2,7 @@
 
 import { apiRequest } from "@smart-bet/web-platform/server";
 import { adminConfig } from "../../config.ts";
-import { changeAccess, type Deps, invite, resendInvite } from "./api.ts";
+import { changeAccess, type Deps, invite, resendInvite, setBlocked } from "./api.ts";
 import { type Outcome, outcomeOf } from "./flow.ts";
 
 // Server actions, not proxy routes: the browser posts to the admin app, which Next checks for a
@@ -36,4 +36,12 @@ export async function setLastDay(id: string, email: string, lastDay: string): Pr
 export async function endAccess(id: string, email: string): Promise<Outcome> {
   const result = await changeAccess({ id, change: { end: true } }, await deps());
   return outcomeOf("endAccess", email, result);
+}
+
+export async function blockUser(id: string, email: string): Promise<Outcome> {
+  return outcomeOf("block", email, await setBlocked({ id, blocked: true }, await deps()));
+}
+
+export async function unblockUser(id: string, email: string): Promise<Outcome> {
+  return outcomeOf("unblock", email, await setBlocked({ id, blocked: false }, await deps()));
 }

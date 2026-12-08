@@ -173,3 +173,27 @@ export async function changeAccess(
     return { ok: true, accessUntil: null };
   });
 }
+
+/**
+ * POST /api/admin/users/{id}/block or /unblock. Neither takes a body, but the API accepts admin
+ * writes only as JSON, so the type is set anyway.
+ */
+export async function setBlocked(
+  input: { id: string; blocked: boolean },
+  deps: Deps,
+): Promise<WriteResult> {
+  if (!isId(input.id)) return failed("invalid");
+  const call = `POST /api/admin/users/{id}/${input.blocked ? "block" : "unblock"}`;
+  const prepared = writeHeaders(call, deps.request);
+  if (!prepared.ok) return prepared;
+  const headers = { ...prepared.headers, "content-type": "application/json" };
+  return calling(call, deps.request.requestId, async () => {
+    const user = apiClient<AccessClient>(deps.apiUrl, deps.fetch).api.admin.users[":id"];
+    const options = { headers, init: writeInit() };
+    const param = { param: { id: input.id } };
+    const res = input.blocked
+      ? await user.block.$post(param, options)
+      : await user.unblock.$post(param, options);
+    return written(res, call, deps.request.requestId);
+  });
+}

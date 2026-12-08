@@ -33,6 +33,11 @@ model User {
   // First moment without access (entitlements module). Null for admins, whose access never ends;
   // a user without one has no access.
   accessUntil   DateTime? @map("access_until") @db.Timestamptz(3)
+  // Set while an admin has blocked the account: it cannot sign in. Kept apart from accessUntil,
+  // so unblocking gives back the same access.
+  blockedAt     DateTime? @map("blocked_at") @db.Timestamptz(3)
+  // The last successful sign-in with a password; null until the first.
+  lastSignInAt  DateTime? @map("last_sign_in_at") @db.Timestamptz(3)
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
   sessions      Session[]

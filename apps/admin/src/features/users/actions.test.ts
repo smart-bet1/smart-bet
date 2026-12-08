@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ invite: vi.fn(), resendInvite: vi.fn(), changeAccess: vi.fn() }));
+const api = vi.hoisted(() => ({
+  invite: vi.fn(),
+  resendInvite: vi.fn(),
+  changeAccess: vi.fn(),
+  setBlocked: vi.fn(),
+}));
 const request = vi.hoisted(() => ({
   cookie: "session=s",
   origin: "o",
@@ -13,7 +18,8 @@ vi.mock("../../config.ts", () => ({
   adminConfig: () => ({ apiUrl: "http://api.test", clientIp: { kind: "local" } }),
 }));
 
-const { endAccess, inviteUser, resendUserInvite, setLastDay } = await import("./actions.ts");
+const { blockUser, endAccess, inviteUser, resendUserInvite, setLastDay, unblockUser } =
+  await import("./actions.ts");
 
 const deps = { apiUrl: "http://api.test", request };
 
@@ -65,10 +71,24 @@ describe("the server actions", () => {
   });
 
   it.each([
+    ["block", blockUser, true],
+    ["unblock", unblockUser, false],
+  ] as const)("%s: sends the account's ID, and reports it", async (action, run, blocked) => {
+    api.setBlocked.mockResolvedValue({ ok: true, accessUntil: null });
+    expect(await run("u1", "ann@example.com")).toEqual({
+      ok: true,
+      notice: { action, email: "ann@example.com", day: null },
+    });
+    expect(api.setBlocked).toHaveBeenCalledWith({ id: "u1", blocked }, deps);
+  });
+
+  it.each([
     ["invite", () => inviteUser("ann@example.com", "2027-01-31"), api.invite],
     ["resend", () => resendUserInvite("i1", "e@x.y", "2027-01-31"), api.resendInvite],
     ["set the last day", () => setLastDay("u1", "e@x.y", "2027-01-31"), api.changeAccess],
     ["end access", () => endAccess("u1", "e@x.y"), api.changeAccess],
+    ["block", () => blockUser("u1", "e@x.y"), api.setBlocked],
+    ["unblock", () => unblockUser("u1", "e@x.y"), api.setBlocked],
   ])("%s: passes the API's refusal on as its message key", async (_name, run, call) => {
     call.mockResolvedValue({ ok: false, error: "inviteReplaced" });
     expect(await run()).toEqual({ ok: false, error: "inviteReplaced" });

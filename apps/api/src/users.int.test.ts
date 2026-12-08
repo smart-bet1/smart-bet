@@ -5,6 +5,7 @@ import {
   usersCursor,
   usersPageSchema,
 } from "@smart-bet/contracts";
+import { USER_BLOCKED } from "@smart-bet/core";
 import { loadConfigOrExit } from "@smart-bet/core/platform/config";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ACCESS_UNTIL, ADMIN_ORIGIN, createTestApp, NOW } from "./test-access.ts";
@@ -124,6 +125,8 @@ describe("GET /api/admin/users", () => {
       // NOW plus the invite lifetime: the test app's clock is fixed.
       expiresAt: "2026-12-14T12:00:00.000Z",
       createdAt: expect.any(String),
+      blockedAt: null,
+      lastSignInAt: null,
     });
     expect(row(joined.id)).toMatchObject({
       email: joinedEmail,
@@ -543,6 +546,283 @@ describe("POST /api/admin/users/{id}/access", () => {
   });
 });
 
+describe("POST /api/admin/users/{id}/block and /unblock", () => {
+  const block = (id: string, action: "block" | "unblock" = "block") =>
+    call(`/api/admin/users/${id}/${action}`, { cookie: adminCookie, body: {} });
+
+  async function newUser(prefix = "") {
+    const email = newEmail(prefix);
+    const { id } = await access.createAccount({
+      email,
+      password: PASSWORD,
+      role: "user",
+      accessUntil: ACCESS_UNTIL,
+    });
+    return { id, email };
+  }
+
+  const signInStatus = async (email: string) =>
+    (await call("/api/auth/sign-in/email", { body: { email, password: PASSWORD } })).status;
+
+  const sessionOf = async (cookie: string) =>
+    (await call("/api/auth/get-session", { method: "GET", cookie })).json();
+
+  it("ends the sessions and refuses sign-in; unblocking restores it with the same access", async () => {
+    const { id, email } = await newUser();
+    const cookie = await signedIn(email);
+    expect(await sessionOf(cookie)).toMatchObject({ user: { email } });
+
+    const blocked = await block(id);
+    expect(blocked.status).toBe(200);
+    expect(await blocked.json()).toEqual({ id, blockedAt: NOW.toISOString() });
+    expect(await sessionOf(cookie)).toBeNull();
+    expect(await db.session.count({ where: { userId: id } })).toBe(0);
+    const refused = await call("/api/auth/sign-in/email", { body: { email, password: PASSWORD } });
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ code: USER_BLOCKED.code });
+    expect(await db.session.count({ where: { userId: id } })).toBe(0);
+    expect((await walk([id], 50)).find((r) => r.id === id)).toMatchObject({
+      status: "blocked",
+      blockedAt: NOW.toISOString(),
+      accessUntil: ACCESS_UNTIL.toISOString(),
+    });
+
+    const unblocked = await block(id, "unblock");
+    expect(unblocked.status).toBe(200);
+    expect(await unblocked.json()).toEqual({ id, blockedAt: null });
+    expect(await signInStatus(email)).toBe(200);
+    expect(await db.user.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      accessUntil: ACCESS_UNTIL,
+      blockedAt: null,
+    });
+    expect((await walk([id], 50)).find((r) => r.id === id)).toMatchObject({
+      status: "active",
+      blockedAt: null,
+    });
+
+    expect(await auditOf(id)).toEqual([
+      {
+        action: "user.blocked",
+        actorId: admin.id,
+        before: { blockedAt: null },
+        after: { blockedAt: NOW.toISOString() },
+      },
+      {
+        action: "user.unblocked",
+        actorId: admin.id,
+        before: { blockedAt: NOW.toISOString() },
+        after: { blockedAt: null },
+      },
+    ]);
+  });
+
+  it("refuses to block twice or unblock an account that is not blocked, writing nothing", async () => {
+    const { id } = await newUser();
+    const notBlocked = await block(id, "unblock");
+    expect(notBlocked.status).toBe(409);
+    expect(await notBlocked.json()).toMatchObject({ code: "USER_NOT_BLOCKED" });
+    expect((await block(id)).status).toBe(200);
+    const twice = await block(id);
+    expect(twice.status).toBe(409);
+    expect(await twice.json()).toMatchObject({ code: "USER_ALREADY_BLOCKED" });
+    expect((await auditOf(id)).map((r) => r.action)).toEqual(["user.blocked"]);
+  });
+
+  it("unblocks once when two admins unblock at the same moment", async () => {
+    const { id } = await newUser();
+    expect((await block(id)).status).toBe(200);
+    const statuses = await Promise.all([block(id, "unblock"), block(id, "unblock")]);
+    expect(statuses.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect((await auditOf(id)).map((r) => r.action)).toEqual(["user.blocked", "user.unblocked"]);
+  });
+
+  it("blocks once when two admins block at the same moment", async () => {
+    const { id } = await newUser();
+    const statuses = await Promise.all([block(id), block(id), block(id)]);
+    expect(statuses.map((r) => r.status).sort()).toEqual([200, 409, 409]);
+    expect((await auditOf(id)).map((r) => r.action)).toEqual(["user.blocked"]);
+  });
+
+  it("refuses the admin's own account, writing nothing", async () => {
+    const res = await block(admin.id);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "BLOCK_SELF" });
+    expect(await auditOf(admin.id)).toEqual([]);
+    expect(await sessionOf(adminCookie)).toMatchObject({ user: { email: adminEmail } });
+  });
+
+  it("refuses another admin, writing nothing", async () => {
+    const other = await access.createAccount({
+      email: newEmail(),
+      password: PASSWORD,
+      role: "admin",
+    });
+    const res = await block(other.id);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "BLOCK_ADMIN" });
+    expect(await auditOf(other.id)).toEqual([]);
+    expect((await db.user.findUniqueOrThrow({ where: { id: other.id } })).blockedAt).toBeNull();
+  });
+
+  it("refuses a sign-in whose session is stored just after a block deleted the others", async () => {
+    const { id, email } = await newUser("race-block-");
+    // Test-only: the block lands between the sign-in's check and its session insert, as a
+    // concurrent block could. Without the check after the insert, the new session would live.
+    await db.$executeRawUnsafe(`
+      CREATE OR REPLACE FUNCTION test_block_during_sign_in() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF EXISTS (
+          SELECT 1 FROM "user" WHERE id = NEW.user_id AND email LIKE 'race-block-%'
+        ) THEN
+          UPDATE "user" SET blocked_at = now() WHERE id = NEW.user_id;
+          DELETE FROM session WHERE user_id = NEW.user_id;
+        END IF;
+        RETURN NEW;
+      END $$`);
+    await db.$executeRawUnsafe(`
+      CREATE OR REPLACE TRIGGER test_block_during_sign_in BEFORE INSERT ON session
+      FOR EACH ROW EXECUTE FUNCTION test_block_during_sign_in()`);
+    try {
+      const res = await call("/api/auth/sign-in/email", { body: { email, password: PASSWORD } });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ code: USER_BLOCKED.code });
+      expect(res.headers.getSetCookie().some((c) => /session_token=[^;]/.test(c))).toBe(false);
+      expect(await db.session.count({ where: { userId: id } })).toBe(0);
+    } finally {
+      await db.$executeRawUnsafe("DROP TRIGGER IF EXISTS test_block_during_sign_in ON session");
+      await db.$executeRawUnsafe("DROP FUNCTION IF EXISTS test_block_during_sign_in()");
+    }
+  });
+
+  it("makes a sign-in wait for a block in progress, then refuses it", async () => {
+    const { id, email } = await newUser();
+    let signIn: ReturnType<typeof call> | undefined;
+    let waited = false;
+    // The block is held open on its own connection while the sign-in runs: the sign-in's check
+    // after storing its session must wait for the row lock, then see the committed block.
+    await db.$transaction(
+      async (tx) => {
+        await tx.user.update({ where: { id }, data: { blockedAt: NOW } });
+        signIn = call("/api/auth/sign-in/email", { body: { email, password: PASSWORD } });
+        for (let tries = 0; tries < 200; tries++) {
+          const rows = await db.$queryRaw<{ waiting: number }[]>`
+            SELECT count(*)::int AS waiting FROM pg_stat_activity
+            WHERE wait_event_type = 'Lock' AND query LIKE '%FOR SHARE%'`;
+          waited = (rows[0]?.waiting ?? 0) > 0;
+          if (waited) break;
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        await tx.session.deleteMany({ where: { userId: id } });
+      },
+      { timeout: 10_000 },
+    );
+    const res = await signIn;
+    expect(waited).toBe(true);
+    expect(res?.status).toBe(403);
+    expect(await res?.json()).toMatchObject({ code: USER_BLOCKED.code });
+    expect(await db.session.count({ where: { userId: id } })).toBe(0);
+  });
+
+  it("answers 404 for an unknown account and for an invite", async () => {
+    const { id: inviteId } = await invite(newEmail());
+    for (const id of ["nobody", inviteId]) {
+      const res = await block(id);
+      expect(res.status).toBe(404);
+      expect(await res.json()).toMatchObject({ code: "USER_NOT_FOUND" });
+    }
+  });
+
+  describe("when the audit record cannot be written", () => {
+    beforeAll(async () => {
+      await db.$executeRawUnsafe(`
+        CREATE OR REPLACE FUNCTION test_fail_block_audit() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          IF NEW.action = 'user.blocked' AND EXISTS (
+            SELECT 1 FROM "user" WHERE id = NEW.target_id AND email LIKE 'block-rollback-%'
+          ) THEN
+            RAISE EXCEPTION 'forced failure';
+          END IF;
+          RETURN NEW;
+        END $$`);
+      await db.$executeRawUnsafe(`
+        CREATE OR REPLACE TRIGGER test_fail_block_audit BEFORE INSERT ON audit_record
+        FOR EACH ROW EXECUTE FUNCTION test_fail_block_audit()`);
+    });
+    afterAll(async () => {
+      await db.$executeRawUnsafe("DROP TRIGGER IF EXISTS test_fail_block_audit ON audit_record");
+      await db.$executeRawUnsafe("DROP FUNCTION IF EXISTS test_fail_block_audit()");
+    });
+
+    it("leaves the account unblocked and its sessions open", async () => {
+      const email = newEmail("block-rollback-");
+      const { id } = await access.createAccount({
+        email,
+        password: PASSWORD,
+        role: "user",
+        accessUntil: ACCESS_UNTIL,
+      });
+      const cookie = await signedIn(email);
+
+      expect((await block(id)).status).toBe(500);
+
+      expect((await db.user.findUniqueOrThrow({ where: { id } })).blockedAt).toBeNull();
+      expect(await sessionOf(cookie)).toMatchObject({ user: { email } });
+    });
+  });
+});
+
+describe("the last sign-in", () => {
+  it("is empty before the first sign-in, set by each one, and listed", async () => {
+    const email = newEmail();
+    const { id } = await access.createAccount({
+      email,
+      password: PASSWORD,
+      role: "user",
+      accessUntil: ACCESS_UNTIL,
+    });
+    // Creating the account opens a session too, which is not a sign-in.
+    expect((await walk([id], 50)).find((r) => r.id === id)).toMatchObject({ lastSignInAt: null });
+
+    await signedIn(email);
+    expect((await db.user.findUniqueOrThrow({ where: { id } })).lastSignInAt).toEqual(NOW);
+    // An earlier sign-in is replaced by the next one.
+    await db.user.update({
+      where: { id },
+      data: { lastSignInAt: new Date("2026-11-01T00:00:00Z") },
+    });
+    await signedIn(email);
+    expect((await db.user.findUniqueOrThrow({ where: { id } })).lastSignInAt).toEqual(NOW);
+    expect((await walk([id], 50)).find((r) => r.id === id)).toMatchObject({
+      lastSignInAt: NOW.toISOString(),
+    });
+  });
+
+  it("is not changed by a refused sign-in", async () => {
+    const email = newEmail();
+    const { id } = await access.createAccount({
+      email,
+      password: PASSWORD,
+      role: "user",
+      accessUntil: ACCESS_UNTIL,
+    });
+    const res = await call("/api/auth/sign-in/email", { body: { email, password: "wrong one!" } });
+    expect(res.status).toBe(401);
+    expect((await db.user.findUniqueOrThrow({ where: { id } })).lastSignInAt).toBeNull();
+  });
+
+  it("is not audited", async () => {
+    const email = newEmail();
+    const { id } = await access.createAccount({
+      email,
+      password: PASSWORD,
+      role: "user",
+      accessUntil: ACCESS_UNTIL,
+    });
+    await signedIn(email);
+    expect(await auditOf(id)).toEqual([]);
+  });
+});
+
 describe("while the accounts flag is off", () => {
   const off = createTestApp({ databaseUrl, accounts: false });
   afterAll(() => off.db.$disconnect());
@@ -551,6 +831,8 @@ describe("while the accounts flag is off", () => {
     ["GET", "/api/admin/users"],
     ["POST", `/api/admin/invites/${randomUUID()}/resend`],
     ["POST", "/api/admin/users/x/access"],
+    ["POST", "/api/admin/users/x/block"],
+    ["POST", "/api/admin/users/x/unblock"],
   ])("%s %s answers 404", async (method, path) => {
     const res = await off.app.request(path, { method });
     expect(res.status).toBe(404);

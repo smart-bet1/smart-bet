@@ -1,7 +1,7 @@
 import { FORWARDED_CLIENT_IP_HEADER } from "@smart-bet/contracts";
 import type { ApiRequest } from "@smart-bet/web-platform";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { changeAccess, type Deps, invite, listUsers, resendInvite } from "./api.ts";
+import { changeAccess, type Deps, invite, listUsers, resendInvite, setBlocked } from "./api.ts";
 
 const request: ApiRequest = {
   cookie: "session=s",
@@ -65,6 +65,20 @@ const writes = [
     run: (deps: Deps) => changeAccess({ id: "u1", change: { end: true } }, deps),
     path: "/api/admin/users/u1/access",
     body: { end: true },
+    ok: 200,
+  },
+  {
+    name: "block",
+    run: (deps: Deps) => setBlocked({ id: "u1", blocked: true }, deps),
+    path: "/api/admin/users/u1/block",
+    body: undefined,
+    ok: 200,
+  },
+  {
+    name: "unblock",
+    run: (deps: Deps) => setBlocked({ id: "u1", blocked: false }, deps),
+    path: "/api/admin/users/u1/unblock",
+    body: undefined,
     ok: 200,
   },
 ] as const;
@@ -146,6 +160,7 @@ describe("the writes", () => {
       () => resendInvite({ id: "../users", accessUntil: "2027-01-31" }, deps),
     ],
     ["a new day that is no day", () => changeAccess({ id: "u1", change: { until: "x" } }, deps)],
+    ["a block of a crafted ID", () => setBlocked({ id: "../invites", blocked: true }, deps)],
     [
       "an access change of a non-string ID",
       () => changeAccess({ id: 7 as unknown as string, change: { end: true } }, deps),
@@ -175,6 +190,8 @@ describe("listUsers", () => {
         expiresAt: null,
         invitedBy: "admin@example.com",
         createdAt: "2026-12-01T10:00:00.000Z",
+        blockedAt: null,
+        lastSignInAt: null,
       },
     ],
     nextCursor: "2026-12-01T10:00:00.000Z_u1",
