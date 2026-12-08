@@ -337,7 +337,7 @@ function useGridTable<TRow extends RowData>(props: DataGridProps<TRow>) {
     ) as unknown as ColumnDef<Features, TRow, unknown>[];
   }, [columns]);
 
-  const table = useTable({
+  return useTable({
     features,
     columns: columnDefs,
     data: rows,
@@ -360,7 +360,6 @@ function useGridTable<TRow extends RowData>(props: DataGridProps<TRow>) {
             props.onPaginationChange(functionalUpdate(updater, props.pagination)),
         }),
   });
-  return table;
 }
 
 const ARIA_SORT = { asc: "ascending", desc: "descending" } as const;
