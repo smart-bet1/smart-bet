@@ -63,7 +63,7 @@ if [[ $(wc -l <<<"$revisions") -ne 1 || -z "$revisions" ]]; then
 fi
 want="sha-$revisions"
 deployed=$(cat "$STATE_DIR/deployed" 2>/dev/null || true)
-# sync.sh asks for a deploy of the same release when compose.yml or the Caddyfile changed.
+# sync.sh asks for a deploy of the same release when compose.yml or .env changed.
 if [[ "$want" == "$deployed" && ! -e "$STATE_DIR/force" ]]; then
   echo "$seen_now" >"$STATE_DIR/seen"
   exit 0
