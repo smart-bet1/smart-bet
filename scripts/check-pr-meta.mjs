@@ -8,7 +8,7 @@ import { parseArgs } from "node:util";
 
 const TYPES = "feat|fix|refactor|test|docs|infra|chore";
 const TITLE = new RegExp(`^(?:${TYPES})(?:\\([a-z0-9-]+\\))?!?: \\S.*$`);
-const BRANCH = new RegExp(`^(?:${TYPES})/sma-\\d+-[a-z0-9-]+$`);
+const BRANCH = new RegExp(`^(?:${TYPES})/sma-\\d+(?:-[a-z0-9]+)+$`);
 const LINEAR = /^Linear: SMA-\d+\s*$/m;
 
 const { values } = parseArgs({

@@ -13,8 +13,8 @@ const GOOD = {
   body: "## Linear\n\nLinear: SMA-75\n\n## Summary\n",
 };
 
-function check(env: Partial<typeof GOOD>) {
-  const values = { ...GOOD, ...env };
+function check(overrides: Partial<typeof GOOD>) {
+  const values = { ...GOOD, ...overrides };
   const args = Object.entries(values).flatMap(([name, value]) => [`--${name}=${value}`]);
   const result = spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
   return { status: result.status, output: result.stdout + result.stderr };
@@ -31,7 +31,7 @@ describe("check-pr-meta", () => {
     "infra(dev): build images in CI",
     "refactor(web-platform): extract the API client",
   ])("accepts the title %s", (title) => {
-    expect(check({ title: title }).status).toBe(0);
+    expect(check({ title }).status).toBe(0);
   });
 
   it.each([
@@ -42,7 +42,7 @@ describe("check-pr-meta", () => {
     "feat(admin): ",
     "feat(admin):users page",
   ])("rejects the title %s", (title) => {
-    const { status, output } = check({ title: title });
+    const { status, output } = check({ title });
     expect(status).toBe(1);
     expect(output).toContain("title");
   });
@@ -50,7 +50,7 @@ describe("check-pr-meta", () => {
   it.each(["docs/sma-88-backend-agents-md", "infra/sma-85-pr-checks-in-ci"])(
     "accepts the branch %s",
     (branch) => {
-      expect(check({ branch: branch }).status).toBe(0);
+      expect(check({ branch }).status).toBe(0);
     },
   );
 
@@ -61,8 +61,10 @@ describe("check-pr-meta", () => {
     "feature/sma-75-admin-users",
     "mramor/sma-75-admin-users",
     "feat/sma-75",
+    "feat/sma-75--users",
+    "feat/sma-75-users-",
   ])("rejects the branch %s", (branch) => {
-    const { status, output } = check({ branch: branch });
+    const { status, output } = check({ branch });
     expect(status).toBe(1);
     expect(output).toContain("branch");
   });
@@ -74,13 +76,25 @@ describe("check-pr-meta", () => {
     ["an empty description", ""],
     ["a number with trailing text", "Linear: SMA-75 and SMA-76\n"],
   ])("rejects a description with %s", (_, body) => {
-    const { status, output } = check({ body: body });
+    const { status, output } = check({ body });
     expect(status).toBe(1);
     expect(output).toContain("Linear");
   });
 
   it("accepts a description written with Windows line endings", () => {
     expect(check({ body: "## Linear\r\n\r\nLinear: SMA-75\r\n" }).status).toBe(0);
+  });
+
+  // A PR's author writes these values; they reach the checker as data, never as options or code.
+  it("treats option-like and shell-like text in a description as text", () => {
+    const body = "--title=x\n$(id) `id`\n- item\nLinear: SMA-75";
+    expect(check({ body }).status).toBe(0);
+  });
+
+  it("rejects an option-like title instead of reading it as an option", () => {
+    const { status, output } = check({ title: "--help" });
+    expect(status).toBe(1);
+    expect(output).toContain("title");
   });
 
   it("reports every problem at once", () => {

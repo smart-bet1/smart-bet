@@ -165,8 +165,9 @@ Source of truth: `docs/product/vision.md`.
   `type(scope)!: description`. Squash merge into `main`.
 - PR description follows `.github/pull_request_template.md` and links the Linear issue
   (`Linear: SMA-123`).
-- CI enforces the branch name, the PR title, the `Linear:` line and the PR size on every pull
-  request (`.github/workflows/pr.yml`).
+- CI checks the branch name, the PR title, the `Linear:` line and the PR size on every pull
+  request (`.github/workflows/pr.yml`). Branch protection is not available on this plan, so a
+  failed check does not block the merge: the person merging must not merge a red PR.
 - After opening or updating a PR, use the `check-pr` skill: wait for checks, triage review
   comments, fix the actionable ones (ask first when a fix would change scope), and confirm
   mergeability before reporting the PR as ready.

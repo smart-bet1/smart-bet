@@ -38,7 +38,7 @@ if (files.length <= MAX_FILES) {
   console.error(
     `check:pr-size: ${files.length} files changed, the limit is ${MAX_FILES} ` +
       "(pnpm-lock.yaml not counted). Split the work into smaller pull requests, " +
-      "or ask a person to approve an exception.",
+      "or ask a person to approve an exception (they add the size-exception label).",
   );
   process.exit(1);
 }
