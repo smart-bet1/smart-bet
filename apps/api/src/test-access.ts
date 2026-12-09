@@ -3,7 +3,7 @@ import { createAccess, createEntitlements, createFeedback } from "@smart-bet/cor
 import type { AuthConfig } from "@smart-bet/core/platform/config";
 import { createDb } from "@smart-bet/core/platform/db";
 import { createFlags } from "@smart-bet/core/platform/flags";
-import { createLogger } from "@smart-bet/core/platform/logger";
+import { createLogger, type Logger } from "@smart-bet/core/platform/logger";
 import type { Mail } from "@smart-bet/core/platform/mail";
 import { createApp } from "./app.ts";
 
@@ -32,11 +32,15 @@ export const NOW = new Date("2026-12-07T12:00:00Z");
 /** An access-until date after NOW, for test users. */
 export const ACCESS_UNTIL = new Date("2027-01-01T00:00:00Z");
 
-type Options = { databaseUrl: string; accounts?: boolean; now?: () => Date };
+type Options = { databaseUrl: string; accounts?: boolean; now?: () => Date; log?: Logger };
 
-export function createTestApp({ databaseUrl, accounts = true, now = () => NOW }: Options) {
+export function createTestApp({
+  databaseUrl,
+  accounts = true,
+  now = () => NOW,
+  log = createLogger({ service: "api", level: "silent" }),
+}: Options) {
   const db = createDb(databaseUrl);
-  const log = createLogger({ service: "api", level: "silent" });
   const flags = createFlags(flagList, { accounts });
   const mails: Mail[] = [];
   const access = createAccess({

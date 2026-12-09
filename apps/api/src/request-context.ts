@@ -1,5 +1,5 @@
 import type { ApiError } from "@smart-bet/contracts";
-import type { LogContext, Logger } from "@smart-bet/core/platform/logger";
+import { CENSOR, type LogContext, type Logger } from "@smart-bet/core/platform/logger";
 import type { ErrorHandler, MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { requestId } from "hono/request-id";
@@ -21,6 +21,13 @@ export const REQUEST_ID_HEADER = "x-request-id";
 export const requestIdMiddleware = () =>
   requestId({ headerName: REQUEST_ID_HEADER, limitLength: 128 });
 
+// Better Auth's GET /reset-password/:token carries a live reset token in the path itself; query
+// strings are never logged. Case-insensitive, since a router may match the segment that way.
+const TOKEN_IN_PATH = /(\/reset-password\/)[^/]+/gi;
+
+/** The request path as it may be logged: token path segments are censored. */
+export const loggablePath = (path: string) => path.replace(TOKEN_IN_PATH, `$1${CENSOR}`);
+
 /** Binds a child logger to the request and logs one line when the response is ready. */
 export const requestLogger =
   (log: Logger): MiddlewareHandler =>
@@ -34,7 +41,7 @@ export const requestLogger =
     reqLog.info(
       {
         method: c.req.method,
-        path: c.req.path,
+        path: loggablePath(c.req.path),
         status: c.res.status,
         durationMs: Math.round(performance.now() - started),
       },
@@ -71,7 +78,7 @@ export const errorHandler =
   (err, c) => {
     // Unset when the error comes before requestLogger ran.
     const log = (c.get("log") as Logger | undefined) ?? rootLog;
-    const context = { err, method: c.req.method, path: c.req.path };
+    const context = { err, method: c.req.method, path: loggablePath(c.req.path) };
     if (err instanceof HTTPException) {
       const status = err.status;
       if (status >= 500) log.error(context, "request failed");
