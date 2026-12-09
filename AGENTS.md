@@ -85,15 +85,13 @@ scripts and checkers rather than in prose.
 
 ## Architecture
 
-`docs/adr/003-architecture-principles.md`, as amended by
-`docs/adr/004-platform-code-and-flag-delivery.md`, `docs/adr/005-accounts-and-sessions.md`,
-`docs/adr/006-access-expiry-and-entitlements.md` and `docs/adr/007-admin-app.md`, with ADR-005
-further amended by `docs/adr/008-blocked-accounts-and-last-sign-in.md`,
-`docs/adr/009-email-provider.md` and `docs/adr/010-session-reads-not-rate-limited.md`, governs
-code structure: where modules and platform code live, layers, analytics correctness (`asOf`),
-jobs, API, AI, frontend, the admin app, feature flags, accounts, access expiry, blocked accounts,
-email, session reads. Read them all before adding a module, a job, an endpoint, a flag, a
-frontend page or analytics code.
+`docs/adr/003-architecture-principles.md`, with the ADRs that amend it, governs code structure:
+where modules and platform code live, layers, analytics correctness (`asOf`), jobs, API, AI,
+frontend, the admin app, feature flags, accounts and email. `docs/adr/README.md` is the register:
+every ADR with its status, what it amends, what amends it and its topics. Read the ADRs it lists
+for your area before adding a module, a job, an endpoint, a flag, a frontend page or analytics
+code. A new or amending ADR updates the register and the amended ADR's status line in the same
+PR; `pnpm check:docs` fails when they disagree.
 
 An ADR is binding for new code unless it is Deprecated or Superseded; read an amended ADR with
 the ADRs that amend it (`docs/adr/TEMPLATE.md`, "Status and lifecycle").
