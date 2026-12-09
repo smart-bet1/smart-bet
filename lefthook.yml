@@ -1,6 +1,7 @@
 # Git hooks (Lefthook, ADR-002). A fast pre-push only: no pre-commit, and tests stay in CI.
 # `pnpm check` is still the local gate before a PR; this catches what a push should never carry.
-# Skip once with LEFTHOOK=0 only when a person agrees (AGENTS.md, "Git Conventions").
+# Checks the working tree. Skip once with LEFTHOOK=0 only when a person agrees (AGENTS.md, "Git
+# Conventions"); on a PR whose size-exception a person approved, push with LEFTHOOK_EXCLUDE=pr-size.
 pre-push:
   parallel: true
   jobs:

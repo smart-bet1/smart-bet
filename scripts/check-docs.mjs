@@ -78,7 +78,7 @@ const listed = (set) => [...set].join(", ") || "none";
 // In order too: TEMPLATE lists amendments in the order they were made.
 const same = (a, b) => listed(a) === listed(b);
 
-// The register holds what an Accepted ADR cannot: its own text is frozen except the status line,
+// The register holds what an Accepted ADR cannot: its text is frozen except the edits TEMPLATE allows,
 // so "Amends" lives in the table and each side of an amendment is checked against the other.
 const REGISTER = "docs/adr/README.md";
 

@@ -19,4 +19,5 @@ sections it changes at its top.
 
 `pnpm check:docs` keeps this table, each ADR's title and status line, and both sides of every
 amendment in step: an ADR in "Amends" must link the ADR it amends at its top, and that ADR's
-status line must list it as "amended by", in the same order as here.
+status line must list it as "amended by", in the same order as here. A note after `;` in a status
+line (TEMPLATE, "Status and lifecycle") is not an amendment and is not checked.

@@ -14,7 +14,7 @@ An upgrade is a code change with its own evidence. Never bump a version blind.
    official guide supports it, otherwise one major at a time. Dependency updates need no Linear
    issue: the PR's Linear line reads `Linear: none (dependency update)`. Check `docs/adr/002-technology-stack.md`: moving a
    chosen tool to a new major line is allowed, and the same PR updates its "Version line" column
-   (the one exception to editing an Accepted ADR, `docs/adr/TEMPLATE.md`); replacing the tool
+   and footnote (an edit `docs/adr/TEMPLATE.md` allows on this Accepted ADR); replacing the tool
    needs a superseding or amending ADR.
 2. **Versions.** Find the installed version (`pnpm list <pkg> -r`) and the target
    (`pnpm view <pkg> versions --json`, `pnpm view <pkg> dist-tags`). Avoid versions published less
