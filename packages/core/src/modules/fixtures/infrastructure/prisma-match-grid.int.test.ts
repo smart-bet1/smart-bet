@@ -1,0 +1,314 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { loadConfigOrExit } from "../../../platform/config/index.ts";
+import { createDb } from "../../../platform/db/index.ts";
+import { type GridPage, listMatchGrid } from "../application/match-grid.ts";
+import { GRID_COLUMNS, type GridColumn, oddsPrefixRange } from "../domain/match-grid.ts";
+import { createPrismaMatchGrid } from "./prisma-match-grid.ts";
+
+const db = createDb(loadConfigOrExit().databaseUrl);
+const reader = createPrismaMatchGrid(db);
+
+// Other suites share the database: every query here is scoped to this run's championship.
+const championshipId = randomUUID();
+const otherChampionshipId = randomUUID();
+const [teamA, teamB, teamC] = [randomUUID(), randomUUID(), randomUUID()];
+const fixtureIds: string[] = [];
+
+const at = (iso: string) => new Date(iso);
+const minute = (iso: string, minutes: number) => new Date(at(iso).getTime() + minutes * 60_000);
+
+beforeAll(async () => {
+  await db.championship.createMany({
+    data: [
+      { id: championshipId, name: "Grid League" },
+      { id: otherChampionshipId, name: "Other League" },
+    ],
+  });
+  await db.team.createMany({
+    data: [
+      { id: teamA, name: "Alpha" },
+      { id: teamB, name: "Beta" },
+      { id: teamC, name: "Gamma" },
+    ],
+  });
+});
+
+afterAll(async () => {
+  await db.oddsPrice.deleteMany({ where: { fixtureId: { in: fixtureIds } } });
+  await db.fixtureResult.deleteMany({ where: { fixtureId: { in: fixtureIds } } });
+  await db.fixture.deleteMany({ where: { id: { in: fixtureIds } } });
+  await db.team.deleteMany({ where: { id: { in: [teamA, teamB, teamC] } } });
+  await db.championship.deleteMany({
+    where: { id: { in: [championshipId, otherChampionshipId] } },
+  });
+  await db.$disconnect();
+});
+
+async function fixture(
+  kickoff: string,
+  options: { home?: string; away?: string; championship?: string; id?: string } = {},
+) {
+  const id = options.id ?? randomUUID();
+  fixtureIds.push(id);
+  await db.fixture.create({
+    data: {
+      id,
+      championshipId: options.championship ?? championshipId,
+      homeTeamId: options.home ?? teamA,
+      awayTeamId: options.away ?? teamB,
+      kickoffAt: at(kickoff),
+    },
+  });
+  return id;
+}
+
+type PriceInput = {
+  column: GridColumn;
+  price: string;
+  availableAt: Date;
+  receivedAt?: Date;
+  source?: string;
+};
+
+async function prices(fixtureId: string, inputs: PriceInput[]) {
+  await db.oddsPrice.createMany({
+    data: inputs.map((input) => ({
+      fixtureId,
+      ...GRID_COLUMNS[input.column],
+      price: input.price,
+      source: input.source ?? "odds_history",
+      sourceRecord: `test:${randomUUID()}`,
+      receivedAt: input.receivedAt ?? input.availableAt,
+      availableAt: input.availableAt,
+    })),
+  });
+}
+
+async function result(fixtureId: string, homeGoals: number, awayGoals: number, availableAt: Date) {
+  await db.fixtureResult.create({
+    data: {
+      fixtureId,
+      homeGoals,
+      awayGoals,
+      source: "odds_history",
+      sourceRecord: `test:${randomUUID()}`,
+      receivedAt: availableAt,
+      availableAt,
+    },
+  });
+}
+
+const page = (overrides: Partial<GridPage> & { asOf: Date }): GridPage => ({
+  limit: 50,
+  ...overrides,
+  filter: { championshipId, ...overrides.filter },
+});
+
+const rowOf = async (id: string, asOf: Date) => {
+  const rows = await reader.list(page({ asOf }));
+  return rows.find((row) => row.id === id);
+};
+
+describe("a grid row as of a moment", () => {
+  const kickoff = "2025-03-01T18:00:00.000Z";
+  let id: string;
+
+  beforeAll(async () => {
+    id = await fixture(kickoff);
+    await prices(id, [
+      { column: "home", price: "2.1000", availableAt: minute(kickoff, -600) },
+      { column: "home", price: "2.0500", availableAt: minute(kickoff, -60) },
+      { column: "draw", price: "3.4", availableAt: minute(kickoff, -600) },
+    ]);
+    await result(id, 2, 1, minute(kickoff, 180));
+  });
+
+  it("shows the fixture with its championship, teams and kickoff", async () => {
+    const row = await rowOf(id, minute(kickoff, -600));
+
+    expect(row).toMatchObject({
+      kickoffAt: at(kickoff),
+      championship: { id: championshipId, name: "Grid League" },
+      home: { id: teamA, name: "Alpha" },
+      away: { id: teamB, name: "Beta" },
+    });
+  });
+
+  it("shows no price or result before they became available", async () => {
+    const row = await rowOf(id, minute(kickoff, -600));
+
+    // availableAt equal to asOf is not yet known: the rule is strictly before.
+    expect(row?.odds.home).toBeNull();
+    expect(row?.odds.draw).toBeNull();
+    expect(row?.result).toBeNull();
+  });
+
+  it("shows the latest price available then, as the exact stored decimal", async () => {
+    expect((await rowOf(id, minute(kickoff, -599)))?.odds.home).toBe("2.1000");
+    expect((await rowOf(id, minute(kickoff, -59)))?.odds.home).toBe("2.0500");
+  });
+
+  it("shows the result only once it is available", async () => {
+    expect((await rowOf(id, minute(kickoff, 180)))?.result).toBeNull();
+    expect((await rowOf(id, minute(kickoff, 181)))?.result).toEqual({ homeGoals: 2, awayGoals: 1 });
+  });
+
+  it("shows null, never zero, for a market with no price", async () => {
+    const row = await rowOf(id, minute(kickoff, 181));
+
+    expect(row?.odds).toMatchObject({
+      away: null,
+      over2_5: null,
+      bttsYes: null,
+      asianHome0: null,
+      homeOrDraw: null,
+    });
+  });
+});
+
+describe("prices tied on availableAt", () => {
+  const kickoff = "2025-03-02T18:00:00.000Z";
+  const available = minute(kickoff, -30);
+  const asOf = minute(kickoff, 1);
+
+  it("go to the source that comes first in the source order", async () => {
+    const id = await fixture(kickoff);
+    await prices(id, [
+      { column: "home", price: "1.9", availableAt: available, source: "odds_history" },
+      { column: "home", price: "1.8", availableAt: available, source: "primatips" },
+      { column: "away", price: "4.1", availableAt: available, source: "primatips" },
+      { column: "away", price: "4.2", availableAt: available, source: "odds_history" },
+    ]);
+
+    const row = await rowOf(id, asOf);
+
+    expect(row?.odds.home).toBe("1.8000");
+    expect(row?.odds.away).toBe("4.1000");
+  });
+
+  it("from one source go to the latest received", async () => {
+    const id = await fixture(kickoff);
+    await prices(id, [
+      { column: "home", price: "2.5", availableAt: available, receivedAt: minute(kickoff, 10) },
+      { column: "home", price: "2.6", availableAt: available, receivedAt: minute(kickoff, 20) },
+      { column: "home", price: "2.4", availableAt: available, receivedAt: minute(kickoff, 5) },
+    ]);
+
+    expect((await rowOf(id, asOf))?.odds.home).toBe("2.6000");
+  });
+});
+
+describe("a price range filter", () => {
+  const kickoff = "2025-04-01T18:00:00.000Z";
+  const asOf = minute(kickoff, 1);
+  const ids: Record<string, string> = {};
+
+  beforeAll(async () => {
+    for (const [name, price] of [
+      ["low", "2.0999"],
+      ["from", "2.1"],
+      ["inside", "2.1999"],
+      ["to", "2.2"],
+    ] as const) {
+      const id = await fixture(kickoff, { championship: otherChampionshipId });
+      ids[name] = id;
+      await prices(id, [{ column: "home", price, availableAt: minute(kickoff, -120) }]);
+    }
+    // Was in the range, then moved out of it: the later price decides.
+    const moved = await fixture(kickoff, { championship: otherChampionshipId });
+    ids.moved = moved;
+    await prices(moved, [
+      { column: "home", price: "2.15", availableAt: minute(kickoff, -120) },
+      { column: "home", price: "3.0", availableAt: minute(kickoff, -10) },
+    ]);
+  });
+
+  const matching = async (prefix: string, asOfMoment = asOf) => {
+    const range = oddsPrefixRange(prefix);
+    if (!range) throw new Error(`not a prefix: ${prefix}`);
+    const rows = await reader.list({
+      asOf: asOfMoment,
+      limit: 50,
+      filter: { championshipId: otherChampionshipId, prices: [{ column: "home", range }] },
+    });
+    return rows.map((row) => row.id).sort();
+  };
+
+  it("keeps prices from the prefix up to the next one, excluded", async () => {
+    expect(await matching("2.1")).toEqual([ids.from, ids.inside].sort());
+  });
+
+  it("applies to the price shown as of the moment, not to any stored price", async () => {
+    expect(await matching("2.1", minute(kickoff, -60))).toEqual(
+      [ids.from, ids.inside, ids.moved].sort(),
+    );
+    expect(await matching("3")).toEqual([ids.moved]);
+  });
+
+  it("combines several columns, all of which must match", async () => {
+    const id = await fixture(kickoff, { championship: otherChampionshipId });
+    await prices(id, [
+      { column: "home", price: "2.12", availableAt: minute(kickoff, -120) },
+      { column: "over2_5", price: "1.85", availableAt: minute(kickoff, -120) },
+    ]);
+    const home = oddsPrefixRange("2.1");
+    const over = oddsPrefixRange("1.8");
+    if (!home || !over) throw new Error("not a prefix");
+
+    const rows = await reader.list({
+      asOf,
+      limit: 50,
+      filter: {
+        championshipId: otherChampionshipId,
+        prices: [
+          { column: "home", range: home },
+          { column: "over2_5", range: over },
+        ],
+      },
+    });
+
+    expect(rows.map((row) => row.id)).toEqual([id]);
+  });
+});
+
+describe("pagination and filters", () => {
+  const asOf = at("2026-01-01T00:00:00.000Z");
+  let ids: string[];
+
+  beforeAll(async () => {
+    // Same kickoff: the first hex digit fixes which ID sorts first.
+    const pinned = (digit: number) => `${digit}${randomUUID().slice(1)}`;
+    ids = [
+      await fixture("2025-05-03T18:00:00.000Z", { away: teamC }),
+      await fixture("2025-05-02T18:00:00.000Z", { id: pinned(9) }),
+      await fixture("2025-05-02T18:00:00.000Z", { id: pinned(1), home: teamC }),
+      await fixture("2025-05-01T18:00:00.000Z"),
+    ];
+  });
+
+  it("pages by kickoff, newest first, then by ID, without gaps or repeats", async () => {
+    const seen: string[] = [];
+    let cursor: GridPage["cursor"];
+    for (;;) {
+      const { rows, more } = await listMatchGrid(
+        { reader },
+        { asOf, filter: { championshipId }, cursor, limit: 2 },
+      );
+      seen.push(...rows.map((row) => row.id));
+      const last = rows.at(-1);
+      if (!more || !last) break;
+      cursor = { kickoffAt: last.kickoffAt, id: last.id };
+    }
+
+    const mine = seen.filter((id) => ids.includes(id));
+    expect(mine).toEqual(ids);
+    expect(new Set(seen).size).toBe(seen.length);
+  });
+
+  it("filters by a team at home or away", async () => {
+    const rows = await reader.list(page({ asOf, filter: { teamId: teamC } }));
+
+    expect(rows.map((row) => row.id)).toEqual([ids[0], ids[2]]);
+  });
+});

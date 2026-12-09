@@ -327,5 +327,7 @@ model OddsPrice {
 
   @@unique([sourceRecord, market, line, outcome])
   @@index([fixtureId, market, line, outcome, availableAt])
+  // Serves the match grid's price range filters: the fixtures with a price in a column's range.
+  @@index([market, line, outcome, price])
   @@map("odds_price")
 }
