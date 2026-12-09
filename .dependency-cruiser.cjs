@@ -9,7 +9,7 @@ const TEST_RUNNER = "node_modules/vitest/";
 const E2E_RUNNER = "node_modules/(@playwright/test|playwright|playwright-core)/";
 // Prisma 7 generates its client into the repo, not into node_modules.
 const DB_LIBS = ["node_modules/(@prisma|prisma|pg|pg-boss)/", "/generated/prisma/"];
-// Libraries that tie code to HTTP, auth, mail or storage; use cases and rules stay free of them.
+// HTTP, auth, mail, database and job-queue libraries; use cases and rules stay free of them.
 const FRAMEWORKS = "node_modules/(hono|@hono/[^/]+|better-auth|nodemailer|pg-boss|@prisma/[^/]+)/";
 
 /** @type {import('dependency-cruiser').IConfiguration} */
@@ -193,8 +193,9 @@ module.exports = {
       severity: "error",
       comment:
         "platform/db hands out the Prisma client and platform/jobs pg-boss, so only " +
-        "infrastructure/ (and the module's index.ts, which wires it) may import them (ADR-004, " +
-        "Platform code).",
+        "infrastructure/ and the index.ts that wires it may import them (ADR-003 section 2, " +
+        "ADR-004 section 2); where job handlers live is SMA-109. domain/ is also covered by " +
+        "domain-is-innermost; it is listed so the layers read whole.",
       from: { path: `${MODULES}(application|domain|http)/` },
       to: { path: `${PLATFORM}(db|jobs)/` },
     },
@@ -202,10 +203,12 @@ module.exports = {
       name: "use-cases-free-of-frameworks",
       severity: "error",
       comment:
-        "application/ and domain/ never import HTTP, auth, mail or storage libraries; they reach " +
-        "them through the ports infrastructure/ implements (ADR-003, Modules and Boundaries).",
+        "application/ and domain/ never import HTTP, auth, mail, database or job-queue libraries, " +
+        "nor platform/http, which wraps Hono; they reach them through the ports infrastructure/ " +
+        "implements (ADR-003 section 2). Some targets overlap domain-only-value-libraries and " +
+        "db-only-in-infrastructure on purpose.",
       from: { path: `${MODULES}(application|domain)/` },
-      to: { path: FRAMEWORKS },
+      to: { path: [FRAMEWORKS, `${PLATFORM}http/`] },
     },
     {
       name: "infrastructure-not-importing-http",

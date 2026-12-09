@@ -45,6 +45,7 @@ const TARGETS: Record<string, string> = {
   [`${P}/config/config.ts`]: "export const config = 1;",
   [`${P}/db/index.ts`]: "export const db = 1;",
   [`${P}/jobs/index.ts`]: "export const jobs = 1;",
+  [`${P}/http/index.ts`]: "export const http = 1;",
 };
 
 type Case = { file: string; source: string; rule: string | null };
@@ -328,7 +329,22 @@ const CASES: Case[] = [
     source: 'import "pg-boss";',
     rule: "use-cases-free-of-frameworks",
   },
+  {
+    file: `${M}/odds/application/to-prisma-client.ts`,
+    source: 'import "@prisma/client";',
+    rule: "use-cases-free-of-frameworks",
+  },
+  {
+    file: `${M}/odds/application/to-platform-http.ts`,
+    source: 'import "../../../platform/http/index.ts";',
+    rule: "use-cases-free-of-frameworks",
+  },
   { file: `${M}/odds/http/to-hono.ts`, source: 'import "hono";', rule: null },
+  {
+    file: `${M}/odds/http/to-platform-http.ts`,
+    source: 'import "../../../platform/http/index.ts";',
+    rule: null,
+  },
   {
     file: `${M}/odds/infrastructure/to-generated.ts`,
     source: 'import "../../../generated/prisma/client.ts";',
