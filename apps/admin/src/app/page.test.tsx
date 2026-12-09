@@ -26,6 +26,7 @@ describe("the admin home page", () => {
     requireAdmin.mockRejectedValue(new Error("NEXT_REDIRECT /sign-in"));
     await expect(AdminHomePage()).rejects.toThrow("NEXT_REDIRECT /sign-in");
     expect(getSession).not.toHaveBeenCalled();
+    expect(isFlagOn).not.toHaveBeenCalled();
   });
 
   it("renders for an admin, with a way to sign out", async () => {

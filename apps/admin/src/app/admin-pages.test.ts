@@ -37,7 +37,9 @@ const sourceOf = (path: string) => readFileSync(join(import.meta.dirname, path),
 
 // docs/adr/004-platform-code-and-flag-delivery.md, "Feature flags end to end": a link to a page
 // behind a flag is shown only while the flag is on. A file that links to one checks the flag with
-// isFlagOn, or sits behind it: it calls requireFlag, or only pages that call it import the file.
+// isFlagOn, or sits behind it: it calls requireFlag, or only pages that call it import the file
+// directly. Only literal links are seen (href or pathname strings), not router.push or constants;
+// dynamic routes such as /feedback/[id] are not checked.
 const FLAG_CALL = /\brequireFlag\("([\w-]+)"\)/g;
 type FlaggedRoute = { route: string; flag: string };
 
@@ -66,7 +68,9 @@ function flagsChecked(source: string, importerSources: string[]): Set<string> {
 /** Links in a source file to a flagged route whose flag it does not check. */
 function unguardedLinks(source: string, routes: FlaggedRoute[], checked: Set<string>): string[] {
   return routes
-    .filter(({ route }) => new RegExp(`href=(?:"|\\{\`)${route}(?:[?#"\`])`).test(source))
+    .filter(({ route }) =>
+      new RegExp(`(?:href=(?:"|\\{[\`"])|pathname:\\s*["\`])${route}/?(?:[?#"\`])`).test(source),
+    )
     .filter(({ flag }) => !checked.has(flag))
     .map(({ route, flag }) => `links to ${route} without checking "${flag}"`);
 }
@@ -75,9 +79,13 @@ const srcDir = join(import.meta.dirname, "..");
 const sourceFiles = readdirSync(srcDir, { recursive: true, encoding: "utf8" })
   .map((path) => path.split("\\").join("/"))
   .filter((path) => /\.tsx?$/.test(path) && !/\.test\.tsx?$/.test(path));
-const srcOf = (file: string) => readFileSync(join(srcDir, file), "utf8");
+const sources = new Map(
+  sourceFiles.map((file) => [file, readFileSync(join(srcDir, file), "utf8")]),
+);
+const srcOf = (file: string) => sources.get(file) ?? "";
+// By file name, not resolved path: a same-named file elsewhere only makes the check stricter.
 const importersOf = (file: string) =>
-  sourceFiles.map(srcOf).filter((source) => source.includes(`/${file.split("/").pop()}"`));
+  [...sources.values()].filter((source) => source.includes(`/${file.split("/").pop()}"`));
 
 /** Problems in a gated page's source. */
 function problems(source: string): string[] {
@@ -88,6 +96,8 @@ function problems(source: string): string[] {
     found.push("generateMetadata does not run the admin check first");
   return found;
 }
+
+const flagged = flaggedRoutes(Object.fromEntries(pages.map((page) => [page, sourceOf(page)])));
 
 describe("admin pages", () => {
   it("are found, the sign-in page among them", () => {
@@ -114,8 +124,7 @@ describe("admin pages", () => {
   });
 
   it("are found behind the accounts flag", () => {
-    const routes = flaggedRoutes(Object.fromEntries(pages.map((page) => [page, sourceOf(page)])));
-    expect(routes).toEqual(
+    expect(flagged).toEqual(
       expect.arrayContaining(
         ["/users", "/audit", "/feedback"].map((route) => ({ route, flag: "accounts" })),
       ),
@@ -123,11 +132,10 @@ describe("admin pages", () => {
   });
 
   it("link to a page behind a flag only where the flag is checked", () => {
-    const routes = flaggedRoutes(Object.fromEntries(pages.map((page) => [page, sourceOf(page)])));
     const found = sourceFiles.flatMap((file) => {
       const source = srcOf(file);
       const checked = flagsChecked(source, importersOf(file));
-      return unguardedLinks(source, routes, checked).map((problem) => `${file} ${problem}`);
+      return unguardedLinks(source, flagged, checked).map((problem) => `${file} ${problem}`);
     });
     expect(found).toEqual([]);
   });
@@ -142,6 +150,12 @@ describe("admin pages", () => {
     expect(
       unguardedLinks("<Link href={`/users?cursor=next`}>Next</Link>", routes, none),
     ).toHaveLength(1);
+    for (const other of [
+      '<Link href={{ pathname: "/users", query }}>',
+      '<Link href={"/users"}>',
+      '<Link href="/users/">',
+    ])
+      expect(unguardedLinks(other, routes, none)).toHaveLength(1);
     expect(unguardedLinks('<Link href="/users-old">x</Link>', routes, none)).toEqual([]);
     expect(unguardedLinks(link, routes, new Set(["accounts"]))).toEqual([]);
   });
