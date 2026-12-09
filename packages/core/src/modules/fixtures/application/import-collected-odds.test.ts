@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import { captureLogs } from "../../../platform/logger/index.ts";
+import { RESULT_KNOWN_AFTER_KICKOFF_MS } from "../domain/availability.ts";
+import {
+  type CaptureBatch,
+  type CaptureRecords,
+  type CollectedCapture,
+  importCollectedOdds,
+  toRecords,
+} from "./import-collected-odds.ts";
+
+const kickoff = new Date("2025-01-04T15:00:00Z");
+
+const capture = (captureId: bigint, receivedAt: Date): CollectedCapture => ({
+  captureId,
+  sourceRecord: `test:${captureId}`,
+  source: "primatips",
+  bookmaker: null,
+  sourceUrl: "https://example.com/tip/1",
+  receivedAt,
+  kickoffAt: kickoff,
+  fixture: {
+    refs: [{ source: "primatips", externalId: "1" }],
+    nameSource: "primatips",
+    championship: "league",
+    homeTeam: "Home",
+    awayTeam: "Away",
+    kickoffAt: kickoff,
+  },
+  prices: [{ market: "1x2", line: "", outcome: "home", price: "2.1000" }],
+  result: { homeGoals: 1, awayGoals: 0 },
+});
+
+describe("toRecords", () => {
+  it("makes a price received after kickoff known at kickoff", () => {
+    const records = toRecords(capture(1n, new Date("2026-12-01T10:00:00Z")));
+    expect(records.prices[0]?.availableAt).toEqual(kickoff);
+    expect(records.result?.availableAt).toEqual(
+      new Date(kickoff.getTime() + RESULT_KNOWN_AFTER_KICKOFF_MS),
+    );
+  });
+
+  it("makes a price received before kickoff known when received", () => {
+    const received = new Date("2025-01-03T09:00:00Z");
+    expect(toRecords(capture(1n, received)).prices[0]?.availableAt).toEqual(received);
+  });
+});
+
+describe("importCollectedOdds", () => {
+  it("resumes after the stored cursor, passes rejected captures and logs them", async () => {
+    const batches: Record<string, CaptureBatch> = {
+      "7": {
+        captures: [capture(8n, kickoff)],
+        rejected: [{ captureId: 9n, reason: "no kickoff" }],
+        lastCaptureId: 9n,
+      },
+      "9": { captures: [], rejected: [], lastCaptureId: null },
+    };
+    const reads: bigint[] = [];
+    const saved: CaptureRecords[][] = [];
+    const { log, records } = captureLogs("worker");
+
+    const summary = await importCollectedOdds({
+      source: {
+        read: async (after) => {
+          reads.push(after);
+          return batches[String(after)] as CaptureBatch;
+        },
+      },
+      store: {
+        lastImportedCaptureId: async () => 7n,
+        save: async (batch) => {
+          saved.push(batch);
+          return { fixtures: 1, prices: 1, results: 1 };
+        },
+      },
+      now: () => kickoff,
+      log,
+    });
+
+    expect(reads).toEqual([7n, 9n]);
+    expect(saved).toHaveLength(1);
+    expect(summary).toEqual({ captures: 1, rejected: 1, fixtures: 1, prices: 1, results: 1 });
+    expect(records()).toContainEqual(
+      expect.objectContaining({ captureId: "9", reason: "no kickoff" }),
+    );
+  });
+});
