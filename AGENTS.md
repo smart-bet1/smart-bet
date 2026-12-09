@@ -115,8 +115,10 @@ scoped file yet, and rules that apply to several areas, stay here:
   specifiers — Node runs the source directly and `erasableSyntaxOnly` enforces it.
 - Zod 4 `z.url()`: pass `protocol` (e.g. `/^https?$/`), not a bare `z.url()` — it accepts any
   scheme, so `api:3001` passes.
-- Biome 2.6 lint: run `biome ci --error-on-warnings` (`pnpm lint`), not plain `biome ci` —
-  recommended rules such as `noUnusedImports` and `noExplicitAny` are warnings, which exit 0.
+- Biome 2.6 lint: run `pnpm lint` (`biome ci --error-on-warnings`, then
+  `scripts/check-lint-infos.mjs`), not plain `biome ci` — recommended rules report warnings
+  (`noUnusedImports`) and infos (`useLiteralKeys`), and both exit 0; GitHub shows infos only as
+  diff notes.
 - Biome GritQL plugins: use non-capturing groups `(?:…)` in regex patterns, not `(…)` — a
   capturing group binds a Grit variable and the plugin errors on every file.
 - pnpm 12 permissions: decide a package's pending request (e.g. the agent skills it ships) with

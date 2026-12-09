@@ -10,7 +10,7 @@
     "dev": "turbo run dev",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck && tsc -p tsconfig.json",
-    "lint": "biome ci --error-on-warnings .",
+    "lint": "biome ci --error-on-warnings . && node scripts/check-lint-infos.mjs",
     "format": "biome check --write .",
     "test": "vitest run --project '!integration'",
     "test:integration": "vitest run --project integration",
