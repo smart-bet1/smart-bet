@@ -19,6 +19,7 @@ const FAKE_PACKAGES = [
   "hono",
   "@hono/zod-openapi",
   "better-auth",
+  "@better-auth/core",
   "nodemailer",
   "decimal.js",
   "zod",
@@ -46,6 +47,7 @@ const TARGETS: Record<string, string> = {
   [`${P}/db/index.ts`]: "export const db = 1;",
   [`${P}/jobs/index.ts`]: "export const jobs = 1;",
   [`${P}/http/index.ts`]: "export const http = 1;",
+  [`${P}/mail/index.ts`]: "export const mail = 1;",
 };
 
 type Case = { file: string; source: string; rule: string | null };
@@ -328,6 +330,17 @@ const CASES: Case[] = [
     file: `${M}/odds/application/to-pg-boss.ts`,
     source: 'import "pg-boss";',
     rule: "use-cases-free-of-frameworks",
+  },
+  {
+    file: `${M}/odds/application/to-better-auth-core.ts`,
+    source: 'import "@better-auth/core";',
+    rule: "use-cases-free-of-frameworks",
+  },
+  // Use cases send mail through the Mailer port that platform/mail declares.
+  {
+    file: `${M}/odds/application/to-platform-mail.ts`,
+    source: 'import "../../../platform/mail/index.ts";',
+    rule: null,
   },
   {
     file: `${M}/odds/application/to-prisma-client.ts`,
