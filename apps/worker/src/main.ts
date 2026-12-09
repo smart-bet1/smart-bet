@@ -1,7 +1,7 @@
 import { flags as flagList } from "@smart-bet/contracts";
 import {
   collectedOddsImportHandler,
-  createCollectedOddsImport,
+  createFixtures,
   importCollectedOddsJob,
   scheduleCollectedOddsImport,
 } from "@smart-bet/core";
@@ -19,7 +19,7 @@ const log = createLogger({ service: "worker", level: logLevel });
 
 const db = createDb(databaseUrl);
 const flags = createFlags(flagList, config.flags);
-const collectedOdds = createCollectedOddsImport({ db });
+const fixtures = createFixtures({ db });
 
 const boss = createBoss(databaseUrl, log);
 try {
@@ -29,7 +29,7 @@ try {
     boss,
     log,
     importCollectedOddsJob,
-    collectedOddsImportHandler({ flags, run: collectedOdds.run }),
+    collectedOddsImportHandler({ flags, run: fixtures.collectedOdds.run }),
   );
 } catch (err) {
   log.fatal({ err }, "worker could not connect to PostgreSQL (is `pnpm db:up` running?)");

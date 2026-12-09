@@ -5,6 +5,7 @@ import {
   type CaptureRecords,
   type CollectedCapture,
   importCollectedOdds,
+  type RejectedCapture,
   toRecords,
 } from "./import-collected-odds.ts";
 
@@ -17,7 +18,6 @@ const capture = (captureId: bigint, receivedAt: Date): CollectedCapture => ({
   bookmaker: null,
   sourceUrl: "https://example.com/tip/1",
   receivedAt,
-  kickoffAt: kickoff,
   fixture: {
     refs: [{ source: "primatips", externalId: "1" }],
     nameSource: "primatips",
@@ -33,40 +33,37 @@ const capture = (captureId: bigint, receivedAt: Date): CollectedCapture => ({
 describe("toRecords", () => {
   it("keeps each record's source, page and receipt time, and leaves availableAt to the database", () => {
     const records = toRecords(capture(1n, new Date("2026-12-01T10:00:00Z")));
-    expect(records.prices[0]).toEqual({
-      market: "1x2",
-      line: "",
-      outcome: "home",
-      price: "2.1000",
-      source: "primatips",
-      bookmaker: null,
-      sourceRecord: "test:1",
-      sourceUrl: "https://example.com/tip/1",
-      receivedAt: new Date("2026-12-01T10:00:00Z"),
-    });
-    expect(records.result).toEqual({
-      homeGoals: 1,
-      awayGoals: 0,
+    const imported = {
       source: "primatips",
       sourceRecord: "test:1",
       sourceUrl: "https://example.com/tip/1",
       receivedAt: new Date("2026-12-01T10:00:00Z"),
-    });
+    };
+    expect(records.captureId).toBe(1n);
+    expect(records.prices).toEqual([
+      { market: "1x2", line: "", outcome: "home", price: "2.1000", bookmaker: null, ...imported },
+    ]);
+    expect(records.result).toEqual({ homeGoals: 1, awayGoals: 0, ...imported });
   });
 });
 
 describe("importCollectedOdds", () => {
-  it("resumes after the stored cursor, passes rejected captures and logs every refusal", async () => {
+  it("reads every unhandled capture, saves each batch with its rejections and logs them", async () => {
+    const readerRejection: RejectedCapture = {
+      captureId: 9n,
+      reason: "no kickoff",
+      retryable: true,
+    };
     const batches: Record<string, CaptureBatch> = {
-      "7": {
+      "0": {
         captures: [capture(6n, kickoff), capture(8n, kickoff)],
-        rejected: [{ captureId: 9n, reason: "no kickoff" }],
+        rejected: [readerRejection],
         lastCaptureId: 9n,
       },
       "9": { captures: [], rejected: [], lastCaptureId: null },
     };
     const reads: bigint[] = [];
-    const saved: CaptureRecords[][] = [];
+    const saved: [CaptureRecords[], RejectedCapture[]][] = [];
     const { log, records } = captureLogs("worker");
 
     const summary = await importCollectedOdds({
@@ -77,14 +74,16 @@ describe("importCollectedOdds", () => {
         },
       },
       store: {
-        lastImportedCaptureId: async () => 7n,
-        save: async (batch) => {
-          saved.push(batch);
+        save: async (batch, rejected) => {
+          saved.push([batch, rejected]);
           return {
             fixtures: 1,
             prices: 1,
             results: 1,
-            rejected: [{ captureId: 6n, reason: "kickoff move refused" }],
+            rejected: [
+              { captureId: 6n, reason: "kickoff move refused", retryable: true, level: "error" },
+            ],
+            created: { championships: ["league"], teams: ["Home", "Away"] },
           };
         },
       },
@@ -92,15 +91,28 @@ describe("importCollectedOdds", () => {
       log,
     });
 
-    expect(reads).toEqual([7n, 9n]);
+    expect(reads).toEqual([0n, 9n]);
     expect(saved).toHaveLength(1);
-    // The store's refusals count and log like the reader's.
-    expect(summary).toEqual({ captures: 1, rejected: 2, fixtures: 1, prices: 1, results: 1 });
-    expect(records()).toContainEqual(
-      expect.objectContaining({ captureId: "9", reason: "no kickoff" }),
+    expect(saved[0]?.[1]).toEqual([readerRejection]);
+    expect(summary).toEqual({
+      captures: 1,
+      rejected: 2,
+      fixtures: 1,
+      prices: 1,
+      results: 1,
+      championships: 1,
+      teams: 2,
+    });
+    const lines = records();
+    expect(lines).toContainEqual(
+      expect.objectContaining({ level: "warn", captureId: "9", reason: "no kickoff" }),
     );
-    expect(records()).toContainEqual(
-      expect.objectContaining({ captureId: "6", reason: "kickoff move refused" }),
+    expect(lines).toContainEqual(
+      expect.objectContaining({ level: "error", captureId: "6", reason: "kickoff move refused" }),
     );
+    expect(lines).toContainEqual(
+      expect.objectContaining({ name: "league", msg: "championship created" }),
+    );
+    expect(lines.filter((line) => line.msg === "team created")).toHaveLength(2);
   });
 });

@@ -5,10 +5,12 @@ import type { Logger } from "../../../platform/logger/index.ts";
 // validates the collector's records; the database sets when each one counts as known, from the
 // fixture's kickoff.
 
+export type FixtureRef = { source: string; externalId: string };
+
 /** Names a fixture by one source: the source's names, not ours, mapped through aliases. */
 export type CollectedFixture = {
-  /** IDs the fixture has in other systems; any one that is already known finds our fixture. */
-  refs: { source: string; externalId: string }[];
+  /** IDs the fixture has in other systems; the first one identifies it within a batch. */
+  refs: [FixtureRef, ...FixtureRef[]];
   /** The source whose names the championship and teams are, e.g. "primatips". */
   nameSource: string;
   championship: string;
@@ -35,14 +37,20 @@ export type CollectedCapture = {
   bookmaker: string | null;
   sourceUrl: string;
   receivedAt: Date;
-  /** The kickoff this capture stated; availableAt follows the fixture's latest one. */
-  kickoffAt: Date;
   fixture: CollectedFixture;
   prices: CollectedPrice[];
   result: { homeGoals: number; awayGoals: number } | null;
 };
 
-export type RejectedCapture = { captureId: bigint; reason: string; issues?: unknown };
+export type RejectedCapture = {
+  captureId: bigint;
+  reason: string;
+  /** Its cause can go away, so the next run reads the capture again. */
+  retryable: boolean;
+  /** "error" when someone has to look at it. */
+  level?: "error";
+  issues?: unknown;
+};
 
 export type CaptureBatch = {
   captures: CollectedCapture[];
@@ -52,7 +60,10 @@ export type CaptureBatch = {
 };
 
 export type CollectedOddsSource = {
-  /** Captures with an ID above `afterCaptureId`, in ID order, at most `limit`. */
+  /**
+   * Captures not handled yet, or rejected as retryable, with an ID above `afterCaptureId`, in ID
+   * order, at most `limit`.
+   */
   read: (afterCaptureId: bigint, limit: number) => Promise<CaptureBatch>;
 };
 
@@ -68,20 +79,31 @@ export type CaptureRecords = {
 
 export type ImportCounts = { fixtures: number; prices: number; results: number };
 
+export type SaveOutcome = ImportCounts & {
+  /** Captures the store refused, having stored nothing of them. */
+  rejected: RejectedCapture[];
+  /** Championships and teams it created, by the source's name. */
+  created: { championships: string[]; teams: string[] };
+};
+
 export type CollectedOddsStore = {
-  /** The highest capture ID whose records are stored; 0 before the first import. */
-  lastImportedCaptureId: () => Promise<bigint>;
   /**
-   * Stores fixtures, prices and results; records already stored are skipped. Returns the
-   * captures it refused, having stored nothing of them, with the rest of the batch saved.
+   * In one transaction: stores fixtures, prices and results (records already stored are
+   * skipped), and records every capture of the batch as imported or rejected.
    */
   save: (
     batch: CaptureRecords[],
+    rejected: RejectedCapture[],
     importedAt: Date,
-  ) => Promise<ImportCounts & { rejected: RejectedCapture[] }>;
+  ) => Promise<SaveOutcome>;
 };
 
-export type ImportSummary = ImportCounts & { captures: number; rejected: number };
+export type ImportSummary = ImportCounts & {
+  captures: number;
+  rejected: number;
+  championships: number;
+  teams: number;
+};
 
 export type ImportCollectedOddsDeps = {
   source: CollectedOddsSource;
@@ -109,30 +131,48 @@ export function toRecords(capture: CollectedCapture): CaptureRecords {
   return { captureId: capture.captureId, fixture: capture.fixture, prices, result };
 }
 
+function logRejected(log: Logger, rejected: RejectedCapture) {
+  const { captureId, reason, retryable, issues } = rejected;
+  const line = { captureId: String(captureId), reason, retryable, issues };
+  if (rejected.level === "error") log.error(line, "collected capture rejected");
+  else log.warn(line, "collected capture rejected");
+}
+
 /**
- * Imports every capture after the last one imported, batch by batch. Safe to run again or
- * concurrently: the store skips records it already has.
+ * Imports every capture not handled yet, batch by batch. Safe to run again or concurrently: the
+ * store skips records it already has.
  */
 export async function importCollectedOdds(deps: ImportCollectedOddsDeps): Promise<ImportSummary> {
   const { source, store, now, log } = deps;
   const batchSize = deps.batchSize ?? DEFAULT_BATCH_SIZE;
-  const summary: ImportSummary = { captures: 0, rejected: 0, fixtures: 0, prices: 0, results: 0 };
+  const summary: ImportSummary = {
+    captures: 0,
+    rejected: 0,
+    fixtures: 0,
+    prices: 0,
+    results: 0,
+    championships: 0,
+    teams: 0,
+  };
 
-  // Resumes from the stored records, so a crash costs at most one batch of repeated reads. Within
-  // a run the cursor also passes rejected captures, which would otherwise be read forever.
-  let after = await store.lastImportedCaptureId();
+  // The import log, not a high-water mark, says what is done; the cursor only moves this run past
+  // captures it has read, retryable rejections included.
+  let after = 0n;
   for (;;) {
     const batch = await source.read(after, batchSize);
     if (batch.lastCaptureId === null) break;
-    const counts = await store.save(batch.captures.map(toRecords), now());
-    const rejected = [...batch.rejected, ...counts.rejected];
-    for (const { captureId, reason, issues } of rejected)
-      log.warn({ captureId: String(captureId), reason, issues }, "collected capture rejected");
-    summary.captures += batch.captures.length - counts.rejected.length;
+    const saved = await store.save(batch.captures.map(toRecords), batch.rejected, now());
+    const rejected = [...batch.rejected, ...saved.rejected];
+    for (const capture of rejected) logRejected(log, capture);
+    for (const name of saved.created.championships) log.info({ name }, "championship created");
+    for (const name of saved.created.teams) log.info({ name }, "team created");
+    summary.captures += batch.captures.length - saved.rejected.length;
     summary.rejected += rejected.length;
-    summary.fixtures += counts.fixtures;
-    summary.prices += counts.prices;
-    summary.results += counts.results;
+    summary.fixtures += saved.fixtures;
+    summary.prices += saved.prices;
+    summary.results += saved.results;
+    summary.championships += saved.created.championships.length;
+    summary.teams += saved.created.teams.length;
     after = batch.lastCaptureId;
   }
   return summary;

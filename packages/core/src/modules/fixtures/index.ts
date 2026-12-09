@@ -16,6 +16,7 @@ export type {
   KnownResult,
   Visibility,
 } from "./application/ports.ts";
+
 /** For the import: the one stored form of a market's line. */
 export { canonicalLine } from "./domain/line.ts";
 export {
@@ -27,16 +28,15 @@ export {
 export type FixturesDeps = { db: Db };
 
 export function createFixtures({ db }: FixturesDeps) {
-  return { records: createPrismaFixtureRecords(db) };
-}
-
-export type Fixtures = ReturnType<typeof createFixtures>;
-
-/** The import from the ingestion service (docs/adr/011-odds-collector-ingestion.md). */
-export function createCollectedOddsImport({ db }: { db: Db }) {
   const source = createOddsCollectorReader(db);
   const store = createCollectedOddsStore(db);
   return {
-    run: (log: Logger) => importCollectedOdds({ source, store, now: () => new Date(), log }),
+    records: createPrismaFixtureRecords(db),
+    /** The import from the ingestion service; the worker runs it as a job. */
+    collectedOdds: {
+      run: (log: Logger) => importCollectedOdds({ source, store, now: () => new Date(), log }),
+    },
   };
 }
+
+export type Fixtures = ReturnType<typeof createFixtures>;

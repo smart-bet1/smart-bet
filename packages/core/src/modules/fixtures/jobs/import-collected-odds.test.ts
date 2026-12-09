@@ -8,7 +8,15 @@ import {
   scheduleCollectedOddsImport,
 } from "./import-collected-odds.ts";
 
-const summary = { captures: 1, rejected: 0, fixtures: 1, prices: 3, results: 1 };
+const summary = {
+  captures: 1,
+  rejected: 0,
+  fixtures: 1,
+  prices: 3,
+  results: 1,
+  championships: 0,
+  teams: 0,
+};
 
 describe("collected odds import job", () => {
   it("does nothing while the flag is off", async () => {
