@@ -9,7 +9,7 @@ recipes and Library Rules — and the root `AGENTS.md`. Only what differs is her
   link uses `isFlagOn(name)`; the flag must be visible to web (ADR-007, "Shape"). The home page's
   links do not yet ([SMA-113](https://linear.app/smart-bet/issue/SMA-113)).
 - Pages share one shell: `<main>` with the back link, an `h1`, the screen, and errors as
-  `<FormMessage tone="error">` with a key under the page's `errors` namespace; see
+  `<FormMessage tone="error">` with a key under the page's namespace (usually `errors.*`); see
   `src/app/users/page.tsx`. It becomes one `AdminPage` component in
   [SMA-113](https://linear.app/smart-bet/issue/SMA-113).
 - `src/server-api/` holds the API call plumbing and error mapping all admin features share

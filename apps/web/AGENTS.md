@@ -1,9 +1,9 @@
 # apps/web
 
 The user-facing Next.js app. Read this with the root `AGENTS.md`; ADR-003 section 10, ADR-004
-section 3 (flags), ADR-005 with its amendments (sessions), ADR-006 (access expiry) and ADR-007
-(what web and admin share) govern it. The
-Next.js, next-intl and Playwright rules below apply to `apps/admin` too.
+section 3 (flags), ADR-005 with its amendments (sessions), ADR-006 (access expiry) and ADR-007 (what
+web and admin share) govern it. The Next.js, next-intl and Playwright rules below apply to
+`apps/admin` too.
 
 ## Commands
 
@@ -25,8 +25,10 @@ Next.js, next-intl and Playwright rules below apply to `apps/admin` too.
   - `actions.ts`: `"use server"` actions the browser calls;
   - `errors.ts`: API error codes to message keys;
   - `<name>-screen.tsx` and smaller components.
+  Web's `feedback` predates these names: its `send.ts` plays the part of `api.ts`.
 - `src/lib/` — the shared layer of this app: code several features use. It never imports
-  `features/`. New shared code goes there now; the existing `src/components/` moves there in
+  `features/`. New shared code goes there now; the existing `src/components/` moves there, and a
+  dependency-cruiser rule starts checking the import, in
   [SMA-114](https://linear.app/smart-bet/issue/SMA-114).
 - Code admin needs too goes to `packages/web-platform` (server plumbing) or `packages/ui`
   (components), never copied (ADR-007).
@@ -43,12 +45,15 @@ Next.js, next-intl and Playwright rules below apply to `apps/admin` too.
 ### Add a page or a feature
 
 1. Put the route in `src/app/<route>/page.tsx` and type its props with the generated
-   `PageProps<"/<route>">` (a route group such as `(access)` is not part of the route).
+   `PageProps<"/<route>">` (a route group such as `(access)` is not part of the route). Web's
+   invite and reset-password pages still hand-type their props
+   ([SMA-114](https://linear.app/smart-bet/issue/SMA-114)); do not copy that.
 2. Run the page's checks at the top of the page itself, not in a layout: Next renders a layout in
    parallel with its page, so a layout cannot stop the page. First the flag: a page behind one
-   calls `requireWebFlag(name)`, which renders "not found" while it is off. Then a signed-in page
-   calls `requireActiveAccount()`; the account routes it reads answer 404 while their flag is
-   off. (Web's `(access)` layout still gates the flag; it moves to the pages in
+   calls `requireWebFlag(name)`, which renders "not found" while it is off. A signed-in page also
+   checks `requireWebFlag("accounts")`, then calls `requireActiveAccount()`, which throws while
+   `accounts` is off because the account routes it reads answer 404. (Web's `(access)` layout
+   still gates the flag; it moves to the pages in
    [SMA-114](https://linear.app/smart-bet/issue/SMA-114).)
 3. A flagged page's navigation link is shown only when `isWebFlagOn(name)` is true (ADR-004
    section 3). The flag must be visible to web in the contracts flag list; the API still
@@ -69,10 +74,10 @@ Next.js, next-intl and Playwright rules below apply to `apps/admin` too.
    names in the UI (ADR-003 section 9). Admin's users screen still does
    ([SMA-116](https://linear.app/smart-bet/issue/SMA-116)).
 7. Add the strings to `messages/ru.json` under the page's namespace, and format numbers and dates
-   with the formatters in `src/i18n/format.ts`. A rate is shown with its sample size and `asOf`
-   (ADR-003 section 10), and a small sample is flagged with `SmallSampleFlag` from
-   `packages/ui`. The threshold is the server's `SMALL_SAMPLE_THRESHOLD`, never a number set in
-   the UI ([SMA-87](https://linear.app/smart-bet/issue/SMA-87) wires it to web).
+   with the formatters in `src/i18n/format.ts`. Show a rate with web's `Rate`
+   (`src/components/rate.tsx`), which adds its sample size, `asOf` and the small-sample flag
+   (ADR-003 section 10). Pass it the server's `SMALL_SAMPLE_THRESHOLD`, never a number set in the
+   UI ([SMA-87](https://linear.app/smart-bet/issue/SMA-87) wires it to web).
 8. Test: `view.ts` and `api.ts` with unit tests; a critical user path with one Playwright spec in
    `e2e/`.
 
