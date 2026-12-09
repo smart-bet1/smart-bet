@@ -11,7 +11,10 @@ export function priceAvailableAt(receivedAt: Date, kickoffAt: Date): Date {
   return earlier(receivedAt, kickoffAt);
 }
 
-/** A result is known from when it was received, and at the latest once the match could have ended. */
+/**
+ * A result is known from when it was received, and at the latest once the match could have
+ * ended.
+ */
 export function resultAvailableAt(receivedAt: Date, kickoffAt: Date): Date {
   return earlier(receivedAt, new Date(kickoffAt.getTime() + RESULT_KNOWN_AFTER_KICKOFF_MS));
 }

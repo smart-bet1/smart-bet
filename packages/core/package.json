@@ -19,6 +19,7 @@
     "@prisma/client": "7.10.1",
     "@smart-bet/contracts": "workspace:*",
     "better-auth": "1.7.29",
+    "decimal.js": "10.6.0",
     "hono": "4.13.23",
     "nodemailer": "10.6.2",
     "pg-boss": "12.40.0",

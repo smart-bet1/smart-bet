@@ -111,9 +111,8 @@ pre-match too.
 - A pre-match price: `availableAt` is the earlier of its `receivedAt` and the fixture's kickoff.
   A price received before kickoff is known from then; one received later, like the whole archive,
   is known at kickoff.
-- A result: known after the match has ended. The rule that sets that moment for results received
-  after the match is decided with [SMA-35](https://linear.app/smart-bet/issue/SMA-35), and its PR
-  writes it into this section.
+- A result: known after the match has ended. A result is known when received, and at the latest
+  3 hours after kickoff: `availableAt` is the earlier of its `receivedAt` and kickoff + 3 hours.
 - Fixtures, teams and championships are not filtered by `asOf`; a fixture carries its latest known
   kickoff.
 
@@ -123,8 +122,8 @@ pre-match too.
   outcome of a fixture, the match grid and twins use its latest pre-match price available as of
   `asOf`.
 - Among prices for one market, line and outcome, the latest `availableAt` wins; on a tie, one fixed
-  source order decides, then the latest `receivedAt`. The source order is decided with
-  [SMA-35](https://linear.app/smart-bet/issue/SMA-35), and its PR writes it into this section.
+  source order decides, then the latest `receivedAt`. The source order is PrimaTips first, then
+  Odds History.
 - A backtest decides each fixture at its kickoff, at its latest pre-match price: the fixture's own
   prices count as known then (`availableAt` ≤ kickoff), and other records only if their
   `availableAt` is before it. Earlier bet moments, such as a time-to-kickoff filter, apply only to
