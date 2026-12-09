@@ -154,8 +154,8 @@ Source of truth: `docs/product/vision.md`.
 - Do not bundle unrelated changes, refactors or cleanup into one PR.
 - A PR changes at most 40 files (`pnpm check:pr-size`; `pnpm-lock.yaml` is not counted): larger
   PRs are too hard to review well. Split bigger work into issues whose PRs each build and pass on
-  their own. Only a person may approve an exception, by adding the `size-exception` label; agents
-  never add it.
+  their own. Only a person may approve an exception; it is recorded with the `size-exception`
+  label. An agent adds that label only after asking for this PR and getting an explicit yes.
 
 ## Git Conventions
 

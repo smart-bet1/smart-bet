@@ -2,7 +2,7 @@
 // Fails when a branch changes more than MAX_FILES files against its base: large pull requests are
 // hard for agents and people to review (AGENTS.md, "Safe Delivery"). The lockfile is not counted.
 // Agents run it after each commit, and CI on every pull request (.github/workflows/pr.yml); only a
-// person can approve an exception, with the size-exception label.
+// person can approve an exception, recorded with the size-exception label.
 // Usage: node scripts/check-pr-size.mjs [--base <ref>] [--cwd <repo>].
 import { execFileSync } from "node:child_process";
 import { parseArgs } from "node:util";
@@ -38,7 +38,7 @@ if (files.length <= MAX_FILES) {
   console.error(
     `check:pr-size: ${files.length} files changed, the limit is ${MAX_FILES} ` +
       "(pnpm-lock.yaml not counted). Split the work into smaller pull requests, " +
-      "or ask a person to approve an exception (they add the size-exception label).",
+      "or ask a person to approve an exception (recorded with the size-exception label).",
   );
   process.exit(1);
 }

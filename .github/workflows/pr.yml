@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   pr-size:
-    # Only a person adds this label, after approving the exception (AGENTS.md, "Safe Delivery").
+    # The label records an exception a person approved (AGENTS.md, "Safe Delivery").
     if: ${{ !contains(github.event.pull_request.labels.*.name, 'size-exception') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
