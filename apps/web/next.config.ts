@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import { securityHeaders } from "@smart-bet/web-platform";
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 
@@ -14,9 +15,11 @@ const nextConfig: NextConfig = {
     "@smart-bet/analytics",
     "@smart-bet/web-platform",
   ],
-  // `next dev` run by an AI agent (e2e tests included) would write its own apps/web/AGENTS.md;
-  // agent instructions live in the root AGENTS.md.
+  // `next dev` run by an AI agent (e2e tests included) would write its own apps/web/AGENTS.md
+  // over the repo's.
   agentRules: false,
+  // The invite and reset pages carry their token in the URL, so they send no Referer.
+  headers: async () => securityHeaders(["/invite", "/reset-password"]),
 };
 
 const withNextIntl = createNextIntlPlugin();
