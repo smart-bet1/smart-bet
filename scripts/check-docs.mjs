@@ -78,7 +78,7 @@ const listed = (set) => [...set].join(", ") || "none";
 // In order too: TEMPLATE lists amendments in the order they were made.
 const same = (a, b) => listed(a) === listed(b);
 
-// The register holds what an Accepted ADR cannot: its own text is frozen except the status line,
+// The register holds what an Accepted ADR cannot: its text is frozen except the edits TEMPLATE allows,
 // so "Amends" lives in the table and each side of an amendment is checked against the other.
 const REGISTER = "docs/adr/README.md";
 
@@ -91,7 +91,9 @@ function readAdr(f) {
   // The status runs from "**Status:**" to the next "**Field:**" line.
   const status = text.match(/^\*\*Status:\*\*([\s\S]*?)(?=^\*\*\w+:\*\*)/m);
   if (!status) errors.push(`${rel}: no **Status:** line followed by **Date:**`);
-  const [base, amendedBy = ""] = stripLinks(status?.[1] ?? "").split(/,\s*amended by\s*/i);
+  // A note after ";" (e.g. which ADR fills a gap this one left open) is neither status nor amendment.
+  const [main] = stripLinks(status?.[1] ?? "").split(";");
+  const [base, amendedBy = ""] = main.split(/,\s*amended by\s*/i);
   // The top of an ADR, after its status and before its first section, names what it amends.
   const afterStatus = status ? (status.index ?? 0) + status[0].length : 0;
   const head = text.slice(afterStatus).split(/^## /m)[0];

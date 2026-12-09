@@ -41,8 +41,13 @@ must be said.]
 - **Proposed** — committed and binding for new code, but still under team discussion. It may be
   edited in place by a PR; agents follow its current text. Changing a Proposed decision means
   editing the ADR in the same PR as (or before) the code that depends on the change.
-- **Accepted** — final. Never edited except to change its status. A changed decision is a new ADR
-  that supersedes or amends it.
+- **Accepted** — final. A changed decision is a new ADR that supersedes or amends it. Only these
+  edits are allowed:
+  - the status line: the status itself, its "amended by" list, and a note after `;` naming a
+    later ADR that fills a gap this one left open (e.g. a tool its "Not Decided Here" left to a
+    new ADR). The note is not an amendment; it is removed with that ADR if the team rejects it;
+  - the "Version line" column of [ADR-002](002-technology-stack.md) and its footnote, in the PR
+    that moves a tool to a new major line: the tool choice stays the same.
 - **Accepted, amended by ADR-NNN** — still binding, except where the newer ADR changes it. The
   newer ADR names the sections it amends and wins where they disagree. Use it when a decision
   needs a narrow change; replace the whole ADR (supersede) when most of it changes. The status is

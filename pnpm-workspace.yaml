@@ -13,11 +13,12 @@ packageExtensions:
 
 # Install scripts stay off unless a package needs one. Prisma's scripts fetch its engines.
 # @swc/core and @parcel/watcher (via next-intl) ship prebuilt binaries as optional
-# dependencies; their scripts only verify or build from source.
+# dependencies; their scripts only verify or build from source. Lefthook's installs the git hooks.
 allowBuilds:
   "@parcel/watcher": false
   "@prisma/engines": true
   "@swc/core": false
+  lefthook: true
   prisma: true
 
 # Agent skills bundled in packages stay off; the repository keeps its own in .agents/skills.

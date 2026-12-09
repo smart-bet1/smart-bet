@@ -123,6 +123,21 @@ describe("check-docs ADR register", () => {
     expect(output).toContain(message);
   });
 
+  it("ignores a note after a semicolon in a status line", () => {
+    const { status, output } = check({
+      ...good,
+      [BASE]: adr(
+        "001",
+        "Base",
+        "Accepted, amended by [ADR-002](002-change.md);\n[ADR-009](009-x.md) fills a gap it left",
+      ),
+      "docs/adr/009-x.md": adr("009", "X", "Proposed"),
+      "docs/adr/README.md": `${good["docs/adr/README.md"]}| [ADR-009](009-x.md) | X | Proposed | — | — | x |\n`,
+    });
+    expect(output).toContain("check:docs ok");
+    expect(status).toBe(0);
+  });
+
   it("reads a status line that wraps, and a superseded ADR", () => {
     const { status, output } = check({
       ...good,

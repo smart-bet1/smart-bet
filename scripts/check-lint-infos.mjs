@@ -9,10 +9,14 @@ import { join } from "node:path";
 
 const biome = join(import.meta.dirname, "../node_modules/.bin/biome");
 const paths = process.argv.slice(2);
-const result = spawnSync(biome, ["lint", "--reporter=json", ...(paths.length ? paths : ["."])], {
-  encoding: "utf8",
-  maxBuffer: 64 * 1024 * 1024,
-});
+const result = spawnSync(
+  biome,
+  ["lint", "--reporter=json", "--no-errors-on-unmatched", ...(paths.length ? paths : ["."])],
+  {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  },
+);
 if (result.error) {
   console.error(`check-lint-infos: could not run Biome: ${result.error.message}`);
   process.exit(1);

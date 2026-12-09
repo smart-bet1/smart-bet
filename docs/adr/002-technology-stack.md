@@ -1,6 +1,7 @@
 # ADR-002: Technology stack
 
-**Status:** Accepted, amended by [ADR-004](004-platform-code-and-flag-delivery.md)
+**Status:** Accepted, amended by [ADR-004](004-platform-code-and-flag-delivery.md);
+[ADR-009](009-email-provider.md) records the email provider that "Not Decided Here" left open
 **Date:** 2026-12-06 (proposed 2026-12-05)
 **Deciders:** Artsiom, Klim, Oleh (Smart Bet team)
 
@@ -88,7 +89,8 @@ Dinero.js models currency amounts, which v1 does not handle.
 | Git hooks | Lefthook | 2.x |
 | Import boundaries | dependency-cruiser | 18.x |
 
-\* Version lines as of the ADR date. Exact versions live in `pnpm-lock.yaml`, which is committed.
+\* Version lines as of the last move to a new major line. Exact versions live in `pnpm-lock.yaml`,
+which is committed.
 Minor and patch upgrades within a line need no ADR change. Moving to a new major line is a
 deliberate change in its own PR (`dependency-upgrade` skill) and updates this table.
 
