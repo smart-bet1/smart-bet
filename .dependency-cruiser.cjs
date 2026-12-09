@@ -9,6 +9,8 @@ const TEST_RUNNER = "node_modules/vitest/";
 const E2E_RUNNER = "node_modules/(@playwright/test|playwright|playwright-core)/";
 // Prisma 7 generates its client into the repo, not into node_modules.
 const DB_LIBS = ["node_modules/(@prisma|prisma|pg|pg-boss)/", "/generated/prisma/"];
+// Libraries that tie code to HTTP, auth, mail or storage; use cases and rules stay free of them.
+const FRAMEWORKS = "node_modules/(hono|@hono/[^/]+|better-auth|nodemailer|pg-boss|@prisma/[^/]+)/";
 
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
@@ -185,6 +187,25 @@ module.exports = {
         "Prisma, SQL and pg-boss live in infrastructure/ only (ADR-003, Modules and Boundaries).",
       from: { path: `${MODULES}(application|http)/` },
       to: { path: DB_LIBS },
+    },
+    {
+      name: "db-and-jobs-platform-only-in-infrastructure",
+      severity: "error",
+      comment:
+        "platform/db hands out the Prisma client and platform/jobs pg-boss, so only " +
+        "infrastructure/ (and the module's index.ts, which wires it) may import them (ADR-004, " +
+        "Platform code).",
+      from: { path: `${MODULES}(application|domain|http)/` },
+      to: { path: `${PLATFORM}(db|jobs)/` },
+    },
+    {
+      name: "use-cases-free-of-frameworks",
+      severity: "error",
+      comment:
+        "application/ and domain/ never import HTTP, auth, mail or storage libraries; they reach " +
+        "them through the ports infrastructure/ implements (ADR-003, Modules and Boundaries).",
+      from: { path: `${MODULES}(application|domain)/` },
+      to: { path: FRAMEWORKS },
     },
     {
       name: "infrastructure-not-importing-http",

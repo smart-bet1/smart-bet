@@ -17,6 +17,9 @@ const FAKE_PACKAGES = [
   "pg-boss",
   "@prisma/client",
   "hono",
+  "@hono/zod-openapi",
+  "better-auth",
+  "nodemailer",
   "decimal.js",
   "zod",
   "vitest",
@@ -40,6 +43,8 @@ const TARGETS: Record<string, string> = {
   [`${M}/odds/http/routes.ts`]: "export const routes = 1;",
   [`${P}/config/index.ts`]: 'export * from "./config.ts";',
   [`${P}/config/config.ts`]: "export const config = 1;",
+  [`${P}/db/index.ts`]: "export const db = 1;",
+  [`${P}/jobs/index.ts`]: "export const jobs = 1;",
 };
 
 type Case = { file: string; source: string; rule: string | null };
@@ -271,6 +276,59 @@ const CASES: Case[] = [
     source: 'import "../../../generated/prisma/client.ts";',
     rule: "db-only-in-infrastructure",
   },
+  {
+    file: `${M}/odds/application/to-platform-db.ts`,
+    source: 'import "../../../platform/db/index.ts";',
+    rule: "db-and-jobs-platform-only-in-infrastructure",
+  },
+  {
+    file: `${M}/odds/http/to-platform-jobs.ts`,
+    source: 'import "../../../platform/jobs/index.ts";',
+    rule: "db-and-jobs-platform-only-in-infrastructure",
+  },
+  {
+    file: `${M}/odds/domain/to-platform-db.ts`,
+    source: 'import "../../../platform/db/index.ts";',
+    rule: "db-and-jobs-platform-only-in-infrastructure",
+  },
+  {
+    file: `${M}/odds/application/to-platform-config.ts`,
+    source: 'import "../../../platform/config/index.ts";',
+    rule: null,
+  },
+  {
+    file: `${M}/odds/infrastructure/to-platform-db.ts`,
+    source: 'import "../../../platform/db/index.ts";',
+    rule: null,
+  },
+  // A module's index.ts wires infrastructure, so it may import platform/db and platform/jobs.
+  { file: `${M}/rates/index.ts`, source: 'import "../../platform/jobs/index.ts";', rule: null },
+  {
+    file: `${M}/odds/application/to-hono.ts`,
+    source: 'import "hono";',
+    rule: "use-cases-free-of-frameworks",
+  },
+  {
+    file: `${M}/odds/application/to-zod-openapi.ts`,
+    source: 'import "@hono/zod-openapi";',
+    rule: "use-cases-free-of-frameworks",
+  },
+  {
+    file: `${M}/odds/application/to-better-auth.ts`,
+    source: 'import "better-auth";',
+    rule: "use-cases-free-of-frameworks",
+  },
+  {
+    file: `${M}/odds/domain/to-nodemailer.ts`,
+    source: 'import "nodemailer";',
+    rule: "use-cases-free-of-frameworks",
+  },
+  {
+    file: `${M}/odds/application/to-pg-boss.ts`,
+    source: 'import "pg-boss";',
+    rule: "use-cases-free-of-frameworks",
+  },
+  { file: `${M}/odds/http/to-hono.ts`, source: 'import "hono";', rule: null },
   {
     file: `${M}/odds/infrastructure/to-generated.ts`,
     source: 'import "../../../generated/prisma/client.ts";',
