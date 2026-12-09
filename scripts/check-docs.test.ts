@@ -246,7 +246,7 @@ describe("check-docs ADR register", () => {
   });
 
   it("fails when ADRs exist without a register", () => {
-    const { [`docs/adr/README.md`]: _register, ...withoutRegister } = good;
+    const { "docs/adr/README.md": _register, ...withoutRegister } = good;
     const { status, output } = check(withoutRegister);
     expect(status).toBe(1);
     expect(output).toContain("docs/adr/README.md: missing");
