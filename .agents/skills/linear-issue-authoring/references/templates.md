@@ -24,6 +24,10 @@ Source: research, user feedback, competitor behavior (links).
 - [ ] Observable criterion
 - [ ] Observable criterion
 
+## Decisions / ADR impact
+"None", or the new ADR, or the ADR it amends and the section, e.g. "New ADR amending ADR-005,
+'Sessions and the web app'". See docs/adr/TEMPLATE.md, "When an ADR is required".
+
 ## Open questions
 - Product or data questions still to answer (optional)
 ```
@@ -47,6 +51,10 @@ Affected apps/packages and surfaces.
 
 ## Verification
 Commands and evidence that prove the criteria (tests, screenshots, query output).
+
+## Decisions / ADR impact
+"None", or the new ADR, or the ADR it amends and the section, e.g. "New ADR amending ADR-005,
+'Sessions and the web app'". See docs/adr/TEMPLATE.md, "When an ADR is required".
 
 ## Risk / rollout
 Feature flag, migration, data backfill, or "no runtime impact".
@@ -77,6 +85,10 @@ Who is affected and how badly.
 
 ## Verification
 How the fix is proven (a failing test first, where possible).
+
+## Decisions / ADR impact
+"None", or the new ADR, or the ADR it amends and the section, e.g. "New ADR amending ADR-005,
+'Sessions and the web app'". See docs/adr/TEMPLATE.md, "When an ADR is required".
 ```
 
 ## Spike
