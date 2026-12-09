@@ -42,7 +42,9 @@ evidence. Keep both truthful and quiet.
 - Keep the PR within 40 changed files (AGENTS.md, "Safe Delivery"): run `pnpm check:pr-size`
   after each commit, since it counts committed changes only. If the work will not fit, stop at a
   point that builds and passes, propose the split to the user, and move the rest to a new issue.
-  Never decide on an exception yourself: only a person approves one.
+  Never decide on an exception yourself: only a person approves one. Add the `size-exception`
+  label only after asking the user for this PR (say how many files and why the work cannot be
+  split) and getting an explicit yes; never infer it from an earlier approval.
 - Read the nearest `AGENTS.md` before editing each area.
 
 ## 4. Verify
