@@ -1,8 +1,9 @@
 # packages/core
 
 Backend business modules and platform code, shared by `apps/api` and `apps/worker`. Read this
-with the root `AGENTS.md` and every ADR it lists: ADR-003 and ADR-004 govern layout, data, jobs
-and flags here, and ADR-005 to ADR-010 govern access, admin and email code. The recipes below
+with the root `AGENTS.md` and the ADRs the register (`docs/adr/README.md`) lists for ADR-003:
+ADR-003 and ADR-004 govern layout, data, jobs and flags here, and ADR-005 to ADR-010 govern
+access, admin and email code. The recipes below
 point to the ADRs rather than restate them.
 
 ## Commands

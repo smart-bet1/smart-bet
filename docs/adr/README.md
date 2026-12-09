@@ -1,8 +1,8 @@
 # Architecture Decision Records
 
 The register of every ADR. New ADRs start from [TEMPLATE.md](TEMPLATE.md); its "Status and
-lifecycle" says which ADRs are binding and how an amendment works. Read an amended ADR together
-with the ADRs that amend it; each amending ADR names the sections it changes at its top.
+lifecycle" says which ADRs are binding and how an amendment works. Each amending ADR names the
+sections it changes at its top.
 
 | ADR | Title | Status | Amends | Amended by | Main topics |
 |---|---|---|---|---|---|

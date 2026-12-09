@@ -35,9 +35,8 @@ update every active occurrence, and search again.
 
 Delete a document in the PR that makes it obsolete; git history keeps it. No archive folders.
 An ADR is never edited after acceptance except to change its status; a new ADR supersedes or
-amends it (`docs/adr/TEMPLATE.md`, "Status and lifecycle"). A new ADR adds its row to the
-register, `docs/adr/README.md`; an amending one also updates the amended ADR's row and status
-line.
+amends it, and the register `docs/adr/README.md` records both (`docs/adr/TEMPLATE.md`, "Status
+and lifecycle").
 
 ## Conventions
 

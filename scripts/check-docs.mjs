@@ -95,9 +95,9 @@ function readAdr(f) {
   // The top of an ADR, after its status and before its first section, names what it amends.
   const afterStatus = status ? (status.index ?? 0) + status[0].length : 0;
   const head = text.slice(afterStatus).split(/^## /m)[0];
-  const headLinks = [...head.matchAll(/\]\((\d{3})-[^)]*\.md[^)]*\)/g)].map((m) => `ADR-${m[1]}`);
-  // "Amends [ADR-005](…)" names its target directly; other links at the top may only be context.
-  const declared = [...head.matchAll(/\bamends\s+\[(ADR-\d{3})\]/gi)].map((m) => m[1]);
+  const headLinks = [...head.matchAll(/\]\((?:[^)]*\/)?(\d{3})-[^)]*\.md[^)]*\)/g)].map(
+    (m) => `ADR-${m[1]}`,
+  );
   return [
     id,
     {
@@ -107,9 +107,23 @@ function readAdr(f) {
       amendedBy: adrRefs(amendedBy),
       headLinks: new Set(headLinks),
       saysAmends: /\bamends\b/i.test(head),
-      declared,
+      declared: declaredAmendments(head),
     },
   ];
+}
+
+// What an ADR's top names as amended, in the forms the ADRs use: "Amends [ADR-005](…)" or
+// "amends ADR-003", and "Amends:" followed by bullets that start with an ADR link. Other links at
+// the top may only be context ("as amended by ADR-004", "no tool choice in ADR-002").
+function declaredAmendments(head) {
+  const declared = [...head.matchAll(/\bamends\s+\[?(ADR-\d{3})/gi)].map((m) => m[1]);
+  const list = head.match(/\bamends\b[^\n]*:[ \t]*\n([\s\S]*)/i);
+  for (const line of list?.[1].split("\n") ?? []) {
+    if (line.trim() && !/^(?:\s*-|\s{2})/.test(line)) break;
+    const bullet = line.match(/^\s*-\s*\[(ADR-\d{3})\]/);
+    if (bullet) declared.push(bullet[1]);
+  }
+  return declared;
 }
 
 function readRegister(text) {
@@ -119,11 +133,13 @@ function readRegister(text) {
       .split("|")
       .slice(1, -1)
       .map((c) => c.trim());
-    const id = cells[0]?.match(/^\[(ADR-\d{3})\]/)?.[1];
+    const [, id, target] = cells[0]?.match(/^\[(ADR-\d{3})\]\(([^)]*)\)/) ?? [];
     if (!id) continue;
+    if (!target.startsWith(`${id.slice(4)}-`))
+      errors.push(`${REGISTER}: ${id} links ${target}, not its own file`);
     if (cells.length !== 6) {
       errors.push(
-        `${REGISTER}: ${id} needs 6 cells (ADR, title, status, amends, amended by, topics)`,
+        `${REGISTER}: ${id} needs 6 cells (ADR, title, status, amends, amended by, main topics)`,
       );
       continue;
     }

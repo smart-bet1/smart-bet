@@ -145,6 +145,11 @@ describe("check-docs ADR register", () => {
       "\nThis amends the base, [ADR-001](001-base.md), in one place.\n",
       "says it amends another ADR, but docs/adr/README.md lists none for ADR-002",
     ],
+    [
+      "writes a bare amends",
+      "\nThis amends ADR-001 (see [ADR-001](001-base.md)).\n",
+      "amends ADR-001, but docs/adr/README.md does not list it for ADR-002",
+    ],
   ])("fails when an ADR's top %s but nothing records it", (_case, head, message) => {
     const { status, output } = check({
       [BASE]: adr("001", "Base", "Accepted"),
@@ -156,6 +161,55 @@ describe("check-docs ADR register", () => {
     });
     expect(status).toBe(1);
     expect(output).toContain(message);
+  });
+
+  it("fails when one target of an amends list goes unrecorded", () => {
+    const { status, output } = check({
+      ...good,
+      "docs/adr/003-more.md": adr(
+        "003",
+        "More",
+        "Proposed",
+        "\nAmends:\n\n- [ADR-001](001-base.md) section X;\n- [ADR-002](002-change.md) section Y.\n\nIt changes nothing else.\n",
+      ),
+      [CHANGE]: adr(
+        "002",
+        "Change",
+        "Proposed, amended by [ADR-003](003-more.md)",
+        "\nAmends [ADR-001](001-base.md) section X.\n",
+      ),
+      "docs/adr/README.md": register([
+        "| [ADR-001](001-base.md) | Base | Accepted | — | ADR-002 | base |",
+        "| [ADR-002](002-change.md) | Change | Proposed | ADR-001 | ADR-003 | change |",
+        "| [ADR-003](003-more.md) | More | Proposed | ADR-002 | — | more |",
+      ]),
+    });
+    expect(status).toBe(1);
+    expect(output).toContain("amends ADR-001, but docs/adr/README.md does not list it for ADR-003");
+  });
+
+  it("fails when a row links another ADR's file", () => {
+    const { status, output } = check({
+      ...good,
+      "docs/adr/README.md": good["docs/adr/README.md"].replace(
+        "[ADR-001](001-base.md)",
+        "[ADR-001](002-change.md)",
+      ),
+    });
+    expect(status).toBe(1);
+    expect(output).toContain("ADR-001 links 002-change.md, not its own file");
+  });
+
+  it("fails when an ADR amends one that has no file", () => {
+    const { status, output } = check({
+      ...good,
+      "docs/adr/README.md": good["docs/adr/README.md"].replace(
+        "| ADR-001 | — | change |",
+        "| ADR-001, ADR-007 | — | change |",
+      ),
+    });
+    expect(status).toBe(1);
+    expect(output).toContain("ADR-002 amends ADR-007, which has no file");
   });
 
   it("does not count an ADR's own status links as linking what it amends", () => {
