@@ -100,6 +100,12 @@ Comment on the issue only for a meaningful event: ready for review (with PR link
 a scope or design change, a blocker appearing or resolved, or completion. One concise comment per
 event; no progress chatter.
 
+When a deliverable includes a file for reviewers, keep the summary and findings in the issue
+description and attach the file in the relevant issue comment. Via `linear-smartbet`, call
+`prepare_file_upload`, PUT the raw bytes to the returned URL with the returned headers, and
+include the returned Markdown in `save_comment`. Use `list_comments` to verify the filename in
+the saved comment's `attachments`.
+
 Format:
 
 ```markdown
