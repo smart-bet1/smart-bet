@@ -38,8 +38,8 @@ export type KnownResult = {
 
 export type FixtureRecords = {
   /**
-   * Moves the fixture's kickoff and, in the same transaction, recomputes availableAt of its prices
-   * and results from it. Refuses, changing nothing, when a result would precede the new kickoff.
+   * Moves the fixture's kickoff; the database recomputes availableAt of its prices and results in
+   * the same statement, and refuses, changing nothing, when a result would not be after it.
    */
   moveKickoff: (fixtureId: string, kickoffAt: Date) => Promise<void>;
   /**

@@ -3,10 +3,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadConfigOrExit } from "../../../platform/config/index.ts";
 import { createDb } from "../../../platform/db/index.ts";
 import { priceAvailableAt, resultAvailableAt } from "../domain/availability.ts";
+import { canonicalLine } from "../domain/line.ts";
 import { createPrismaFixtureRecords } from "./prisma-fixture-records.ts";
 
-// The visibility rules of docs/adr/011-odds-collector-ingestion.md against PostgreSQL. Records
-// are written as the import writes them: availableAt from domain/availability.ts.
+// The visibility rules of docs/adr/011-odds-collector-ingestion.md against PostgreSQL. Rows are
+// written with a wrong availableAt on purpose: the database sets it from the fixture's kickoff.
 
 const db = createDb(loadConfigOrExit().databaseUrl);
 const records = createPrismaFixtureRecords(db);
@@ -15,6 +16,7 @@ const KICKOFF = new Date("2026-05-01T18:00:00Z");
 const ARCHIVE_LOADED = new Date("2026-12-10T09:00:00Z");
 const ms = (offset: number, from = KICKOFF) => new Date(from.getTime() + offset);
 const HOUR = 60 * 60 * 1000;
+const WRONG = new Date("2000-01-01T00:00:00Z");
 
 // Each run makes its own rows, so it shares the test database with other suites safely.
 const fixtureIds: string[] = [];
@@ -48,40 +50,110 @@ async function fixture(kickoffAt: Date): Promise<{ id: string; kickoffAt: Date }
 
 type PriceInput = {
   outcome?: string;
+  line?: string;
   price?: string;
-  source?: "primatips" | "odds_history";
+  source?: string;
   receivedAt: Date;
 };
 
-async function price(of: { id: string; kickoffAt: Date }, input: PriceInput) {
-  await db.oddsPrice.create({
+const price = (of: { id: string }, input: PriceInput) =>
+  db.oddsPrice.create({
     data: {
       fixtureId: of.id,
       market: "1x2",
-      line: "",
+      line: input.line ?? "",
       outcome: input.outcome ?? "home",
       price: input.price ?? "2.1000",
       source: input.source ?? "primatips",
       sourceRecord: `test:${randomUUID()}`,
       receivedAt: input.receivedAt,
-      availableAt: priceAvailableAt(input.receivedAt, of.kickoffAt),
+      availableAt: WRONG,
     },
+    select: { id: true, availableAt: true },
   });
-}
 
-async function result(of: { id: string; kickoffAt: Date }, receivedAt: Date, score = [2, 1]) {
-  await db.fixtureResult.create({
+const result = (of: { id: string }, receivedAt: Date, score = [2, 1], source = "primatips") =>
+  db.fixtureResult.create({
     data: {
       fixtureId: of.id,
       homeGoals: score[0] ?? 0,
       awayGoals: score[1] ?? 0,
-      source: "primatips",
+      source,
       sourceRecord: `test:${randomUUID()}`,
       receivedAt,
-      availableAt: resultAvailableAt(receivedAt, of.kickoffAt),
+      availableAt: WRONG,
     },
+    select: { id: true, availableAt: true },
   });
-}
+
+const storedAvailableAt = async (rows: { price: bigint[]; result: bigint[] }) => [
+  ...(
+    await db.oddsPrice.findMany({ where: { id: { in: rows.price } }, orderBy: { id: "asc" } })
+  ).map((r) => r.availableAt),
+  ...(
+    await db.fixtureResult.findMany({ where: { id: { in: rows.result } }, orderBy: { id: "asc" } })
+  ).map((r) => r.availableAt),
+];
+
+describe("availableAt set by the database", () => {
+  it("matches priceAvailableAt and resultAvailableAt, whatever value was written", async () => {
+    const match = await fixture(KICKOFF);
+    for (const receivedAt of [ms(-2 * HOUR), KICKOFF, ms(HOUR), ARCHIVE_LOADED])
+      expect((await price(match, { receivedAt })).availableAt).toEqual(
+        priceAvailableAt(receivedAt, KICKOFF),
+      );
+    for (const receivedAt of [ms(1), ms(2 * HOUR), ms(3 * HOUR), ARCHIVE_LOADED])
+      expect((await result(match, receivedAt)).availableAt).toEqual(
+        resultAvailableAt(receivedAt, KICKOFF),
+      );
+  });
+
+  it("is reset on an update that writes another value", async () => {
+    const match = await fixture(KICKOFF);
+    const { id } = await price(match, { receivedAt: ARCHIVE_LOADED });
+
+    await db.oddsPrice.update({ where: { id }, data: { availableAt: WRONG } });
+
+    expect(await storedAvailableAt({ price: [id], result: [] })).toEqual([KICKOFF]);
+  });
+
+  it("refuses a result received at or before kickoff", async () => {
+    const match = await fixture(KICKOFF);
+
+    await expect(result(match, KICKOFF)).rejects.toThrow(/not after kickoff/);
+    await expect(result(match, ms(-1))).rejects.toThrow(/not after kickoff/);
+  });
+});
+
+describe("the constraints", () => {
+  it.each([
+    ["an unknown source", { source: "bet365" }],
+    ["a line with a trailing zero", { line: "2.50" }],
+    ["the line -0", { line: "-0" }],
+    ["a price of 1", { price: "1.0000" }],
+  ])("refuse a price with %s", async (_, input) => {
+    const match = await fixture(KICKOFF);
+
+    await expect(price(match, { receivedAt: ARCHIVE_LOADED, ...input })).rejects.toThrow();
+  });
+
+  it("refuse a result with an unknown source or negative goals", async () => {
+    const match = await fixture(KICKOFF);
+
+    await expect(result(match, ARCHIVE_LOADED, [2, 1], "bet365")).rejects.toThrow();
+    await expect(result(match, ARCHIVE_LOADED, [-1, 0])).rejects.toThrow();
+    await expect(result(match, ARCHIVE_LOADED, [0, -1])).rejects.toThrow();
+  });
+
+  it("accept every line canonicalLine writes", async () => {
+    const match = await fixture(KICKOFF);
+    // The inputs of domain/line.test.ts.
+    const raw = [null, "", "2.50", "2.5", "-0", "0.00", "-0.25", "+1.5", " 3 ", "0.0000001"];
+
+    for (const line of raw)
+      await price(match, { receivedAt: ARCHIVE_LOADED, line: canonicalLine(line) });
+  });
+});
 
 const shownPrices = async (ids: string[], visibility: Parameters<typeof records.shownPrices>[1]) =>
   (await records.shownPrices(ids, visibility)).map((p) => p.price.toFixed(4));
@@ -151,9 +223,9 @@ describe("an archived result", () => {
 });
 
 describe("a result in a backtest", () => {
-  it("is hidden from its own bet even when known exactly at kickoff", async () => {
+  it("is hidden from its own bet, even one received 1 ms after kickoff", async () => {
     const match = await fixture(KICKOFF);
-    await result(match, KICKOFF);
+    await result(match, ms(1));
 
     expect(await records.shownResults([match.id], { betOn: { fixtureId: match.id } })).toEqual([]);
   });
@@ -200,14 +272,39 @@ describe("moving a kickoff", () => {
     expect(shown?.availableAt).toEqual(ms(3 * HOUR, k2));
   });
 
-  it("refuses, changing nothing, when a result would precede the new kickoff", async () => {
-    const match = await fixture(KICKOFF);
-    await result(match, ms(2 * HOUR));
+  it("to an earlier one hides a price received in between until the new kickoff", async () => {
+    const oldKickoff = KICKOFF;
+    const newKickoff = ms(-2 * HOUR);
+    const match = await fixture(oldKickoff);
+    await price(match, { receivedAt: ms(-HOUR), price: "1.6000" });
+    const other = await fixture(oldKickoff);
+    const otherPrice = await price(other, { receivedAt: ARCHIVE_LOADED });
+    const otherResult = await result(other, ARCHIVE_LOADED);
 
-    await expect(records.moveKickoff(match.id, ms(3 * HOUR))).rejects.toThrow(/before/);
+    await records.moveKickoff(match.id, newKickoff);
+
+    expect(await shownPrices([match.id], { asOf: newKickoff })).toEqual([]);
+    expect(await shownPrices([match.id], { asOf: ms(1, newKickoff) })).toEqual(["1.6000"]);
+    expect(await shownPrices([match.id], { betOn: { fixtureId: match.id } })).toEqual(["1.6000"]);
+    expect(await storedAvailableAt({ price: [otherPrice.id], result: [otherResult.id] })).toEqual([
+      otherPrice.availableAt,
+      otherResult.availableAt,
+    ]);
+  });
+
+  it("refuses, changing nothing, when a result would not be after the new kickoff", async () => {
+    const match = await fixture(KICKOFF);
+    const p = await price(match, { receivedAt: ms(-HOUR) });
+    const r = await result(match, ms(2 * HOUR));
+
+    await expect(records.moveKickoff(match.id, ms(2 * HOUR))).rejects.toThrow(/not after kickoff/);
     expect((await db.fixture.findUniqueOrThrow({ where: { id: match.id } })).kickoffAt).toEqual(
       KICKOFF,
     );
+    expect(await storedAvailableAt({ price: [p.id], result: [r.id] })).toEqual([
+      p.availableAt,
+      r.availableAt,
+    ]);
   });
 });
 

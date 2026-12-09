@@ -17,7 +17,7 @@ describe("canonicalLine", () => {
     expect(canonicalLine(raw)).toBe(line);
   });
 
-  it.each(["abc", "Infinity", "NaN"])("refuses %j", (raw) => {
+  it.each(["abc", "Infinity", "NaN", "0x10", "1e1", "1.", ".5", "1 2"])("refuses %j", (raw) => {
     expect(() => canonicalLine(raw)).toThrow();
   });
 });

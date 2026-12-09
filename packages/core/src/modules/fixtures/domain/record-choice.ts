@@ -3,12 +3,12 @@
 // receivedAt. A later correction therefore replaces the record it corrects once it is visible.
 
 /** Sources in the order that decides between records tied on availableAt (product owner). */
-export const SOURCE_ORDER = ["primatips", "odds_history"] as const;
+const SOURCE_ORDER = ["primatips", "odds_history"] as const;
 
-export type RecordCandidate = { availableAt: Date; source: string; receivedAt: Date };
+type RecordCandidate = { availableAt: Date; source: string; receivedAt: Date };
 
 /** One fixture's market, line and outcome: the prices that compete with each other. */
-export type PriceKey = { fixtureId: string; market: string; line: string; outcome: string };
+type PriceKey = { fixtureId: string; market: string; line: string; outcome: string };
 
 function sourceRank(source: string): number {
   const rank = (SOURCE_ORDER as readonly string[]).indexOf(source);
@@ -19,7 +19,7 @@ function sourceRank(source: string): number {
 }
 
 /** Negative when `a` is shown over `b`, positive when `b` is, zero on a full tie. */
-export function compareRecords(a: RecordCandidate, b: RecordCandidate): number {
+function compareRecords(a: RecordCandidate, b: RecordCandidate): number {
   return (
     b.availableAt.getTime() - a.availableAt.getTime() ||
     sourceRank(a.source) - sourceRank(b.source) ||

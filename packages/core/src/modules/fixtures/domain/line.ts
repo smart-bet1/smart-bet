@@ -7,8 +7,10 @@ import { Decimal } from "decimal.js";
  */
 export function canonicalLine(raw: string | null): string {
   if (raw === null || raw.trim() === "") return "";
-  const line = new Decimal(raw.trim());
-  if (!line.isFinite()) throw new Error(`Line "${raw}" is not a finite number`);
+  const trimmed = raw.trim();
+  // Decimal also parses "0x10", "1e1" and "Infinity"; a line is only ever written as plain digits.
+  if (!/^[+-]?\d+(\.\d+)?$/.test(trimmed)) throw new Error(`Line "${raw}" is not a plain decimal`);
+  const line = new Decimal(trimmed);
   // toFixed(), not toString(): toString writes small values in exponent form ("1e-7").
   return line.toFixed();
 }

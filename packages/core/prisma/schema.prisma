@@ -251,7 +251,7 @@ model Fixture {
   championshipId String          @map("championship_id") @db.Uuid
   homeTeamId     String          @map("home_team_id") @db.Uuid
   awayTeamId     String          @map("away_team_id") @db.Uuid
-  // Change it only through FixtureRecords.moveKickoff: prices' and results' availableAt follow it.
+  // Changing it makes the database recompute availableAt of the fixture's prices and results.
   kickoffAt      DateTime        @map("kickoff_at") @db.Timestamptz(3)
   createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -292,6 +292,7 @@ model FixtureResult {
   sourceRecord String   @unique @map("source_record")
   sourceUrl    String?  @map("source_url")
   receivedAt   DateTime @map("received_at") @db.Timestamptz(3)
+  // Set by the database from the fixture's kickoff (trigger); any value written is replaced.
   availableAt  DateTime @map("available_at") @db.Timestamptz(3)
   importedAt   DateTime @default(now()) @map("imported_at") @db.Timestamptz(3)
   fixture      Fixture  @relation(fields: [fixtureId], references: [id])
@@ -317,6 +318,7 @@ model OddsPrice {
   sourceRecord String   @map("source_record")
   sourceUrl    String?  @map("source_url")
   receivedAt   DateTime @map("received_at") @db.Timestamptz(3)
+  // Set by the database from the fixture's kickoff (trigger); any value written is replaced.
   availableAt  DateTime @map("available_at") @db.Timestamptz(3)
   importedAt   DateTime @default(now()) @map("imported_at") @db.Timestamptz(3)
   fixture      Fixture  @relation(fields: [fixtureId], references: [id])
