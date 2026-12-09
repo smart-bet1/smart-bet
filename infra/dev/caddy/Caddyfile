@@ -14,6 +14,8 @@
 	}
 	# The team's password is for this edge only; the apps never need it.
 	request_header -Authorization
+	# Only the edge knows the request came over HTTPS, so HSTS is set here, not in the apps.
+	header Strict-Transport-Security "max-age=31536000"
 	# Overwrites any X-Real-IP the client sent; web and admin read it as CLIENT_IP_HEADER.
 	reverse_proxy {args[0]} {
 		header_up X-Real-IP {remote_host}
