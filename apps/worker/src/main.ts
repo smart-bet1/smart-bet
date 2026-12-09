@@ -1,5 +1,10 @@
 import { flags as flagList } from "@smart-bet/contracts";
-import { createCollectedOddsImport } from "@smart-bet/core";
+import {
+  collectedOddsImportHandler,
+  createCollectedOddsImport,
+  importCollectedOddsJob,
+  scheduleCollectedOddsImport,
+} from "@smart-bet/core";
 import { loadConfigOrExit } from "@smart-bet/core/platform/config";
 import { createDb } from "@smart-bet/core/platform/db";
 import { createFlags } from "@smart-bet/core/platform/flags";
@@ -7,11 +12,6 @@ import { createBoss, workJobs } from "@smart-bet/core/platform/jobs";
 import { createLogger } from "@smart-bet/core/platform/logger";
 import { gracefulShutdown } from "@smart-bet/core/platform/shutdown";
 import { startHealthProbe } from "./health.ts";
-import {
-  collectedOddsImportHandler,
-  importCollectedOddsJob,
-  scheduleCollectedOddsImport,
-} from "./import-collected-odds.ts";
 
 const config = loadConfigOrExit();
 const { databaseUrl, logLevel } = config;

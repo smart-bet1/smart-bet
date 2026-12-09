@@ -1,9 +1,10 @@
-import type { ImportSummary } from "@smart-bet/core";
-import type { Flags } from "@smart-bet/core/platform/flags";
-import { type createBoss, defineJob, type JobHandler } from "@smart-bet/core/platform/jobs";
-import type { Logger } from "@smart-bet/core/platform/logger";
+import type { Flags } from "../../../platform/flags/index.ts";
+import { type createBoss, defineJob, type JobHandler } from "../../../platform/jobs/index.ts";
+import type { Logger } from "../../../platform/logger/index.ts";
+import type { ImportSummary } from "../application/import-collected-odds.ts";
 
-// The hourly import from odds-collector (docs/adr/011-odds-collector-ingestion.md).
+// The hourly import from odds-collector (docs/adr/011-odds-collector-ingestion.md). Like http/,
+// an inbound adapter: it checks the flag and calls one use case; the worker wires it.
 
 export const importCollectedOddsJob = defineJob<Record<string, never>>(
   "fixtures.import-collected-odds",

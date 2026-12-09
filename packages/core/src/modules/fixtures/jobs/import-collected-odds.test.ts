@@ -1,7 +1,7 @@
 import { flags as flagList } from "@smart-bet/contracts";
-import { createFlags } from "@smart-bet/core/platform/flags";
-import { captureLogs } from "@smart-bet/core/platform/logger";
 import { describe, expect, it, vi } from "vitest";
+import { createFlags } from "../../../platform/flags/index.ts";
+import { captureLogs } from "../../../platform/logger/index.ts";
 import {
   collectedOddsImportHandler,
   importCollectedOddsJob,

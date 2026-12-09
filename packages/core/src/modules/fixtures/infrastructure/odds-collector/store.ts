@@ -6,7 +6,7 @@ import type {
   CollectedOddsStore,
   ImportCounts,
 } from "../../application/import-collected-odds.ts";
-import { RESULT_KNOWN_AFTER_KICKOFF_MS } from "../../domain/availability.ts";
+import { moveKickoff } from "../prisma-fixture-records.ts";
 import { SOURCE_RECORD_PREFIX } from "./reader.ts";
 
 type Tx = Prisma.TransactionClient;
@@ -43,18 +43,34 @@ export function createCollectedOddsStore(db: Db): CollectedOddsStore {
 }
 
 async function saveBatch(tx: Tx, batch: CaptureRecords[], importedAt: Date): Promise<ImportCounts> {
+  const distinct = new Map<string, CollectedFixture>();
+  for (const { fixture } of batch) distinct.set(refKey(fixture.refs[0]), fixture);
+  const known = new Map<string, string>();
+  for (const [key, fixture] of distinct) {
+    const ref = await tx.fixtureRef.findFirst({
+      where: { OR: fixture.refs },
+      select: { fixtureId: true },
+    });
+    if (ref) known.set(key, ref.fixtureId);
+  }
+  // Several fixtures in one transaction: lock them in id order, so writers cannot deadlock
+  // (packages/core/AGENTS.md, "Write fixtures data").
+  const lockedIds = [...new Set(known.values())];
+  await tx.$queryRaw`
+    SELECT id FROM fixture WHERE id = ANY(${lockedIds}::uuid[]) ORDER BY id FOR UPDATE`;
+
   const fixtureIds = new Map<string, string>();
   let fixtures = 0;
-  for (const { fixture } of batch) {
-    const key = refKey(fixture.refs[0]);
-    if (fixtureIds.has(key)) continue;
-    const { id, created } = await upsertFixture(tx, fixture);
-    fixtureIds.set(key, id);
-    if (created) fixtures += 1;
+  for (const [key, fixture] of distinct) {
+    const existing = known.get(key);
+    fixtureIds.set(key, existing ?? (await createFixture(tx, fixture)));
+    if (existing === undefined) fixtures += 1;
+    else await updateFixture(tx, existing, fixture);
   }
   const fixtureOf = (records: CaptureRecords) =>
     fixtureIds.get(refKey(records.fixture.refs[0])) as string;
 
+  // Insert-only; the database sets availableAt from the fixture's kickoff.
   const prices = await tx.oddsPrice.createMany({
     data: batch.flatMap((records) =>
       records.prices.map((price) => ({ ...price, fixtureId: fixtureOf(records), importedAt })),
@@ -73,58 +89,45 @@ async function saveBatch(tx: Tx, batch: CaptureRecords[], importedAt: Date): Pro
 const refKey = (ref: { source: string; externalId: string } | undefined) =>
   `${ref?.source}\u0000${ref?.externalId}`;
 
-/**
- * Finds the fixture by any of its refs, or creates it. A known fixture takes the latest
- * championship, teams and kickoff its source gave: fixtures are not filtered by asOf (ADR-011).
- */
-async function upsertFixture(tx: Tx, fixture: CollectedFixture) {
-  const data = {
+async function identity(tx: Tx, fixture: CollectedFixture) {
+  return {
     championshipId: await championshipId(tx, fixture.nameSource, fixture.championship),
     homeTeamId: await teamId(tx, fixture.nameSource, fixture.homeTeam),
     awayTeamId: await teamId(tx, fixture.nameSource, fixture.awayTeam),
-    kickoffAt: fixture.kickoffAt,
   };
-  const known = await tx.fixtureRef.findFirst({
-    where: { OR: fixture.refs },
-    select: { fixture: true },
+}
+
+async function createFixture(tx: Tx, fixture: CollectedFixture): Promise<string> {
+  const created = await tx.fixture.create({
+    data: {
+      ...(await identity(tx, fixture)),
+      kickoffAt: fixture.kickoffAt,
+      refs: { create: fixture.refs },
+    },
+    select: { id: true },
   });
-  if (known === null) {
-    const created = await tx.fixture.create({
-      data: { ...data, refs: { create: fixture.refs } },
-      select: { id: true },
-    });
-    return { id: created.id, created: true };
-  }
-  const current = known.fixture;
+  return created.id;
+}
+
+/**
+ * A known fixture takes the latest championship, teams and kickoff its source gave: fixtures are
+ * not filtered by asOf (ADR-011). A new kickoff goes through moveKickoff, which moves availableAt.
+ */
+async function updateFixture(tx: Tx, fixtureId: string, fixture: CollectedFixture) {
   await tx.fixtureRef.createMany({
-    data: fixture.refs.map((ref) => ({ ...ref, fixtureId: current.id })),
+    data: fixture.refs.map((ref) => ({ ...ref, fixtureId })),
     skipDuplicates: true,
   });
-  const { kickoffAt, ...names } = data;
+  const names = await identity(tx, fixture);
+  const current = await tx.fixture.findUniqueOrThrow({ where: { id: fixtureId } });
   if (
     current.championshipId !== names.championshipId ||
     current.homeTeamId !== names.homeTeamId ||
     current.awayTeamId !== names.awayTeamId
   )
-    await tx.fixture.update({ where: { id: current.id }, data: names });
-  if (current.kickoffAt.getTime() !== kickoffAt.getTime())
-    await moveKickoff(tx, current.id, kickoffAt);
-  return { id: current.id, created: false };
-}
-
-/**
- * A new kickoff moves when the fixture's records count as known: prices by kickoff at the latest,
- * results once the match could have ended (domain/availability.ts, in SQL).
- */
-async function moveKickoff(tx: Tx, fixtureId: string, kickoffAt: Date) {
-  await tx.fixture.update({ where: { id: fixtureId }, data: { kickoffAt } });
-  await tx.$executeRaw`
-    UPDATE odds_price SET available_at = least(received_at, ${kickoffAt})
-    WHERE fixture_id = ${fixtureId}::uuid`;
-  await tx.$executeRaw`
-    UPDATE fixture_result
-    SET available_at = least(received_at, ${kickoffAt}::timestamptz + ${RESULT_KNOWN_AFTER_KICKOFF_MS} * interval '1 millisecond')
-    WHERE fixture_id = ${fixtureId}::uuid`;
+    await tx.fixture.update({ where: { id: fixtureId }, data: names, select: { id: true } });
+  if (current.kickoffAt.getTime() !== fixture.kickoffAt.getTime())
+    await moveKickoff(tx, fixtureId, fixture.kickoffAt);
 }
 
 async function championshipId(tx: Tx, source: string, sourceName: string): Promise<string> {

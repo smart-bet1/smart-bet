@@ -16,9 +16,13 @@ export type {
   KnownResult,
   Visibility,
 } from "./application/ports.ts";
-
 /** For the import: the one stored form of a market's line. */
 export { canonicalLine } from "./domain/line.ts";
+export {
+  collectedOddsImportHandler,
+  importCollectedOddsJob,
+  scheduleCollectedOddsImport,
+} from "./jobs/import-collected-odds.ts";
 
 export type FixturesDeps = { db: Db };
 

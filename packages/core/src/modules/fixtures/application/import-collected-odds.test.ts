@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { captureLogs } from "../../../platform/logger/index.ts";
-import { RESULT_KNOWN_AFTER_KICKOFF_MS } from "../domain/availability.ts";
 import {
   type CaptureBatch,
   type CaptureRecords,
@@ -32,17 +31,27 @@ const capture = (captureId: bigint, receivedAt: Date): CollectedCapture => ({
 });
 
 describe("toRecords", () => {
-  it("makes a price received after kickoff known at kickoff", () => {
+  it("keeps each record's source, page and receipt time, and leaves availableAt to the database", () => {
     const records = toRecords(capture(1n, new Date("2026-12-01T10:00:00Z")));
-    expect(records.prices[0]?.availableAt).toEqual(kickoff);
-    expect(records.result?.availableAt).toEqual(
-      new Date(kickoff.getTime() + RESULT_KNOWN_AFTER_KICKOFF_MS),
-    );
-  });
-
-  it("makes a price received before kickoff known when received", () => {
-    const received = new Date("2025-01-03T09:00:00Z");
-    expect(toRecords(capture(1n, received)).prices[0]?.availableAt).toEqual(received);
+    expect(records.prices[0]).toEqual({
+      market: "1x2",
+      line: "",
+      outcome: "home",
+      price: "2.1000",
+      source: "primatips",
+      bookmaker: null,
+      sourceRecord: "test:1",
+      sourceUrl: "https://example.com/tip/1",
+      receivedAt: new Date("2026-12-01T10:00:00Z"),
+    });
+    expect(records.result).toEqual({
+      homeGoals: 1,
+      awayGoals: 0,
+      source: "primatips",
+      sourceRecord: "test:1",
+      sourceUrl: "https://example.com/tip/1",
+      receivedAt: new Date("2026-12-01T10:00:00Z"),
+    });
   });
 });
 

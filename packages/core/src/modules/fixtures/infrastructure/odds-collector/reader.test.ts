@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canonicalLine, captureSource, toCapture } from "./reader.ts";
+import { captureSource, toCapture } from "./reader.ts";
 
 const fixtureId = "6f1c2d4e-1111-4222-8333-944455556666";
 const kickoff = new Date("2025-01-04T15:00:00Z");
@@ -42,16 +42,6 @@ describe("captureSource", () => {
     expect(captureSource("https://oddshistory.io/x", "primatips")).toBe("odds_history");
     expect(captureSource("https://notoddshistory.io/x", "primatips")).toBe("primatips");
     expect(captureSource("https://primatips.com/tip/1", "primatips")).toBe("primatips");
-  });
-});
-
-describe("canonicalLine", () => {
-  it("stores no line as an empty string and keeps a line as the source wrote it", () => {
-    expect(canonicalLine(null)).toBe("");
-    expect(canonicalLine("")).toBe("");
-    expect(canonicalLine("2.5")).toBe("2.5");
-    expect(canonicalLine("-0.25")).toBe("-0.25");
-    expect(() => canonicalLine("2,5")).toThrow();
   });
 });
 

@@ -18,7 +18,7 @@ export const flags = {
   /** The worker's hourly import of collected fixtures, results and odds (ADR-011). */
   importCollectedOdds: {
     webVisible: false,
-    removeWith: "https://linear.app/smart-bet/issue/SMA-128",
+    removeWith: "https://linear.app/smart-bet/issue/SMA-46",
   },
 } as const satisfies FlagList;
 

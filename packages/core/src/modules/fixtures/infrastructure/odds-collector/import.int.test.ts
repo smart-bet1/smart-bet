@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { loadConfigOrExit } from "../../../../platform/config/index.ts";
 import { createDb } from "../../../../platform/db/index.ts";
 import { captureLogs } from "../../../../platform/logger/index.ts";
-import { RESULT_KNOWN_AFTER_KICKOFF_MS } from "../../domain/availability.ts";
+import { priceAvailableAt, resultAvailableAt } from "../../domain/availability.ts";
 import { createCollectedOddsImport } from "../../index.ts";
 
 const db = createDb(loadConfigOrExit().databaseUrl);
@@ -172,7 +172,10 @@ describe("importing from the ingestion service", () => {
       orderBy: [{ market: "asc" }, { outcome: "asc" }],
     });
     // Archived prices arrived after kickoff: known at kickoff, not before.
-    for (const price of prices) expect(price.availableAt).toEqual(KICKOFF);
+    for (const price of prices) {
+      expect(price.availableAt).toEqual(priceAvailableAt(price.receivedAt, KICKOFF));
+      expect(price.availableAt).toEqual(KICKOFF);
+    }
     expect(prices.find((p) => p.market === "1x2" && p.outcome === "away")).toMatchObject({
       line: "",
       source: "primatips",
@@ -189,10 +192,21 @@ describe("importing from the ingestion service", () => {
     expect(prices[0]?.importedAt.getTime()).toBeGreaterThanOrEqual(before - 1_000);
 
     const results = await db.fixtureResult.findMany({ where: { fixtureId: played.id } });
-    expect(results.map((r) => [r.source, r.homeGoals, r.awayGoals, r.availableAt]).sort()).toEqual(
+    // Received long after the match: known once it could have ended.
+    const final = resultAvailableAt(new Date("2026-12-01T10:00:00Z"), KICKOFF);
+    expect(final).toEqual(new Date("2025-01-04T18:00:00Z"));
+    expect(
+      results.map((r) => [r.source, r.homeGoals, r.awayGoals, r.availableAt, r.sourceUrl]).sort(),
+    ).toEqual(
       [
-        ["odds_history", 2, 1, new Date(KICKOFF.getTime() + RESULT_KNOWN_AFTER_KICKOFF_MS)],
-        ["primatips", 2, 1, new Date(KICKOFF.getTime() + RESULT_KNOWN_AFTER_KICKOFF_MS)],
+        [
+          "odds_history",
+          2,
+          1,
+          final,
+          "https://www.oddshistory.io/football/england/newcastle-arsenal",
+        ],
+        ["primatips", 2, 1, final, "https://primatips.com/tip/newcastle-arsenal-9001"],
       ].sort(),
     );
 
@@ -240,6 +254,8 @@ describe("importing from the ingestion service", () => {
       where: { refs: { some: { externalId: ids.upcoming } } },
     });
     expect(upcoming.kickoffAt).toEqual(new Date("2026-12-21T15:00:00Z"));
+    for (const price of await db.oddsPrice.findMany({ where: { fixtureId: upcoming.id } }))
+      expect(price.availableAt).toEqual(priceAvailableAt(price.receivedAt, upcoming.kickoffAt));
     expect(await ours()).toHaveLength(2);
   });
 

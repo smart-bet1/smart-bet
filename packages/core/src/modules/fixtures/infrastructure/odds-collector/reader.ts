@@ -7,7 +7,7 @@ import type {
   CollectedOddsSource,
   RejectedCapture,
 } from "../../application/import-collected-odds.ts";
-import { SOURCE_ORDER } from "../../domain/availability.ts";
+import { canonicalLine } from "../../domain/line.ts";
 
 // The only code that reads the ingestion service's tables (docs/adr/011-odds-collector-ingestion.md,
 // "Reading it here"). Their definitions are copied in collector-schema.sql for the tests.
@@ -57,14 +57,8 @@ const identityRow = z.object({
   kickoff_at: z.date(),
 });
 
-const KNOWN_SOURCES: readonly string[] = SOURCE_ORDER;
-
-/** The stored form of a line: "" for a market without one. Throws on anything else. */
-export function canonicalLine(raw: string | null): string {
-  if (raw === null || raw === "") return "";
-  if (!/^[+-]?\d+(?:\.\d+)?$/.test(raw)) throw new Error(`invalid line ${JSON.stringify(raw)}`);
-  return raw;
-}
+// The sources odds_price and fixture_result accept (a CHECK each); others are rejected here.
+const KNOWN_SOURCES: readonly string[] = ["primatips", ODDS_HISTORY_SOURCE];
 
 /** Decimal odds above 1, compared as text so no float rounding is involved. */
 function isAboveOne(price: string): boolean {

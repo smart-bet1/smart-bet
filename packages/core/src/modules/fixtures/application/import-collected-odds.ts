@@ -1,9 +1,9 @@
 import type { Logger } from "../../../platform/logger/index.ts";
-import { priceAvailableAt, resultAvailableAt } from "../domain/availability.ts";
 
 // Imports what the ingestion service collected into our own tables
 // (docs/adr/011-odds-collector-ingestion.md, "Reading it here"). The source adapter reads and
-// validates the collector's records; this use case decides when each one counts as known.
+// validates the collector's records; the database sets when each one counts as known, from the
+// fixture's kickoff.
 
 /** Names a fixture by one source: the source's names, not ours, mapped through aliases. */
 export type CollectedFixture = {
@@ -35,7 +35,7 @@ export type CollectedCapture = {
   bookmaker: string | null;
   sourceUrl: string;
   receivedAt: Date;
-  /** The kickoff this capture stated; availableAt uses the fixture's latest one. */
+  /** The kickoff this capture stated; availableAt follows the fixture's latest one. */
   kickoffAt: Date;
   fixture: CollectedFixture;
   prices: CollectedPrice[];
@@ -56,9 +56,9 @@ export type CollectedOddsSource = {
   read: (afterCaptureId: bigint, limit: number) => Promise<CaptureBatch>;
 };
 
-type Known = { source: string; sourceRecord: string; receivedAt: Date; availableAt: Date };
-export type PriceRecord = CollectedPrice & Known & { bookmaker: string | null; sourceUrl: string };
-export type ResultRecord = Known & { homeGoals: number; awayGoals: number };
+type Imported = { source: string; sourceRecord: string; sourceUrl: string; receivedAt: Date };
+export type PriceRecord = CollectedPrice & Imported & { bookmaker: string | null };
+export type ResultRecord = Imported & { homeGoals: number; awayGoals: number };
 export type CaptureRecords = {
   fixture: CollectedFixture;
   prices: PriceRecord[];
@@ -87,25 +87,18 @@ export type ImportCollectedOddsDeps = {
 const DEFAULT_BATCH_SIZE = 500;
 
 export function toRecords(capture: CollectedCapture): CaptureRecords {
-  const { source, sourceRecord, receivedAt } = capture;
-  // The fixture's latest kickoff, the one a moved kickoff recomputes availableAt from.
-  const { kickoffAt } = capture.fixture;
+  const imported = {
+    source: capture.source,
+    sourceRecord: capture.sourceRecord,
+    sourceUrl: capture.sourceUrl,
+    receivedAt: capture.receivedAt,
+  };
   const prices = capture.prices.map((price) => ({
     ...price,
-    source,
+    ...imported,
     bookmaker: capture.bookmaker,
-    sourceRecord,
-    sourceUrl: capture.sourceUrl,
-    receivedAt,
-    availableAt: priceAvailableAt(receivedAt, kickoffAt),
   }));
-  const result = capture.result && {
-    ...capture.result,
-    source,
-    sourceRecord,
-    receivedAt,
-    availableAt: resultAvailableAt(receivedAt, kickoffAt),
-  };
+  const result = capture.result && { ...capture.result, ...imported };
   return { fixture: capture.fixture, prices, result };
 }
 
