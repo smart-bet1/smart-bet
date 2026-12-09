@@ -528,7 +528,13 @@ describe("password reset", () => {
     const logged = createTestApp({ databaseUrl, log: logs.log });
     try {
       const token = `tok${randomUUID().replaceAll("-", "")}`;
-      await logged.app.request(`/api/auth/reset-password/${token}?callbackURL=${WEB_ORIGIN}/x`);
+      const res = await logged.app.request(
+        `/api/auth/reset-password/${token}?callbackURL=${WEB_ORIGIN}/x`,
+      );
+
+      // Better Auth handled it: an unknown token redirects with an error.
+      expect(res.status).toBe(302);
+      expect(res.headers.get("location")).toContain("error=INVALID_TOKEN");
 
       expect(logs.records()).toContainEqual(
         expect.objectContaining({ path: "/api/auth/reset-password/[Redacted]" }),

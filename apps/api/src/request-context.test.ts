@@ -200,6 +200,7 @@ describe("token paths", () => {
     ["/api/auth/reset-password/tok", "/api/auth/reset-password/[Redacted]"],
     ["/api/auth/Reset-Password/tok/more", "/api/auth/Reset-Password/[Redacted]/more"],
     ["//api/auth/reset-password/tok", "//api/auth/reset-password/[Redacted]"],
+    ["/api/auth/reset-password%2Ftok", "/api/auth/reset-password%2F[Redacted]"],
     ["/api/auth/reset-password", "/api/auth/reset-password"],
     ["/api/admin/users/42/block", "/api/admin/users/42/block"],
   ])("logs %s as %s", (path, logged) => {

@@ -146,6 +146,9 @@ Format and upkeep: root `AGENTS.md`, "Library Rules".
 - Better Auth 1.7 `databaseHooks.*.create.after`: rely on it running after the surrounding
   transaction commits (`queueAfterTransactionHook`), not inside it — work in it does not roll back
   with the write, and a lock it takes cannot wait on the writer's own transaction.
+- Better Auth 1.7 paths: log request paths through `loggablePath` (apps/api), not `c.req.path`
+  raw — `GET /reset-password/:token` carries a live token in the path; `better-auth.test.ts` pins
+  the endpoints with path values so an upgrade that adds one fails.
 - Better Auth Prisma adapter: keep Prisma model names equal to Better Auth's (`User`,
   `RateLimit`) and rename tables with `@@map`, not the models — the adapter looks up
   `prisma.user`, `prisma.rateLimit` by Better Auth's names.
