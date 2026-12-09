@@ -63,13 +63,10 @@ async function fixture(
   return id;
 }
 
-type PriceInput = {
-  column: GridColumn;
-  price: string;
-  availableAt: Date;
-  receivedAt?: Date;
-  source?: string;
-};
+// Rows are written without availableAt, as the import writes them: the database sets it, for a
+// price the earlier of receivedAt and kickoff, for a result the earlier of receivedAt and
+// kickoff + 3 h.
+type PriceInput = { column: GridColumn; price: string; receivedAt: Date; source?: string };
 
 async function prices(fixtureId: string, inputs: PriceInput[]) {
   await db.oddsPrice.createMany({
@@ -79,13 +76,12 @@ async function prices(fixtureId: string, inputs: PriceInput[]) {
       price: input.price,
       source: input.source ?? "odds_history",
       sourceRecord: `test:${randomUUID()}`,
-      receivedAt: input.receivedAt ?? input.availableAt,
-      availableAt: input.availableAt,
+      receivedAt: input.receivedAt,
     })),
   });
 }
 
-async function result(fixtureId: string, homeGoals: number, awayGoals: number, availableAt: Date) {
+async function result(fixtureId: string, homeGoals: number, awayGoals: number, receivedAt: Date) {
   await db.fixtureResult.create({
     data: {
       fixtureId,
@@ -93,8 +89,7 @@ async function result(fixtureId: string, homeGoals: number, awayGoals: number, a
       awayGoals,
       source: "odds_history",
       sourceRecord: `test:${randomUUID()}`,
-      receivedAt: availableAt,
-      availableAt,
+      receivedAt,
     },
   });
 }
@@ -117,9 +112,9 @@ describe("a grid row as of a moment", () => {
   beforeAll(async () => {
     id = await fixture(kickoff);
     await prices(id, [
-      { column: "home", price: "2.1000", availableAt: minute(kickoff, -600) },
-      { column: "home", price: "2.0500", availableAt: minute(kickoff, -60) },
-      { column: "draw", price: "3.4", availableAt: minute(kickoff, -600) },
+      { column: "home", price: "2.1000", receivedAt: minute(kickoff, -600) },
+      { column: "home", price: "2.0500", receivedAt: minute(kickoff, -60) },
+      { column: "draw", price: "3.4", receivedAt: minute(kickoff, -600) },
     ]);
     await result(id, 2, 1, minute(kickoff, 180));
   });
@@ -169,16 +164,17 @@ describe("a grid row as of a moment", () => {
 
 describe("prices tied on availableAt", () => {
   const kickoff = "2025-03-02T18:00:00.000Z";
-  const available = minute(kickoff, -30);
+  // Received after kickoff, like the archive: every price is known at kickoff, so they tie.
+  const archived = minute(kickoff, 10);
   const asOf = minute(kickoff, 1);
 
   it("go to the source that comes first in the source order", async () => {
     const id = await fixture(kickoff);
     await prices(id, [
-      { column: "home", price: "1.9", availableAt: available, source: "odds_history" },
-      { column: "home", price: "1.8", availableAt: available, source: "primatips" },
-      { column: "away", price: "4.1", availableAt: available, source: "primatips" },
-      { column: "away", price: "4.2", availableAt: available, source: "odds_history" },
+      { column: "home", price: "1.9", receivedAt: archived, source: "odds_history" },
+      { column: "home", price: "1.8", receivedAt: archived, source: "primatips" },
+      { column: "away", price: "4.1", receivedAt: archived, source: "primatips" },
+      { column: "away", price: "4.2", receivedAt: archived, source: "odds_history" },
     ]);
 
     const row = await rowOf(id, asOf);
@@ -190,9 +186,9 @@ describe("prices tied on availableAt", () => {
   it("from one source go to the latest received", async () => {
     const id = await fixture(kickoff);
     await prices(id, [
-      { column: "home", price: "2.5", availableAt: available, receivedAt: minute(kickoff, 10) },
-      { column: "home", price: "2.6", availableAt: available, receivedAt: minute(kickoff, 20) },
-      { column: "home", price: "2.4", availableAt: available, receivedAt: minute(kickoff, 5) },
+      { column: "home", price: "2.5", receivedAt: minute(kickoff, 10) },
+      { column: "home", price: "2.6", receivedAt: minute(kickoff, 20) },
+      { column: "home", price: "2.4", receivedAt: minute(kickoff, 5) },
     ]);
 
     expect((await rowOf(id, asOf))?.odds.home).toBe("2.6000");
@@ -213,24 +209,24 @@ describe("a price range filter", () => {
     ] as const) {
       const id = await fixture(kickoff, { championship: otherChampionshipId });
       ids[name] = id;
-      await prices(id, [{ column: "home", price, availableAt: minute(kickoff, -120) }]);
+      await prices(id, [{ column: "home", price, receivedAt: minute(kickoff, -120) }]);
     }
     // Was in the range, then moved out of it: the later price decides.
     const moved = await fixture(kickoff, { championship: otherChampionshipId });
     ids.moved = moved;
     await prices(moved, [
-      { column: "home", price: "2.15", availableAt: minute(kickoff, -120) },
-      { column: "home", price: "3.0", availableAt: minute(kickoff, -10) },
+      { column: "home", price: "2.15", receivedAt: minute(kickoff, -120) },
+      { column: "home", price: "3.0", receivedAt: minute(kickoff, -10) },
     ]);
   });
 
-  const matching = async (prefix: string, asOfMoment = asOf) => {
+  const matching = async (prefix: string, asOfMoment = asOf, column: GridColumn = "home") => {
     const range = oddsPrefixRange(prefix);
     if (!range) throw new Error(`not a prefix: ${prefix}`);
     const rows = await reader.list({
       asOf: asOfMoment,
       limit: 50,
-      filter: { championshipId: otherChampionshipId, prices: [{ column: "home", range }] },
+      filter: { championshipId: otherChampionshipId, prices: [{ column, range }] },
     });
     return rows.map((row) => row.id).sort();
   };
@@ -246,11 +242,28 @@ describe("a price range filter", () => {
     expect(await matching("3")).toEqual([ids.moved]);
   });
 
+  it("breaks ties as the grid does: source order, then the latest received", async () => {
+    const archived = (minutes: number) => minute(kickoff, minutes);
+    const bySource = await fixture(kickoff, { championship: otherChampionshipId });
+    await prices(bySource, [
+      { column: "draw", price: "3.05", receivedAt: archived(10), source: "odds_history" },
+      { column: "draw", price: "2.15", receivedAt: archived(10), source: "primatips" },
+    ]);
+    const byReceipt = await fixture(kickoff, { championship: otherChampionshipId });
+    await prices(byReceipt, [
+      { column: "draw", price: "2.16", receivedAt: archived(20) },
+      { column: "draw", price: "3.06", receivedAt: archived(5) },
+    ]);
+
+    expect(await matching("2.1", asOf, "draw")).toEqual([bySource, byReceipt].sort());
+    expect(await matching("3.0", asOf, "draw")).toEqual([]);
+  });
+
   it("combines several columns, all of which must match", async () => {
     const id = await fixture(kickoff, { championship: otherChampionshipId });
     await prices(id, [
-      { column: "home", price: "2.12", availableAt: minute(kickoff, -120) },
-      { column: "over2_5", price: "1.85", availableAt: minute(kickoff, -120) },
+      { column: "home", price: "2.12", receivedAt: minute(kickoff, -120) },
+      { column: "over2_5", price: "1.85", receivedAt: minute(kickoff, -120) },
     ]);
     const home = oddsPrefixRange("2.1");
     const over = oddsPrefixRange("1.8");
