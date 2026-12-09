@@ -1,8 +1,9 @@
-import { SOURCE_ORDER } from "./availability.ts";
-
 // Which price a match shows, and which result (docs/adr/011-odds-collector-ingestion.md): among
 // competing records, the latest availableAt wins; on a tie, SOURCE_ORDER decides, then the latest
 // receivedAt. A later correction therefore replaces the record it corrects once it is visible.
+
+/** Sources in the order that decides between records tied on availableAt (product owner). */
+export const SOURCE_ORDER = ["primatips", "odds_history"] as const;
 
 export type RecordCandidate = { availableAt: Date; source: string; receivedAt: Date };
 
@@ -12,6 +13,7 @@ export type PriceKey = { fixtureId: string; market: string; line: string; outcom
 function sourceRank(source: string): number {
   const rank = (SOURCE_ORDER as readonly string[]).indexOf(source);
   // An unranked source would make the choice depend on row order, so it fails loudly instead.
+  // Checked for every record, not only on ties, so bad data fails on its first read.
   if (rank === -1) throw new Error(`Source "${source}" has no place in SOURCE_ORDER`);
   return rank;
 }
@@ -28,7 +30,10 @@ export function compareRecords(a: RecordCandidate, b: RecordCandidate): number {
 /** The record shown among competing ones; on a full tie, the first given. */
 export function chooseRecord<T extends RecordCandidate>(records: readonly T[]): T | undefined {
   let chosen: T | undefined;
-  for (const record of records) if (!chosen || compareRecords(record, chosen) < 0) chosen = record;
+  for (const record of records) {
+    sourceRank(record.source);
+    if (!chosen || compareRecords(record, chosen) < 0) chosen = record;
+  }
   return chosen;
 }
 

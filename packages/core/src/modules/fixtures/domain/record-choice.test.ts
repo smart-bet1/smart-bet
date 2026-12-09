@@ -67,6 +67,13 @@ describe("chooseRecord", () => {
   it("refuses a source that SOURCE_ORDER does not rank", () => {
     expect(() => chooseRecord([price("a"), price("b", { source: "unknown" })])).toThrow(/unknown/);
   });
+
+  it("refuses an unranked source even when no tie needs it", () => {
+    expect(() => chooseRecord([price("only", { source: "unknown" })])).toThrow(/unknown/);
+    expect(() =>
+      chooseRecord([price("a", { availableAt: at("12:00") }), price("b", { source: "unknown" })]),
+    ).toThrow(/unknown/);
+  });
 });
 
 describe("chooseShownPrices", () => {
@@ -90,13 +97,24 @@ describe("chooseShownPrices", () => {
   });
 });
 
+type Result = Pick<Price, "id" | "fixtureId" | "source" | "availableAt" | "receivedAt">;
+
+const result = (id: string, overrides: Partial<Result> = {}): Result => ({
+  id,
+  fixtureId: "f1",
+  source: "primatips",
+  availableAt: at("20:00"),
+  receivedAt: at("20:00"),
+  ...overrides,
+});
+
 describe("chooseShownResults", () => {
   it("chooses one result per fixture: a later correction replaces the earlier result", () => {
     const shown = chooseShownResults([
-      price("f1-first", { availableAt: at("20:00"), receivedAt: at("20:00") }),
-      price("f1-correction", { availableAt: at("21:00"), receivedAt: at("23:00") }),
-      price("f2-oh", { fixtureId: "f2", source: "odds_history", availableAt: at("21:00") }),
-      price("f2-pt", { fixtureId: "f2", source: "primatips", availableAt: at("21:00") }),
+      result("f1-first"),
+      result("f1-correction", { availableAt: at("21:00"), receivedAt: at("23:00") }),
+      result("f2-oh", { fixtureId: "f2", source: "odds_history", availableAt: at("21:00") }),
+      result("f2-pt", { fixtureId: "f2", source: "primatips", availableAt: at("21:00") }),
     ]);
 
     expect(shown.map((r) => r.id)).toEqual(["f1-correction", "f2-pt"]);

@@ -12,6 +12,9 @@ export type {
   Visibility,
 } from "./application/ports.ts";
 
+/** For the import: the one stored form of a market's line. */
+export { canonicalLine } from "./domain/line.ts";
+
 export type FixturesDeps = { db: Db };
 
 export function createFixtures({ db }: FixturesDeps) {

@@ -150,6 +150,67 @@ describe("an archived result", () => {
   });
 });
 
+describe("a result in a backtest", () => {
+  it("is hidden from its own bet even when known exactly at kickoff", async () => {
+    const match = await fixture(KICKOFF);
+    await result(match, KICKOFF);
+
+    expect(await records.shownResults([match.id], { betOn: { fixtureId: match.id } })).toEqual([]);
+  });
+
+  it("of another fixture is hidden at the bet's kickoff and visible to a bet 1 ms later", async () => {
+    const match = await fixture(KICKOFF);
+    const knownAt = ms(HOUR);
+    await result(match, knownAt);
+    const atSameTime = await fixture(knownAt);
+    const justAfter = await fixture(ms(1, knownAt));
+
+    expect(await records.shownResults([match.id], { betOn: { fixtureId: atSameTime.id } })).toEqual(
+      [],
+    );
+    expect(
+      await records.shownResults([match.id], { betOn: { fixtureId: justAfter.id } }),
+    ).toHaveLength(1);
+  });
+
+  it("refuses a bet on a fixture that does not exist", async () => {
+    await expect(records.shownResults([], { betOn: { fixtureId: randomUUID() } })).rejects.toThrow(
+      /does not exist/,
+    );
+  });
+});
+
+describe("moving a kickoff", () => {
+  it("recomputes availableAt of the fixture's prices and results from the new kickoff", async () => {
+    const k1 = KICKOFF;
+    const k2 = ms(4 * HOUR);
+    const receivedAt = ms(2 * HOUR); // between the two kickoffs
+    const match = await fixture(k1);
+    await price(match, { receivedAt, price: "1.7000" });
+    await result(match, ARCHIVE_LOADED);
+
+    expect(await shownPrices([match.id], { asOf: ms(1, k1) })).toEqual(["1.7000"]);
+
+    await records.moveKickoff(match.id, k2);
+
+    expect((await db.fixture.findUniqueOrThrow({ where: { id: match.id } })).kickoffAt).toEqual(k2);
+    expect(await shownPrices([match.id], { asOf: receivedAt })).toEqual([]);
+    expect(await shownPrices([match.id], { asOf: ms(1, receivedAt) })).toEqual(["1.7000"]);
+    const [shown] = await records.shownResults([match.id], { asOf: ARCHIVE_LOADED });
+    expect(shown?.availableAt).toEqual(ms(3 * HOUR, k2));
+  });
+
+  it("refuses, changing nothing, when a result would precede the new kickoff", async () => {
+    const match = await fixture(KICKOFF);
+    await result(match, ms(2 * HOUR));
+
+    await expect(records.moveKickoff(match.id, ms(3 * HOUR))).rejects.toThrow(/before/);
+    expect((await db.fixture.findUniqueOrThrow({ where: { id: match.id } })).kickoffAt).toEqual(
+      KICKOFF,
+    );
+  });
+});
+
 describe("the result a match shows", () => {
   it("is a correction received later, once it is visible", async () => {
     const match = await fixture(KICKOFF);

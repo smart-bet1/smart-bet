@@ -32,6 +32,12 @@ describe("resultAvailableAt", () => {
     );
   });
 
+  it("refuses a result received before kickoff: it cannot be the final score", () => {
+    expect(() => resultAvailableAt(new Date("2026-05-01T17:59:59Z"), kickoff)).toThrow(
+      /precedes its kickoff/,
+    );
+  });
+
   it("is kickoff + 3 h for a result received exactly then", () => {
     expect(resultAvailableAt(new Date("2026-05-01T21:00:00Z"), kickoff)).toEqual(
       new Date("2026-05-01T21:00:00Z"),

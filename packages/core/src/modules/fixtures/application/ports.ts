@@ -38,6 +38,11 @@ export type KnownResult = {
 
 export type FixtureRecords = {
   /**
+   * Moves the fixture's kickoff and, in the same transaction, recomputes availableAt of its prices
+   * and results from it. Refuses, changing nothing, when a result would precede the new kickoff.
+   */
+  moveKickoff: (fixtureId: string, kickoffAt: Date) => Promise<void>;
+  /**
    * The price shown for each market, line and outcome of the given fixtures, among the prices
    * visible: the choice rule in domain/record-choice.ts.
    */

@@ -251,9 +251,10 @@ model Fixture {
   championshipId String          @map("championship_id") @db.Uuid
   homeTeamId     String          @map("home_team_id") @db.Uuid
   awayTeamId     String          @map("away_team_id") @db.Uuid
+  // Change it only through FixtureRecords.moveKickoff: prices' and results' availableAt follow it.
   kickoffAt      DateTime        @map("kickoff_at") @db.Timestamptz(3)
   createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedAt      DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   championship   Championship    @relation(fields: [championshipId], references: [id])
   homeTeam       Team            @relation("homeTeam", fields: [homeTeamId], references: [id])
   awayTeam       Team            @relation("awayTeam", fields: [awayTeamId], references: [id])
@@ -289,6 +290,7 @@ model FixtureResult {
   source       String
   // The record it was imported from, e.g. "odds_collector:capture:123"; one row per record.
   sourceRecord String   @unique @map("source_record")
+  sourceUrl    String?  @map("source_url")
   receivedAt   DateTime @map("received_at") @db.Timestamptz(3)
   availableAt  DateTime @map("available_at") @db.Timestamptz(3)
   importedAt   DateTime @default(now()) @map("imported_at") @db.Timestamptz(3)
