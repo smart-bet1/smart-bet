@@ -67,6 +67,8 @@ describe("the audit page", () => {
       search: { action: "user.blocked" },
     });
     expect(html).toContain("r1");
+    expect(html).toContain('<nav aria-label="back"');
+    expect(html).toContain('<nav aria-label="pages.label"');
     expect(html).toContain(
       `href="/audit?action=user.blocked&amp;cursor=${encodeURIComponent(CURSOR)}"`,
     );

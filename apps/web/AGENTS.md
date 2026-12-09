@@ -61,8 +61,7 @@ web and admin share) govern it. The Next.js, next-intl and Playwright rules belo
 4. Keep the page a server component. Put `"use client"` on the smallest interactive leaf (a
    form, a button, the grid), not on the page or a whole screen. A `DataGrid` needs a client
    wrapper that defines its columns, because columns hold functions that cannot cross from server
-   to client. Admin's screens are still whole client components
-   ([SMA-113](https://linear.app/smart-bet/issue/SMA-113)): do not copy that.
+   to client. Admin's audit and feedback grids show this split.
 5. Call the API from the feature's `api.ts` with `apiClient`; the page or action builds the
    request with `apiRequest` (both from `@smart-bet/web-platform/server`). The call plumbing and
    error mapping exist only in admin (`apiCalls`, `errorKeyByCode`): a web feature that needs
