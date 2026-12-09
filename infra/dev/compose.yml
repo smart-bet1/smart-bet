@@ -5,7 +5,9 @@
 name: smartbet
 
 x-worker-env: &worker-env
-  DATABASE_URL: postgres://smartbet:${POSTGRES_PASSWORD:?}@postgres:5432/smartbet
+  # The non-superuser runtime role once runtime-role.sh has created it and .env sets
+  # APP_DATABASE_URL (docs/adr/011-odds-collector-ingestion.md); the superuser until then.
+  DATABASE_URL: ${APP_DATABASE_URL:-postgres://smartbet:${POSTGRES_PASSWORD:?}@postgres:5432/smartbet}
   LOG_LEVEL: info
   FLAG_ACCOUNTS: "true"
 
