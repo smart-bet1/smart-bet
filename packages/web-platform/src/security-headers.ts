@@ -1,5 +1,5 @@
 /** One entry of Next's `headers()` config: the headers sent on every path that matches `source`. */
-export type HeaderRule = { source: string; headers: { key: string; value: string }[] };
+type HeaderRule = { source: string; headers: { key: string; value: string }[] };
 
 /**
  * Headers web and admin send on every response. Neither app may be framed: admin's one-click

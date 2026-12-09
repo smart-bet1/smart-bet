@@ -3,7 +3,7 @@
 export { type ApiRequest, apiHeaders } from "./api-headers.ts";
 export { type AuthResult, postAuth } from "./auth-client.ts";
 export type { ClientIpSource } from "./client-ip.ts";
-export { type HeaderRule, securityHeaders } from "./security-headers.ts";
+export { securityHeaders } from "./security-headers.ts";
 export {
   parseWebPlatformSettings,
   type SettingsResult,
