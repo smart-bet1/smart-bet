@@ -1,0 +1,60 @@
+# Match Grid Read Model
+
+How a row of the historical match grid is built from collected odds, and which record each cell
+shows. The decisions behind it are [ADR-011](../adr/011-odds-collector-ingestion.md) and
+[ADR-003](../adr/003-architecture-principles.md), sections "Data" and "Analytics Correctness";
+this document describes how the code applies them. Terms follow [GLOSSARY.md](../GLOSSARY.md).
+
+## Data Flow
+
+```mermaid
+flowchart LR
+  collector["odds-collector<br/>(own schemas)"] -->|read-only| importJob["import job<br/>(apps/worker)"]
+  importJob -->|"maps names to our IDs,<br/>stamps availableAt"| canonical["canonical tables:<br/>championships, teams, fixtures,<br/>results, odds prices"]
+  canonical -->|"query as of a moment"| grid["grid row"]
+```
+
+1. **odds-collector** fetches and stores fixtures, prices and results in its own schemas. This
+   repository never writes there.
+2. **The import** ([SMA-128](https://linear.app/smart-bet/issue/SMA-128)) reads the collector's
+   tables read-only, validates them like a provider payload, maps championship and team names to
+   our own IDs and writes our canonical tables. Every price and result keeps its source, the time
+   the collector received it and the moment it became known (`availableAt`, ADR-011 "When a
+   record counts as known"). Prices and results are appended, never updated.
+3. **The grid query** reads only the canonical tables, never the collector's, and builds one row
+   per fixture as of a moment `asOf`.
+
+## What a Row Shows
+
+- A row is a fixture with its championship, teams and kickoff. Fixtures, teams and championships
+  are not filtered by `asOf`.
+- Each odds column is one market, line and outcome. Its cell shows the price chosen as of `asOf`:
+  among the fixture's prices for that column with `availableAt` before `asOf`, the latest
+  `availableAt` wins; on a tie, the source order wins, then the latest receipt (ADR-011, "Which
+  price a match shows"). The source order is defined once in the fixtures module's domain.
+- The 1X2, total 2.5, BTTS and Asian handicap 0 columns are always present; totals 1.5 and 3.5
+  and double chance are filled when a source stores them. A column with no price known as of
+  `asOf` is empty (null), never zero.
+- The result follows the same rule: it shows only once its `availableAt` is before `asOf`.
+- Prices leave the database as exact decimal strings, as stored, never as floating-point numbers
+  (ADR-003, "Data").
+
+## Filters and Pages
+
+- **Odds prefix filter.** Typing a prefix into an odds column selects a range: every price that
+  starts with it, so `2.1` keeps prices from 2.1 up to, not including, 2.2. The range applies to
+  the price the cell shows as of `asOf`, not to any price ever stored: a fixture whose earlier
+  price was in the range but whose later one is not does not match. Several column filters must
+  all match.
+- **Championship and team filters.** A team filter matches the team at home or away.
+- **Pages.** Rows come newest kickoff first, then by fixture ID, and pages continue from a cursor
+  holding the last row's kickoff and ID (ADR-003, "API Conventions").
+
+## Why a Plain Query
+
+The choice depends on `asOf`, so a view or a materialised view cannot hold the answer: a
+materialised view would hold one moment only and need a refresh after every import. The grid is a
+plain query that first finds the fixtures of the page, using an index on market, line, outcome and
+price for a prefix filter and the fixture indexes for the others, then picks the chosen price of
+each column for those fixtures only. Revisit this when the query plan of a production-sized
+volume says otherwise.

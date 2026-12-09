@@ -21,4 +21,5 @@ taken. Plans and specs live in Linear, not here (see [AGENTS.md](AGENTS.md)).
 | [GLOSSARY.md](GLOSSARY.md) | Canonical terms and metric formulas |
 | [AGENTS.md](AGENTS.md) | Rules for writing docs |
 | [adr/README.md](adr/README.md) | The ADR register; ADRs are `adr/NNN-slug.md`, new ones from [adr/TEMPLATE.md](adr/TEMPLATE.md) |
-| `architecture/` | System design as built (empty until code exists) |
+| `architecture/` | System design as built |
+| [architecture/match-grid-read-model.md](architecture/match-grid-read-model.md) | From collected odds to a match grid row: which price and result a row shows as of a moment, filters and pages |
