@@ -1,5 +1,5 @@
 import { FORWARDED_CLIENT_IP_HEADER } from "@smart-bet/contracts";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const cookie = vi.hoisted(() => ({ value: "session=abc" }));
 const clientIp = vi.hoisted(() => ({ value: "local" as "local" | "unset" }));
@@ -35,11 +35,6 @@ beforeEach(() => {
   clientIp.value = "local";
   redirect.mockClear();
   vi.spyOn(console, "error").mockImplementation(() => {});
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
 });
 
 describe("checkAdmin", () => {

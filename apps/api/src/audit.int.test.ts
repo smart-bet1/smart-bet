@@ -4,47 +4,28 @@ import {
   type AuditRecord,
   auditActions,
   auditPageSchema,
-  FORWARDED_CLIENT_IP_HEADER,
 } from "@smart-bet/contracts";
 import type { AccessAuditEntry, AuditEntry, FeedbackAuditEntry } from "@smart-bet/core";
 import { loadConfigOrExit } from "@smart-bet/core/platform/config";
 import { afterAll, describe, expect, it } from "vitest";
-import { ACCESS_UNTIL, ADMIN_ORIGIN, createTestApp, WEB_ORIGIN } from "./test-access.ts";
+import {
+  ACCESS_UNTIL,
+  ADMIN_ORIGIN,
+  createAccessFixtures,
+  createTestApp,
+  newEmail,
+  PASSWORD,
+  WEB_ORIGIN,
+} from "./test-access.ts";
 
 // The admin audit log: every action written today is readable with its before and after values,
 // filtered and paged, by admins only, and nothing can change or delete a record.
 
 const databaseUrl = loadConfigOrExit().databaseUrl;
-const { app, db, access, entitlements, mails } = createTestApp({ databaseUrl });
+const testApp = createTestApp({ databaseUrl });
+const { app, db, access, entitlements, mails } = testApp;
 afterAll(() => db.$disconnect());
-
-const PASSWORD = "correct horse battery";
-const newEmail = (prefix = "") => `${prefix}${randomUUID()}@example.com`;
-// Sign-in is rate-limited per client address, so every request speaks from its own.
-const newIp = () => `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 250) + 1).join(".")}`;
-
-type Call = { method?: string; cookie?: string; body?: unknown; origin?: string };
-
-const call = (path: string, { method = "POST", cookie, body, origin = ADMIN_ORIGIN }: Call = {}) =>
-  app.request(path, {
-    method,
-    headers: {
-      "content-type": "application/json",
-      [FORWARDED_CLIENT_IP_HEADER]: newIp(),
-      origin,
-      ...(cookie ? { cookie } : {}),
-    },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-
-async function signedIn(email: string) {
-  const res = await call("/api/auth/sign-in/email", { body: { email, password: PASSWORD } });
-  expect(res.status).toBe(200);
-  return res.headers
-    .getSetCookie()
-    .map((line) => line.split(";")[0])
-    .join("; ");
-}
+const { call, signedIn } = await createAccessFixtures(testApp, "audit", ADMIN_ORIGIN);
 
 const adminEmail = newEmail("audit-admin-");
 const admin = await access.createAccount({ email: adminEmail, password: PASSWORD, role: "admin" });

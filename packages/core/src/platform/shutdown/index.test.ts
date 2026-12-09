@@ -28,6 +28,7 @@ describe("gracefulShutdown", () => {
 
   afterEach(() => {
     process.exitCode = originalExitCode;
+    // Restore the setTimeout spy before uninstalling fake timers.
     vi.restoreAllMocks();
     vi.useRealTimers();
   });

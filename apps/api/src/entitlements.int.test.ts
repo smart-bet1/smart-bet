@@ -1,16 +1,23 @@
-import { randomUUID } from "node:crypto";
-import { FORWARDED_CLIENT_IP_HEADER } from "@smart-bet/contracts";
 import { ACCESS_EXPIRED, AccessChangeRefused } from "@smart-bet/core";
 import { loadConfigOrExit } from "@smart-bet/core/platform/config";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { ACCESS_UNTIL, createTestApp, NOW, WEB_ORIGIN } from "./test-access.ts";
+import {
+  ACCESS_UNTIL,
+  createAccessFixtures,
+  createTestApp,
+  NOW,
+  newEmail,
+  PASSWORD,
+  WEB_ORIGIN,
+} from "./test-access.ts";
 
 // Access expiry end to end: a data route asks the entitlements module, which follows the user's
 // access-until date on the module's clock; operator changes are audited in the same transaction.
 
 const databaseUrl = loadConfigOrExit().databaseUrl;
 let clock = NOW;
-const { app, db, access, entitlements } = createTestApp({ databaseUrl, now: () => clock });
+const testApp = createTestApp({ databaseUrl, now: () => clock });
+const { app, db, access, entitlements } = testApp;
 afterAll(() => db.$disconnect());
 afterEach(() => {
   clock = NOW;
@@ -24,48 +31,17 @@ app.get(
   (c) => c.json({ rows: [] }),
 );
 
-const PASSWORD = "correct horse battery";
-const newEmail = () => `${randomUUID()}@example.com`;
-// Sign-in is rate-limited per client address, so every request speaks from its own.
-const newIp = () => `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 250) + 1).join(".")}`;
+const { call, createSignedIn } = await createAccessFixtures(testApp, "entitlements", WEB_ORIGIN);
 
 const get = (path: string, cookie?: string) =>
-  app.request(path, {
-    headers: {
-      [FORWARDED_CLIENT_IP_HEADER]: newIp(),
-      origin: WEB_ORIGIN,
-      ...(cookie ? { cookie } : {}),
-    },
+  call(path, {
+    method: "GET",
+    contentType: null,
+    ...(cookie ? { cookie } : {}),
   });
 
-async function signedIn(role: "user" | "admin") {
-  const email = newEmail();
-  await access.createAccount({
-    email,
-    password: PASSWORD,
-    role,
-    ...(role === "user" ? { accessUntil: ACCESS_UNTIL } : {}),
-  });
-  const res = await app.request("/api/auth/sign-in/email", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      [FORWARDED_CLIENT_IP_HEADER]: newIp(),
-      origin: WEB_ORIGIN,
-    },
-    body: JSON.stringify({ email, password: PASSWORD }),
-  });
-  expect(res.status).toBe(200);
-  const cookie = res.headers
-    .getSetCookie()
-    .map((line) => line.split(";")[0])
-    .join("; ");
-  const { id } = await db.user.findUniqueOrThrow({ where: { email }, select: { id: true } });
-  return { email, id, cookie };
-}
-
-const user = await signedIn("user");
-const admin = await signedIn("admin");
+const user = await createSignedIn("user");
+const admin = await createSignedIn("admin");
 
 describe("a data route", () => {
   it("answers a user before their access-until date", async () => {
@@ -81,7 +57,7 @@ describe("a data route", () => {
   });
 
   it("refuses a user who has no access-until date", async () => {
-    const other = await signedIn("user");
+    const other = await createSignedIn("user");
     await db.user.update({ where: { id: other.id }, data: { accessUntil: null } });
     expect((await get("/test/data", other.cookie)).status).toBe(403);
   });
@@ -99,16 +75,10 @@ describe("a data route", () => {
 
 describe("a user's own account update", () => {
   it("cannot move their access-until date", async () => {
-    const eve = await signedIn("user");
-    const res = await app.request("/api/auth/update-user", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        [FORWARDED_CLIENT_IP_HEADER]: newIp(),
-        origin: WEB_ORIGIN,
-        cookie: eve.cookie,
-      },
-      body: JSON.stringify({ name: "Eve", accessUntil: "2100-01-01T00:00:00.000Z" }),
+    const eve = await createSignedIn("user");
+    const res = await call("/api/auth/update-user", {
+      cookie: eve.cookie,
+      body: { name: "Eve", accessUntil: "2100-01-01T00:00:00.000Z" },
     });
 
     expect(res.status).toBe(400);
@@ -155,7 +125,7 @@ describe("changing a user's access", () => {
     });
 
   it("ends access now, with an audit record, and the data route refuses at once", async () => {
-    const ann = await signedIn("user");
+    const ann = await createSignedIn("user");
     const result = await entitlements.changeAccess({ email: ann.email, change: { kind: "end" } });
 
     expect(result.accessUntil).toEqual(NOW);
@@ -171,7 +141,7 @@ describe("changing a user's access", () => {
   });
 
   it("gives ended access back until a new date, with an audit record", async () => {
-    const bob = await signedIn("user");
+    const bob = await createSignedIn("user");
     await entitlements.changeAccess({ email: bob.email, change: { kind: "end" } });
     const until = new Date("2027-04-01T00:00:00Z");
     await entitlements.changeAccess({ email: bob.email, change: { kind: "until", until } });
@@ -219,7 +189,7 @@ describe("changing a user's access", () => {
       ["ending", { kind: "end" } as const],
       ["extending", { kind: "until", until: new Date("2027-04-01T00:00:00Z") } as const],
     ])("%s access changes nothing", async (_name, change) => {
-      const email = `access-rollback-${randomUUID()}@example.com`;
+      const email = newEmail("access-rollback-");
       await access.createAccount({
         email,
         password: PASSWORD,

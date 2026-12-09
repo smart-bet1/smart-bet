@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { chooseTheme, readThemePreference, subscribeToTheme, themeInitScript } from "./theme.ts";
 
 // A stub browser: localStorage, the system dark setting, window events and the <html> class list.
@@ -112,10 +112,6 @@ describe("themeInitScript", () => {
 });
 
 describe("chooseTheme", () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
   // chooseTheme uses the browser globals; the init script gets the same stub as arguments.
   function stub(initial: Parameters<typeof stubBrowser>[0]) {
     const browser = stubBrowser(initial);

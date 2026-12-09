@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ConfigError, loadConfigOrExit, parseAccessConfig, parseConfig } from "./config.ts";
 
 const list = {
@@ -311,11 +311,6 @@ describe("parseAccessConfig", () => {
 });
 
 describe("loadConfigOrExit", () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
-    vi.restoreAllMocks();
-  });
-
   it("prints the invalid variable and exits with code 1", () => {
     vi.stubEnv("DATABASE_URL", databaseUrl);
     vi.stubEnv("SMALL_SAMPLE_THRESHOLD", "abc");

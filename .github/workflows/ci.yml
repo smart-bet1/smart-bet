@@ -42,6 +42,7 @@ jobs:
       # pnpm check is the local gate (repo checkers, lint, typecheck, boundaries, unit tests);
       # calling it here keeps local and CI from drifting.
       - run: pnpm check
+      - run: pnpm test:perf
       - run: pnpm test:integration
       - run: pnpm build
         env:
