@@ -194,3 +194,132 @@ model Feedback {
   @@index([authorId])
   @@map("feedback")
 }
+
+// --- fixtures module (packages/core/src/modules/fixtures) ---
+// Matches and odds imported from odds-collector (docs/adr/011-odds-collector-ingestion.md).
+// Source names are mapped to our own IDs; source IDs are never primary keys (ADR-003, "Data").
+// `source` names where a record came from, e.g. "primatips" or "odds_history".
+
+model Championship {
+  id        String              @id @default(uuid()) @db.Uuid
+  name      String
+  createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  aliases   ChampionshipAlias[]
+  fixtures  Fixture[]
+
+  @@map("championship")
+}
+
+// One source's name for a championship, e.g. ("primatips", "premier-league-england").
+model ChampionshipAlias {
+  source         String
+  sourceName     String       @map("source_name")
+  championshipId String       @map("championship_id") @db.Uuid
+  championship   Championship @relation(fields: [championshipId], references: [id])
+
+  @@id([source, sourceName])
+  @@index([championshipId])
+  @@map("championship_alias")
+}
+
+model Team {
+  id           String      @id @default(uuid()) @db.Uuid
+  name         String
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  aliases      TeamAlias[]
+  homeFixtures Fixture[]   @relation("homeTeam")
+  awayFixtures Fixture[]   @relation("awayTeam")
+
+  @@map("team")
+}
+
+// One source's name for a team. The same club can appear under several names.
+model TeamAlias {
+  source     String
+  sourceName String @map("source_name")
+  teamId     String @map("team_id") @db.Uuid
+  team       Team   @relation(fields: [teamId], references: [id])
+
+  @@id([source, sourceName])
+  @@index([teamId])
+  @@map("team_alias")
+}
+
+// A scheduled or played match. Not filtered by asOf (ADR-011): it carries its latest known kickoff.
+model Fixture {
+  id             String          @id @default(uuid()) @db.Uuid
+  championshipId String          @map("championship_id") @db.Uuid
+  homeTeamId     String          @map("home_team_id") @db.Uuid
+  awayTeamId     String          @map("away_team_id") @db.Uuid
+  kickoffAt      DateTime        @map("kickoff_at") @db.Timestamptz(3)
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  championship   Championship    @relation(fields: [championshipId], references: [id])
+  homeTeam       Team            @relation("homeTeam", fields: [homeTeamId], references: [id])
+  awayTeam       Team            @relation("awayTeam", fields: [awayTeamId], references: [id])
+  refs           FixtureRef[]
+  results        FixtureResult[]
+  prices         OddsPrice[]
+
+  @@index([championshipId, kickoffAt])
+  @@index([homeTeamId, kickoffAt])
+  @@index([awayTeamId, kickoffAt])
+  @@index([kickoffAt])
+  @@map("fixture")
+}
+
+// A source's ID for a fixture, e.g. ("primatips", "958787").
+model FixtureRef {
+  source     String
+  externalId String  @map("external_id")
+  fixtureId  String  @map("fixture_id") @db.Uuid
+  fixture    Fixture @relation(fields: [fixtureId], references: [id])
+
+  @@id([source, externalId])
+  @@index([fixtureId])
+  @@map("fixture_ref")
+}
+
+// A full-time score as one source reported it. Append-only: a correction is a new row.
+model FixtureResult {
+  id           BigInt   @id @default(autoincrement())
+  fixtureId    String   @map("fixture_id") @db.Uuid
+  homeGoals    Int      @map("home_goals")
+  awayGoals    Int      @map("away_goals")
+  source       String
+  // The record it was imported from, e.g. "odds_collector:capture:123"; one row per record.
+  sourceRecord String   @unique @map("source_record")
+  receivedAt   DateTime @map("received_at") @db.Timestamptz(3)
+  availableAt  DateTime @map("available_at") @db.Timestamptz(3)
+  importedAt   DateTime @default(now()) @map("imported_at") @db.Timestamptz(3)
+  fixture      Fixture  @relation(fields: [fixtureId], references: [id])
+
+  @@index([fixtureId, availableAt])
+  @@map("fixture_result")
+}
+
+// One pre-match price of one outcome. Append-only: a later observation or correction is a new row.
+model OddsPrice {
+  id           BigInt   @id @default(autoincrement())
+  fixtureId    String   @map("fixture_id") @db.Uuid
+  // e.g. "1x2", "totals", "btts", "asian_handicap", "double_chance".
+  market       String
+  // The handicap or total, e.g. "2.5"; "" for a market without one.
+  line         String
+  // e.g. "home", "draw", "away", "over", "under", "yes", "no".
+  outcome      String
+  price        Decimal  @db.Decimal(9, 4)
+  source       String
+  // Null for an average over several bookmakers.
+  bookmaker    String?
+  sourceRecord String   @map("source_record")
+  sourceUrl    String?  @map("source_url")
+  receivedAt   DateTime @map("received_at") @db.Timestamptz(3)
+  availableAt  DateTime @map("available_at") @db.Timestamptz(3)
+  importedAt   DateTime @default(now()) @map("imported_at") @db.Timestamptz(3)
+  fixture      Fixture  @relation(fields: [fixtureId], references: [id])
+
+  @@unique([sourceRecord, market, line, outcome])
+  @@index([fixtureId, market, line, outcome, availableAt])
+  @@map("odds_price")
+}
