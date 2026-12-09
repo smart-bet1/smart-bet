@@ -97,7 +97,9 @@ function problems(source: string): string[] {
   return found;
 }
 
-const flagged = flaggedRoutes(Object.fromEntries(pages.map((page) => [page, sourceOf(page)])));
+const flagged = flaggedRoutes(
+  Object.fromEntries(pages.map((page) => [page, srcOf(`app/${page}`)])),
+);
 
 describe("admin pages", () => {
   it("are found, the sign-in page among them", () => {

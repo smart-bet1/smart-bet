@@ -7,8 +7,8 @@ recipes and Library Rules — and the root `AGENTS.md`. Only what differs is her
   else; `src/app/admin-pages.test.ts` fails a page that does not. Only `sign-in` is outside it.
 - A page behind a flag then calls `requireFlag(name)` from `src/flags.ts`, and a link to it is
   shown only under `isFlagOn(name)`, unless the linking file is itself behind the flag (or only
-  flagged pages import it); `src/app/admin-pages.test.ts` fails an unchecked literal link. The flag must be visible to web
-  (ADR-007, "Shape").
+  flagged pages import it); `src/app/admin-pages.test.ts` fails an unchecked literal link. The
+  flag must be visible to web (ADR-007, "Shape").
 - Pages share one shell: `<main>` with the back link, an `h1`, the screen, and errors as
   `<FormMessage tone="error">` with a key under the page's namespace (usually `errors.*`); see
   `src/app/users/page.tsx`. It becomes one `AdminPage` component in
