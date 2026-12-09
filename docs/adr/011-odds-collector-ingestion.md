@@ -16,8 +16,8 @@ Amends [ADR-003](003-architecture-principles.md):
 - section 3 "Data": the collector's tables are not in the Prisma schema; for imported records,
   "provider" means the original source, and "time received" means the collector's;
 - section 4 "Analytics Correctness": visibility is decided by `availableAt`, not `receivedAt`;
-  the provider's kickoff time counts for archived pre-match prices; corrections to them apply to
-  past dates;
+  the provider's kickoff time counts for pre-match prices; corrections to archived prices apply to
+  past dates; fixtures, teams and championships are not filtered by `asOf`;
 - section 6 "Background Work" and section 7 "External Data Providers": fetching from external
   sources runs in that service; `apps/worker` runs only the import from it.
 
@@ -37,7 +37,7 @@ in a backend module, with every table in the Prisma schema. The data provider is
   `odds_collector_jobs` (its queue), owned by its own database role;
 - data in long format: a fixture; its captures, one per source page, with competition, teams and
   score as text, kickoff in UTC, bookmaker, phase and `received_at`; and one row per price
-  (market, line, selection, `numeric(9,4)`);
+  (market, line, outcome, `numeric(9,4)`);
 - an archive of five seasons of finished matches, plus an hourly refresh of yesterday, today and
   tomorrow, which also stores fixtures that have not started.
 
@@ -94,8 +94,9 @@ pre-match too.
   (championships, teams, fixtures, results, odds), managed by Prisma. Team and competition names
   are mapped to our own IDs there.
 - Its adapter, in a backend module's `infrastructure/`, is the only code that knows the
-  collector's tables. It validates what it reads like any provider payload, and rejects a capture
-  without a kickoff. API routes and analytics read only our tables.
+  collector's tables. It validates what it reads like any provider payload. It imports only
+  pre-match prices and rejects a capture without a kickoff or with any other phase, until an ADR
+  defines live data. API routes and analytics read only our tables.
 - An imported record keeps its original source (the capture's source page and bookmaker, if any),
   the collector's fixture ID, the collector's `received_at` as our `receivedAt`, and the time we
   imported it.
@@ -115,17 +116,22 @@ pre-match too.
   writes it into this section.
 - Fixtures, teams and championships are not filtered by `asOf`; a fixture carries its latest known
   kickoff.
-- When several prices for one market have the same `availableAt`, the one with the latest
-  `receivedAt` wins.
 
 ### Which price a match shows
 
-- Upcoming fixtures and history use the same kind of price: pre-match. For each market of a
-  fixture, the match grid and twins use its latest pre-match price available as of `asOf`.
-- A backtest decides each fixture as of its kickoff: it bets at that fixture's latest pre-match
-  price and sees other records only if `availableAt` is before that kickoff.
-- Where two sources give the same market, one fixed source order decides. It is decided with
+- Upcoming fixtures and history use the same kind of price: pre-match. For each market, line and
+  outcome of a fixture, the match grid and twins use its latest pre-match price available as of
+  `asOf`.
+- When several prices for one market, line and outcome qualify, one fixed source order decides
+  first, then the latest `receivedAt` within that source. The source order is decided with
   [SMA-35](https://linear.app/smart-bet/issue/SMA-35), and its PR writes it into this section.
+- A backtest decides each fixture at a bet moment and sees other records only if their
+  `availableAt` is before it. A fixture whose pre-match prices were all received after kickoff,
+  as in the archive, is decided at its kickoff, at its latest pre-match price: those prices count
+  as known at that moment (`availableAt` ≤ the bet moment). Bet moments before kickoff, such as a
+  time-to-kickoff filter, apply only to prices we collected before kickoff, and are defined when
+  backtests are built.
+- CLV and odds movement are not computed from archived prices: each has one price per outcome.
 - Each stored price keeps its source and, if known, its bookmaker. The UI does not label a price
   as an average or as a single bookmaker's (product owner decision, 2026-12-10).
 
@@ -139,13 +145,14 @@ pre-match too.
 - Positive: the data path to the match grid opens with the data that already exists. A new source
   changes the collector and the import adapter, and no other code here; a new provider still needs
   its ADR.
-- Positive: look-ahead stays one query rule, `availableAt < asOf`, for collected and archived
-  data alike.
+- Positive: look-ahead stays a query rule on `availableAt`, for collected and archived data alike;
+  the only exception is a fixture's own archived price at its kickoff, stated above.
 - Negative: two repositories with two stacks, deployed separately, share one database. A change to
   the collector's tables can break the import; the adapter's validation makes it fail loudly
   rather than load bad data.
-- Negative: a corrected or reloaded archive price is known at kickoff too, so a backtest of a past
-  date can change after an archive load.
+- Negative: a backtest of a past date can change after an import: a corrected or reloaded archive
+  price is known at kickoff too, and an imported price keeps the collector's earlier
+  `received_at`.
 - Negative: archived prices are averages over several bookmakers, not prices one could bet at, so
   flat profit on them is approximate.
 - Negative: no price collected before kickoff had been seen yet when this was written; the
@@ -157,10 +164,10 @@ pre-match too.
   pre-match price rule above.
 - Integration tests, added with the import
   ([SMA-35](https://linear.app/smart-bet/issue/SMA-35)): an archived price is invisible as of a
-  moment before its fixture's kickoff and visible after it; a price received before kickoff is
-  visible from its `receivedAt`. They run against a copy of the collector's table definitions kept
+  moment before its fixture's kickoff, visible to that fixture's own bet at kickoff, and visible to
+  other records after it; a price received before kickoff is visible from its `receivedAt`. They run against a copy of the collector's table definitions kept
   in this repository and updated when the collector changes them.
-- A repository test, added with the import adapter, fails when `odds_collector` appears in code
-  outside that adapter and its migrations.
+- A repository test, added with the import adapter, fails when `odds_collector` appears outside
+  that adapter, the test copy of the collector's table definitions and the grants in `infra/`.
 - The runtime role's grants are in `infra/`, so a superuser connection is visible in review.
 - Inside the collector: that repository's own review; nothing here checks it.
