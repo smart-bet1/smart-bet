@@ -41,6 +41,7 @@ it("an API request that enqueues a job yields API and worker lines with one requ
     const app = createApp({
       flags: createFlags(flagList, {}),
       log: api.log,
+      isReady: async () => true,
       access: noAccess,
       entitlements: noAccess,
       feedback: noAccess,

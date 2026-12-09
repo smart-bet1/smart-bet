@@ -57,17 +57,19 @@ services:
   api:
     image: ${IMAGE_REPO:-ghcr.io/smart-bet1/smart-bet}/server:${IMAGE_TAG:?}
     restart: unless-stopped
+    stop_grace_period: 60s
     mem_limit: 320m
     environment: *api-env
     depends_on:
       migrate: { condition: service_completed_successfully }
     healthcheck:
+      # A rollback can reuse this Compose file with an image from before readiness existed.
       test:
         [
           "CMD",
           "node",
           "-e",
-          "fetch('http://127.0.0.1:3001/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+          "const path = require('node:fs').existsSync('apps/api/src/readiness.ts') ? '/ready' : '/health'; fetch('http://127.0.0.1:3001' + path).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
         ]
       interval: 30s
       start_period: 60s
@@ -77,11 +79,25 @@ services:
   worker:
     image: ${IMAGE_REPO:-ghcr.io/smart-bet1/smart-bet}/server:${IMAGE_TAG:?}
     restart: unless-stopped
+    stop_grace_period: 60s
     mem_limit: 128m
     command: ["node", "apps/worker/src/main.ts"]
     environment: *worker-env
     depends_on:
       migrate: { condition: service_completed_successfully }
+    healthcheck:
+      # Legacy rollback images ran without a worker probe.
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "if (require('node:fs').existsSync('apps/worker/src/health.ts')) fetch('http://127.0.0.1:3003/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 30s
+      start_period: 60s
+      start_interval: 2s
+      retries: 3
 
   web:
     image: ${IMAGE_REPO:-ghcr.io/smart-bet1/smart-bet}/web:${IMAGE_TAG:?}

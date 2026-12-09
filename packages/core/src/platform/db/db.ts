@@ -10,3 +10,15 @@ export type Db = PrismaClient;
 export function createDb(databaseUrl: string): Db {
   return new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl }) });
 }
+
+// Bound stalled connections and queries without changing the business pool's timeout policy.
+export function createProbeDb(databaseUrl: string): Db {
+  const adapter = new PrismaPg({
+    connectionString: databaseUrl,
+    max: 1,
+    connectionTimeoutMillis: 1_000,
+    statement_timeout: 1_000,
+    query_timeout: 2_000,
+  });
+  return new PrismaClient({ adapter });
+}
