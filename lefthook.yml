@@ -1,0 +1,15 @@
+# Git hooks (Lefthook, ADR-002). A fast pre-push only: no pre-commit, and tests stay in CI.
+# `pnpm check` is still the local gate before a PR; this catches what a push should never carry.
+# Skip once with LEFTHOOK=0 only when a person agrees (AGENTS.md, "Git Conventions").
+pre-push:
+  parallel: true
+  jobs:
+    - name: biome
+      glob: "*.{js,mjs,cjs,jsx,ts,tsx,json,jsonc,css}"
+      run: >-
+        pnpm exec biome check --error-on-warnings --no-errors-on-unmatched {push_files}
+        && node scripts/check-lint-infos.mjs {push_files}
+    - name: typecheck
+      run: pnpm typecheck
+    - name: pr-size
+      run: pnpm check:pr-size

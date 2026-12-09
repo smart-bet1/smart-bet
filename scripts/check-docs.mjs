@@ -91,7 +91,9 @@ function readAdr(f) {
   // The status runs from "**Status:**" to the next "**Field:**" line.
   const status = text.match(/^\*\*Status:\*\*([\s\S]*?)(?=^\*\*\w+:\*\*)/m);
   if (!status) errors.push(`${rel}: no **Status:** line followed by **Date:**`);
-  const [base, amendedBy = ""] = stripLinks(status?.[1] ?? "").split(/,\s*amended by\s*/i);
+  // A note after ";" (e.g. which ADR fills a gap this one left open) is neither status nor amendment.
+  const [main] = stripLinks(status?.[1] ?? "").split(";");
+  const [base, amendedBy = ""] = main.split(/,\s*amended by\s*/i);
   // The top of an ADR, after its status and before its first section, names what it amends.
   const afterStatus = status ? (status.index ?? 0) + status[0].length : 0;
   const head = text.slice(afterStatus).split(/^## /m)[0];

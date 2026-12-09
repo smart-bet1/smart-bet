@@ -171,7 +171,8 @@ Source of truth: `docs/product/vision.md`.
   mergeability before reporting the PR as ready.
 - Worktrees you create go under `.worktrees/` at the repo root. `.claude/worktrees/` belongs to
   Claude Code.
-- Do not bypass git hooks (`--no-verify`) without explicit approval.
+- Do not bypass git hooks (`--no-verify`, `LEFTHOOK=0`) without explicit approval. Lefthook
+  (`lefthook.yml`) installs a fast `pre-push` with `pnpm install`; it does not replace `pnpm check`.
 
 ## Code Comments
 

@@ -24,3 +24,5 @@ allowBuilds:
 permissions:
   "@tanstack/react-table":
     skills: false
+  lefthook:
+    build: true
