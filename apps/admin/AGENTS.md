@@ -5,9 +5,10 @@ recipes and Library Rules — and the root `AGENTS.md`. Only what differs is her
 
 - Every page, and its `generateMetadata`, calls `await requireAdmin()` first, before anything
   else; `src/app/admin-pages.test.ts` fails a page that does not. Only `sign-in` is outside it.
-- A page behind a flag then calls `requireFlag(name)` from `src/flags.ts`, and its navigation
-  link uses `isFlagOn(name)`; the flag must be visible to web (ADR-007, "Shape"). The home page's
-  links do not yet ([SMA-111](https://linear.app/smart-bet/issue/SMA-111)).
+- A page behind a flag then calls `requireFlag(name)` from `src/flags.ts`, and a link to it is
+  shown only under `isFlagOn(name)`, unless the linking file is itself behind the flag (or only
+  flagged pages import it); `src/app/admin-pages.test.ts` fails an unchecked literal link. The
+  flag must be visible to web (ADR-007, "Shape").
 - Use `src/lib/admin-page.tsx` for the list and detail page shell and `src/lib/cursor-pager.tsx`
   for cursor navigation. Pages render errors as `<FormMessage tone="error">` with a key under
   the page's namespace (usually `errors.*`); see `src/app/users/page.tsx`.
