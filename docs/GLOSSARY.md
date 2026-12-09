@@ -76,8 +76,10 @@ implements; changing it needs an ADR (`docs/adr/TEMPLATE.md`).
 - **Odds snapshot** — the odds of one market, from one bookmaker, for one fixture, as received at
   one moment. Snapshots are append-only.
 - **Ingestion** — loading provider data into our database: fetch, validate, normalize, store.
-- **Received at** — the moment we stored a record; the time that decides what an `asOf` query sees
-  (ADR-003, "Analytics Correctness").
+- **Received at** — the moment we stored a record; kept for audit.
+- **Available at** — the moment a record became known: its received-at time when we collected it
+  before kickoff, the kickoff for an archived pre-match price. It decides what an `asOf` query
+  sees ([ADR-011](adr/011-odds-collector-ingestion.md), "When a record counts as known").
 
 ## Product
 

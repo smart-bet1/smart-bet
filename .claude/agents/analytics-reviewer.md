@@ -18,7 +18,8 @@ binding ADR about statistics or data (`docs/adr/TEMPLATE.md`, "Status and lifecy
 
 - **Look-ahead bias:** a filter or backtest uses data not available at bet time — closing odds
   treated as available pre-match, final results or later live events leaking into a pre-match
-  filter, season aggregates that include the match itself or later matches.
+  filter, season aggregates that include the match itself or later matches, or a query that
+  filters on `receivedAt` instead of `availableAt < asOf` (ADR-011).
 - **Metric math:** ROI (yield), profit, hit rate, drawdown computed per the glossary; staking rule
   (flat, percentage of bank) applied consistently; division by zero on empty samples.
 - **Settlement:** voids, Asian handicap quarter lines (half win / half loss), cancelled
