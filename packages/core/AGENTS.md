@@ -12,7 +12,8 @@ point to the ADRs rather than restate them.
   packages/core/src/<path>` for one area's unit tests.
 - `pnpm boundaries`: dependency-cruiser checks the layering below.
 - `pnpm db:up`, then `pnpm test:integration`: behaviour against PostgreSQL. Module tests live in
-  `apps/api/src/*.int.test.ts`, next to the routes they call; platform tests next to their code.
+  `apps/api/src/*.int.test.ts`, next to the routes they call, or next to the store for a module
+  without routes; platform tests next to their code.
 - `pnpm db:migrate:new <name>` (needs `pnpm db:up`) creates a migration from
   `prisma/schema.prisma` without applying it; `pnpm db:migrate` applies pending ones.
   `src/generated/` is Prisma's output: never edit it.
@@ -50,8 +51,8 @@ point to the ADRs rather than restate them.
 3. Use another module only through its `index.ts`, and take what it gives as a dependency of
    `createX` (e.g. `requirePermission` from access).
 4. Export `createX` and its types from `src/index.ts`.
-5. Wire it in `apps/api/src/main.ts`, `createApp`'s `AppDeps` (`apps/api/src/app.ts`) and
-   `createTestApp` (`apps/api/src/test-access.ts`).
+5. When the module has routes, wire it in `apps/api/src/main.ts`, `createApp`'s `AppDeps`
+   (`apps/api/src/app.ts`) and `createTestApp` (`apps/api/src/test-access.ts`).
 6. Run `pnpm check` (it includes `pnpm boundaries`) and `pnpm test:integration`.
 
 ### Add an endpoint
