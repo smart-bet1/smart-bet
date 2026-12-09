@@ -292,8 +292,9 @@ model FixtureResult {
   sourceRecord String   @unique @map("source_record")
   sourceUrl    String?  @map("source_url")
   receivedAt   DateTime @map("received_at") @db.Timestamptz(3)
-  // Set by the database from the fixture's kickoff (trigger); any value written is replaced.
-  availableAt  DateTime @map("available_at") @db.Timestamptz(3)
+  // Set by the database from the fixture's kickoff (trigger); any value written is replaced. The
+  // default only lets writers leave it out.
+  availableAt  DateTime @default(now()) @map("available_at") @db.Timestamptz(3)
   importedAt   DateTime @default(now()) @map("imported_at") @db.Timestamptz(3)
   fixture      Fixture  @relation(fields: [fixtureId], references: [id])
 
@@ -318,8 +319,9 @@ model OddsPrice {
   sourceRecord String   @map("source_record")
   sourceUrl    String?  @map("source_url")
   receivedAt   DateTime @map("received_at") @db.Timestamptz(3)
-  // Set by the database from the fixture's kickoff (trigger); any value written is replaced.
-  availableAt  DateTime @map("available_at") @db.Timestamptz(3)
+  // Set by the database from the fixture's kickoff (trigger); any value written is replaced. The
+  // default only lets writers leave it out.
+  availableAt  DateTime @default(now()) @map("available_at") @db.Timestamptz(3)
   importedAt   DateTime @default(now()) @map("imported_at") @db.Timestamptz(3)
   fixture      Fixture  @relation(fields: [fixtureId], references: [id])
 

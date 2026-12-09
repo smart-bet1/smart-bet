@@ -115,8 +115,8 @@ pre-match too.
   is known at kickoff.
 - A result is the final score. It is known from when it was received, and at the latest 3 hours
   after kickoff: `availableAt` is the earlier of its `receivedAt` and kickoff + 3 hours. A result
-  received before kickoff is rejected. When a fixture has several results, the same order as for
-  prices decides (product owner decision, 2026-12-10).
+  received at or before kickoff is rejected. When a fixture has several results, the same order
+  as for prices decides (product owner decision, 2026-12-10).
 - When a fixture's kickoff changes, `availableAt` of its prices and results is recomputed from the
   new kickoff.
 - The database sets `availableAt` from the fixture's current kickoff, with triggers on the price,

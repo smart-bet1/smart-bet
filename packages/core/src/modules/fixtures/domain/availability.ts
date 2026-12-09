@@ -1,7 +1,7 @@
-// When a price or result counts as known (docs/adr/011-odds-collector-ingestion.md, "When a record
-// counts as known"). Analytics see a record as of `asOf` only if its availableAt is before it.
-// Both derive from the fixture's current kickoff. The database applies the same rules in triggers
-// (migration 20261209225512_fixtures_available_at_triggers); change both together.
+// The documented spec of when a price or result counts as known (docs/adr/011-odds-collector-
+// ingestion.md, "When a record counts as known"). The database enforces it in triggers (migrations
+// *_fixtures_available_at_*); the integration tests compare those against these functions, so the
+// two change together. Analytics see a record as of `asOf` only if its availableAt is before it.
 
 /** How long after kickoff a match counts as finished, for a result received after the match. */
 const RESULT_KNOWN_AFTER_KICKOFF_MS = 3 * 60 * 60 * 1000;

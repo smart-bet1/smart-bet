@@ -7,7 +7,7 @@ import { canonicalLine } from "../domain/line.ts";
 import { createPrismaFixtureRecords } from "./prisma-fixture-records.ts";
 
 // The visibility rules of docs/adr/011-odds-collector-ingestion.md against PostgreSQL. Rows are
-// written with a wrong availableAt on purpose: the database sets it from the fixture's kickoff.
+// written without availableAt, as the import writes them: the database sets it from the kickoff.
 
 const db = createDb(loadConfigOrExit().databaseUrl);
 const records = createPrismaFixtureRecords(db);
@@ -67,7 +67,6 @@ const price = (of: { id: string }, input: PriceInput) =>
       source: input.source ?? "primatips",
       sourceRecord: `test:${randomUUID()}`,
       receivedAt: input.receivedAt,
-      availableAt: WRONG,
     },
     select: { id: true, availableAt: true },
   });
@@ -81,7 +80,6 @@ const result = (of: { id: string }, receivedAt: Date, score = [2, 1], source = "
       source,
       sourceRecord: `test:${randomUUID()}`,
       receivedAt,
-      availableAt: WRONG,
     },
     select: { id: true, availableAt: true },
   });
@@ -96,7 +94,7 @@ const storedAvailableAt = async (rows: { price: bigint[]; result: bigint[] }) =>
 ];
 
 describe("availableAt set by the database", () => {
-  it("matches priceAvailableAt and resultAvailableAt, whatever value was written", async () => {
+  it("matches priceAvailableAt and resultAvailableAt", async () => {
     const match = await fixture(KICKOFF);
     for (const receivedAt of [ms(-2 * HOUR), KICKOFF, ms(HOUR), ARCHIVE_LOADED])
       expect((await price(match, { receivedAt })).availableAt).toEqual(
@@ -108,13 +106,38 @@ describe("availableAt set by the database", () => {
       );
   });
 
-  it("is reset on an update that writes another value", async () => {
+  it("replaces a value written on insert or update", async () => {
     const match = await fixture(KICKOFF);
-    const { id } = await price(match, { receivedAt: ARCHIVE_LOADED });
+    const inserted = await db.oddsPrice.create({
+      data: {
+        fixtureId: match.id,
+        market: "1x2",
+        line: "",
+        outcome: "home",
+        price: "2.0000",
+        source: "primatips",
+        sourceRecord: `test:${randomUUID()}`,
+        receivedAt: ARCHIVE_LOADED,
+        availableAt: WRONG,
+      },
+    });
+    const { id: resultId } = await result(match, ARCHIVE_LOADED);
 
-    await db.oddsPrice.update({ where: { id }, data: { availableAt: WRONG } });
+    expect(inserted.availableAt).toEqual(KICKOFF);
 
-    expect(await storedAvailableAt({ price: [id], result: [] })).toEqual([KICKOFF]);
+    await db.oddsPrice.update({ where: { id: inserted.id }, data: { availableAt: WRONG } });
+    await db.fixtureResult.update({ where: { id: resultId }, data: { availableAt: WRONG } });
+
+    expect(await storedAvailableAt({ price: [inserted.id], result: [resultId] })).toEqual([
+      KICKOFF,
+      ms(3 * HOUR),
+    ]);
+  });
+
+  it("refuses a row for a fixture that does not exist with the foreign key error", async () => {
+    await expect(price({ id: randomUUID() }, { receivedAt: ARCHIVE_LOADED })).rejects.toThrow(
+      /foreign key/i,
+    );
   });
 
   it("refuses a result received at or before kickoff", async () => {
@@ -305,6 +328,66 @@ describe("moving a kickoff", () => {
       p.availableAt,
       r.availableAt,
     ]);
+  });
+});
+
+describe("a kickoff move and an import at the same time", () => {
+  it("give the price its availableAt from the new kickoff", async () => {
+    const match = await fixture(KICKOFF);
+    const newKickoff = ms(HOUR);
+    const mover = createDb(loadConfigOrExit().databaseUrl);
+    let insertDone!: () => void;
+    let releaseImport!: () => void;
+    const inserted = new Promise<void>((resolve) => {
+      insertDone = resolve;
+    });
+    const released = new Promise<void>((resolve) => {
+      releaseImport = resolve;
+    });
+
+    try {
+      // The import's transaction inserts a price received after both kickoffs and stays open.
+      const importTx = db.$transaction(
+        async (tx) => {
+          const row = await tx.oddsPrice.create({
+            data: {
+              fixtureId: match.id,
+              market: "1x2",
+              line: "",
+              outcome: "home",
+              price: "2.5000",
+              source: "primatips",
+              sourceRecord: `test:${randomUUID()}`,
+              receivedAt: ARCHIVE_LOADED,
+            },
+            select: { id: true },
+          });
+          insertDone();
+          await released;
+          return row;
+        },
+        { timeout: 20_000 },
+      );
+      await inserted;
+      let moved = false;
+      const move = createPrismaFixtureRecords(mover)
+        .moveKickoff(match.id, newKickoff)
+        .then(() => {
+          moved = true;
+        });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+
+      expect(moved).toBe(false); // the move waits for the import's lock on the fixture
+
+      releaseImport();
+      const { id } = await importTx;
+      await move;
+
+      expect(await storedAvailableAt({ price: [id], result: [] })).toEqual([newKickoff]);
+    } finally {
+      releaseImport();
+      await mover.$disconnect();
+    }
   });
 });
 

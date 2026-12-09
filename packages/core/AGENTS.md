@@ -83,6 +83,15 @@ point to the ADRs rather than restate them.
    `user`), 403 `ACCESS_EXPIRED` after the access date when it needs an entitlement, 404 while its
    flag is off, 403 for a write from the other origin.
 
+### Write fixtures data
+
+1. Price and result rows are insert-only, and the database sets their `available_at` from the
+   fixture's kickoff; do not pass or compute it.
+2. Each such write locks its fixture row (`FOR SHARE`, in a trigger), and a kickoff change locks it
+   `FOR UPDATE`. A transaction that touches several fixtures first locks them in id order
+   (`SELECT … FROM fixture WHERE id IN (…) ORDER BY id FOR UPDATE`), or writes one fixture per
+   transaction, so two writers cannot deadlock.
+
 ### Add a migration
 
 1. Change `prisma/schema.prisma`, run `pnpm db:migrate:new <name>` and read the generated SQL.
