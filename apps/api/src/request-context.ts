@@ -24,7 +24,7 @@ export const requestIdMiddleware = () =>
 // Better Auth's GET /reset-password/:token carries a live reset token in the path itself; query
 // strings are never logged. Matched loosely (any case, an encoded slash, anywhere in the path):
 // the line is logged for paths that 404 too.
-const TOKEN_IN_PATH = /(\/reset-password(?:\/|%2f))[^/]+/gi;
+const TOKEN_IN_PATH = /(\/reset-password(?:\/|%2f)+)[^/]+/gi;
 
 /** The request path as it may be logged: token path segments are censored. */
 export const loggablePath = (path: string) => path.replace(TOKEN_IN_PATH, `$1${CENSOR}`);

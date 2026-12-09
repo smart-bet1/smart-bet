@@ -31,7 +31,7 @@ describe("Better Auth endpoints", () => {
 
     const withParams = Object.values(auth.api)
       .map((endpoint) => (endpoint as { path?: string }).path)
-      .filter((path): path is string => path?.includes(":") ?? false);
+      .filter((path): path is string => path !== undefined && /[:*]/.test(path));
     expect([...new Set(withParams)].sort()).toEqual(["/callback/:id", "/reset-password/:token"]);
   });
 });
