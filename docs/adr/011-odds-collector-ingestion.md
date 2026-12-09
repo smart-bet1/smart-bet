@@ -122,15 +122,13 @@ pre-match too.
 - Upcoming fixtures and history use the same kind of price: pre-match. For each market, line and
   outcome of a fixture, the match grid and twins use its latest pre-match price available as of
   `asOf`.
-- When several prices for one market, line and outcome qualify, one fixed source order decides
-  first, then the latest `receivedAt` within that source. The source order is decided with
+- Among prices for one market, line and outcome, the latest `availableAt` wins; on a tie, one fixed
+  source order decides, then the latest `receivedAt`. The source order is decided with
   [SMA-35](https://linear.app/smart-bet/issue/SMA-35), and its PR writes it into this section.
-- A backtest decides each fixture at a bet moment and sees other records only if their
-  `availableAt` is before it. A fixture whose pre-match prices were all received after kickoff,
-  as in the archive, is decided at its kickoff, at its latest pre-match price: those prices count
-  as known at that moment (`availableAt` ≤ the bet moment). Bet moments before kickoff, such as a
-  time-to-kickoff filter, apply only to prices we collected before kickoff, and are defined when
-  backtests are built.
+- A backtest decides each fixture at its kickoff, at its latest pre-match price: the fixture's own
+  prices count as known then (`availableAt` ≤ kickoff), and other records only if their
+  `availableAt` is before it. Earlier bet moments, such as a time-to-kickoff filter, apply only to
+  prices collected before kickoff, and are defined when backtests are built.
 - CLV and odds movement are not computed from archived prices: each has one price per outcome.
 - Each stored price keeps its source and, if known, its bookmaker. The UI does not label a price
   as an average or as a single bookmaker's (product owner decision, 2026-12-10).
@@ -164,8 +162,9 @@ pre-match too.
   pre-match price rule above.
 - Integration tests, added with the import
   ([SMA-35](https://linear.app/smart-bet/issue/SMA-35)): an archived price is invisible as of a
-  moment before its fixture's kickoff, visible to that fixture's own bet at kickoff, and visible to
-  other records after it; a price received before kickoff is visible from its `receivedAt`. They run against a copy of the collector's table definitions kept
+  moment before its fixture's kickoff, visible to that fixture's own bet at kickoff, and visible
+  to other fixtures' bets after it; a price received before kickoff is visible from its
+  `receivedAt`. They run against a copy of the collector's table definitions kept
   in this repository and updated when the collector changes them.
 - A repository test, added with the import adapter, fails when `odds_collector` appears outside
   that adapter, the test copy of the collector's table definitions and the grants in `infra/`.
