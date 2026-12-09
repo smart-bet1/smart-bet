@@ -69,12 +69,12 @@ async function price(of: { id: string; kickoffAt: Date }, input: PriceInput) {
   });
 }
 
-async function result(of: { id: string; kickoffAt: Date }, receivedAt: Date) {
+async function result(of: { id: string; kickoffAt: Date }, receivedAt: Date, score = [2, 1]) {
   await db.fixtureResult.create({
     data: {
       fixtureId: of.id,
-      homeGoals: 2,
-      awayGoals: 1,
+      homeGoals: score[0] ?? 0,
+      awayGoals: score[1] ?? 0,
       source: "primatips",
       sourceRecord: `test:${randomUUID()}`,
       receivedAt,
@@ -126,11 +126,9 @@ describe("an archived result", () => {
     await result(match, ARCHIVE_LOADED);
     const knownAt = ms(3 * HOUR);
 
-    expect(await records.visibleResults([match.id], { asOf: knownAt })).toEqual([]);
-    expect(await records.visibleResults([match.id], { betOn: { fixtureId: match.id } })).toEqual(
-      [],
-    );
-    expect(await records.visibleResults([match.id], { asOf: ms(1, knownAt) })).toEqual([
+    expect(await records.shownResults([match.id], { asOf: knownAt })).toEqual([]);
+    expect(await records.shownResults([match.id], { betOn: { fixtureId: match.id } })).toEqual([]);
+    expect(await records.shownResults([match.id], { asOf: ms(1, knownAt) })).toEqual([
       {
         fixtureId: match.id,
         homeGoals: 2,
@@ -147,8 +145,23 @@ describe("an archived result", () => {
     const receivedAt = ms(110 * 60 * 1000);
     await result(match, receivedAt);
 
-    expect(await records.visibleResults([match.id], { asOf: receivedAt })).toEqual([]);
-    expect(await records.visibleResults([match.id], { asOf: ms(1, receivedAt) })).toHaveLength(1);
+    expect(await records.shownResults([match.id], { asOf: receivedAt })).toEqual([]);
+    expect(await records.shownResults([match.id], { asOf: ms(1, receivedAt) })).toHaveLength(1);
+  });
+});
+
+describe("the result a match shows", () => {
+  it("is a correction received later, once it is visible", async () => {
+    const match = await fixture(KICKOFF);
+    const reportedAt = ms(2 * HOUR);
+    const correctedAt = ms(150 * 60 * 1000);
+    await result(match, reportedAt, [2, 1]);
+    await result(match, correctedAt, [2, 2]);
+    const score = async (asOf: Date) =>
+      (await records.shownResults([match.id], { asOf })).map((r) => [r.homeGoals, r.awayGoals]);
+
+    expect(await score(ms(1, reportedAt))).toEqual([[2, 1]]);
+    expect(await score(ms(1, correctedAt))).toEqual([[2, 2]]);
   });
 });
 

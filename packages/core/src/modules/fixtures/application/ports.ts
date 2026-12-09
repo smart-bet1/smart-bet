@@ -39,9 +39,12 @@ export type KnownResult = {
 export type FixtureRecords = {
   /**
    * The price shown for each market, line and outcome of the given fixtures, among the prices
-   * visible: the choice rule in domain/price-choice.ts.
+   * visible: the choice rule in domain/record-choice.ts.
    */
   shownPrices: (fixtureIds: readonly string[], visibility: Visibility) => Promise<KnownPrice[]>;
-  /** Every visible result of the given fixtures, oldest availableAt first. */
-  visibleResults: (fixtureIds: readonly string[], visibility: Visibility) => Promise<KnownResult[]>;
+  /**
+   * The result shown for each of the given fixtures that has one visible: the same choice rule as
+   * for prices, so a later correction replaces the result it corrects.
+   */
+  shownResults: (fixtureIds: readonly string[], visibility: Visibility) => Promise<KnownResult[]>;
 };

@@ -2,7 +2,7 @@ import { Decimal } from "decimal.js";
 import type { Prisma } from "../../../generated/prisma/client.ts";
 import type { Db } from "../../../platform/db/index.ts";
 import type { FixtureRecords, KnownPrice, Visibility } from "../application/ports.ts";
-import { chooseShownPrices } from "../domain/price-choice.ts";
+import { chooseShownPrices, chooseShownResults } from "../domain/record-choice.ts";
 
 /** The availableAt bound of a read: before `before`, and at it too for `ownFixtureId`'s prices. */
 type Cutoff = { before: Date; ownFixtureId?: string };
@@ -68,10 +68,13 @@ export const createPrismaFixtureRecords = (db: Db): FixtureRecords => ({
     return chooseShownPrices(prices);
   },
 
-  visibleResults: async (fixtureIds, visibility) =>
-    db.fixtureResult.findMany({
+  shownResults: async (fixtureIds, visibility) => {
+    const rows = await db.fixtureResult.findMany({
       where: visibleWhere(fixtureIds, await cutoffOf(db, visibility), false),
-      orderBy: [{ availableAt: "asc" }, { id: "asc" }],
+      // id order makes a full tie in the choice rule resolve the same way on every read.
+      orderBy: { id: "asc" },
       select: resultFields,
-    }),
+    });
+    return chooseShownResults(rows);
+  },
 });

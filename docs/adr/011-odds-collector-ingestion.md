@@ -113,6 +113,7 @@ pre-match too.
   is known at kickoff.
 - A result: known after the match has ended. A result is known when received, and at the latest
   3 hours after kickoff: `availableAt` is the earlier of its `receivedAt` and kickoff + 3 hours.
+  When a fixture has several results, the same order as for prices decides.
 - Fixtures, teams and championships are not filtered by `asOf`; a fixture carries its latest known
   kickoff.
 

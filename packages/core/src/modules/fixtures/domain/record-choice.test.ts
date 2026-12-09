@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { choosePrice, chooseShownPrices } from "./price-choice.ts";
+import { chooseRecord, chooseShownPrices, chooseShownResults } from "./record-choice.ts";
 
 type Price = {
   id: string;
@@ -26,9 +26,9 @@ const price = (id: string, overrides: Partial<Price> = {}): Price => ({
   ...overrides,
 });
 
-describe("choosePrice", () => {
+describe("chooseRecord", () => {
   it("picks the latest availableAt, whatever the source and receipt time", () => {
-    const chosen = choosePrice([
+    const chosen = chooseRecord([
       price("early", { availableAt: at("12:00"), receivedAt: at("12:00") }),
       price("late", { availableAt: at("16:00"), receivedAt: at("16:00"), source: "odds_history" }),
       price("archived", { availableAt: at("15:00"), receivedAt: at("23:00") }),
@@ -38,7 +38,7 @@ describe("choosePrice", () => {
   });
 
   it("on a tie of availableAt, picks PrimaTips over Odds History, even received earlier", () => {
-    const chosen = choosePrice([
+    const chosen = chooseRecord([
       price("oh", { source: "odds_history", receivedAt: at("23:00") }),
       price("pt", { source: "primatips", receivedAt: at("20:00") }),
     ]);
@@ -47,7 +47,7 @@ describe("choosePrice", () => {
   });
 
   it("on a tie of availableAt and source, picks the latest receivedAt", () => {
-    const chosen = choosePrice([
+    const chosen = chooseRecord([
       price("first", { receivedAt: at("20:00") }),
       price("second", { receivedAt: at("22:00") }),
       price("third", { receivedAt: at("21:00") }),
@@ -57,15 +57,15 @@ describe("choosePrice", () => {
   });
 
   it("keeps the first given on a full tie", () => {
-    expect(choosePrice([price("a"), price("b")])?.id).toBe("a");
+    expect(chooseRecord([price("a"), price("b")])?.id).toBe("a");
   });
 
   it("returns undefined for no prices", () => {
-    expect(choosePrice([])).toBeUndefined();
+    expect(chooseRecord([])).toBeUndefined();
   });
 
   it("refuses a source that SOURCE_ORDER does not rank", () => {
-    expect(() => choosePrice([price("a"), price("b", { source: "unknown" })])).toThrow(/unknown/);
+    expect(() => chooseRecord([price("a"), price("b", { source: "unknown" })])).toThrow(/unknown/);
   });
 });
 
@@ -87,5 +87,18 @@ describe("chooseShownPrices", () => {
       "over-3.5",
       "other-fixture",
     ]);
+  });
+});
+
+describe("chooseShownResults", () => {
+  it("chooses one result per fixture: a later correction replaces the earlier result", () => {
+    const shown = chooseShownResults([
+      price("f1-first", { availableAt: at("20:00"), receivedAt: at("20:00") }),
+      price("f1-correction", { availableAt: at("21:00"), receivedAt: at("23:00") }),
+      price("f2-oh", { fixtureId: "f2", source: "odds_history", availableAt: at("21:00") }),
+      price("f2-pt", { fixtureId: "f2", source: "primatips", availableAt: at("21:00") }),
+    ]);
+
+    expect(shown.map((r) => r.id)).toEqual(["f1-correction", "f2-pt"]);
   });
 });
