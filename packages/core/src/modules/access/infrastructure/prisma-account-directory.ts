@@ -19,16 +19,14 @@ type Row = Omit<AccountEntry, "kind" | "role" | "expiresAt"> & {
 // keyset pagination: ordered by (created_at, id) descending, both tables' IDs compared as text in
 // the "C" collation, so the order does not depend on the database's locale. Each branch applies
 // the cursor and the limit itself, on its (created_at DESC, id DESC) index, so a page reads at
-// most twice the limit; the redundant created_at bound keeps the cursor an index condition, since
-// the index's id column is not in the "C" collation.
+// most twice the limit.
 // A user's inviter is the creator of the invite most recently marked used for their address: no
 // invite is issued to an address that has an account, and a revoked invite is marked used before
 // its replacement exists, so that is the invite the account was created with.
 const entries = (cursor: AccountCursor | undefined, limit: number) => {
   const after = (createdAt: Prisma.Sql, id: Prisma.Sql) =>
     cursor
-      ? Prisma.sql`AND ${createdAt} <= ${cursor.createdAt}::timestamptz
-          AND (${createdAt}, ${id}) < (${cursor.createdAt}::timestamptz, ${cursor.id})`
+      ? Prisma.sql`AND (${createdAt}, ${id}) < (${cursor.createdAt}::timestamptz, ${cursor.id})`
       : Prisma.empty;
   return Prisma.sql`
   (SELECT 'user' AS kind, u.id, u.email, u.role::text AS role,
