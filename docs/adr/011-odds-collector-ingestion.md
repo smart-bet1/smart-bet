@@ -113,7 +113,8 @@ pre-match too.
 - A pre-match price: `availableAt` is the earlier of its `receivedAt` and the fixture's kickoff.
   A price received before kickoff is known from then; one received later, like the whole archive,
   is known at kickoff.
-- A result is the final score. It is known from when it was received, and at the latest 3 hours
+- A result is the final score of regular time: 90 minutes plus stoppage time, without extra
+  time or penalties (product owner decision, 2026-12-10). It is known from when it was received, and at the latest 3 hours
   after kickoff: `availableAt` is the earlier of its `receivedAt` and kickoff + 3 hours. A result
   received at or before kickoff is rejected. When a fixture has several results, the same order
   as for prices decides (product owner decision, 2026-12-10).

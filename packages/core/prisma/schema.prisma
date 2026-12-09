@@ -281,7 +281,7 @@ model FixtureRef {
   @@map("fixture_ref")
 }
 
-// A full-time score as one source reported it. Append-only: a correction is a new row.
+// The regular-time score (no extra time or penalties) as one source reported it. Append-only: a correction is a new row.
 model FixtureResult {
   id           BigInt   @id @default(autoincrement())
   fixtureId    String   @map("fixture_id") @db.Uuid
