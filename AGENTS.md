@@ -154,7 +154,8 @@ Source of truth: `docs/product/vision.md`.
 - Do not bundle unrelated changes, refactors or cleanup into one PR.
 - A PR changes at most 40 files (`pnpm check:pr-size`; `pnpm-lock.yaml` is not counted): larger
   PRs are too hard to review well. Split bigger work into issues whose PRs each build and pass on
-  their own. Only a person may approve an exception.
+  their own. Only a person may approve an exception, by adding the `size-exception` label; agents
+  never add it.
 
 ## Git Conventions
 
@@ -164,6 +165,8 @@ Source of truth: `docs/product/vision.md`.
   `type(scope)!: description`. Squash merge into `main`.
 - PR description follows `.github/pull_request_template.md` and links the Linear issue
   (`Linear: SMA-123`).
+- CI enforces the branch name, the PR title, the `Linear:` line and the PR size on every pull
+  request (`.github/workflows/pr.yml`).
 - After opening or updating a PR, use the `check-pr` skill: wait for checks, triage review
   comments, fix the actionable ones (ask first when a fix would change scope), and confirm
   mergeability before reporting the PR as ready.

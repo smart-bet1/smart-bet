@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Fails when a branch changes more than MAX_FILES files against its base: large pull requests are
 // hard for agents and people to review (AGENTS.md, "Safe Delivery"). The lockfile is not counted.
-// Agents run it after each commit; only a person can approve an exception.
+// Agents run it after each commit, and CI on every pull request (.github/workflows/pr.yml); only a
+// person can approve an exception, with the size-exception label.
 // Usage: node scripts/check-pr-size.mjs [--base <ref>] [--cwd <repo>].
 import { execFileSync } from "node:child_process";
 import { parseArgs } from "node:util";
