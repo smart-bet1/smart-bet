@@ -16,7 +16,9 @@ implements; changing it needs an ADR (`docs/adr/TEMPLATE.md`).
   `Asian handicap`, `Double chance`, `BTTS`.
 - **Line** — the handicap or total value of a market, e.g. total 2.5.
 - **Opening odds / closing odds** — the first odds offered and the last odds before kickoff.
-  Closing odds are not available for a pre-match decision.
+  Closing odds are not available for a decision taken earlier. Where a price's time before kickoff
+  is unknown, as in archived history, its latest pre-match price stands for the bet price
+  ([ADR-011](adr/011-odds-collector-ingestion.md), "Which price a match shows").
 - **Odds movement / line drop** (прогруз, падение коэффициента) — change of odds between two
   timestamps.
 - **CLV (closing line value)** — `bet odds / closing odds − 1`.
@@ -25,7 +27,8 @@ implements; changing it needs an ADR (`docs/adr/TEMPLATE.md`).
 ## Method
 
 - **Twins** (двойники) — past matches whose odds for a chosen market are within a tolerance of
-  the current match's odds, at a comparable time before kickoff.
+  the current match's odds; both sides use pre-match prices, each match's latest available one
+  ([ADR-011](adr/011-odds-collector-ingestion.md), "Which price a match shows").
 - **Exact twins** (точные совпадения) — twins with zero tolerance at the hundredth: odds truncated
   to two decimals are equal (1.735 and 1.730 are exact twins). Finer decimals are ignored.
 - **Odds corridor** (коэффициентный коридор) — a bucket of matches grouped by one or more odds
@@ -73,13 +76,15 @@ implements; changing it needs an ADR (`docs/adr/TEMPLATE.md`).
 - **Provider** — an external source of fixtures, results or odds (an API or feed we pay for or
   collect from).
 - **Bookmaker** — a company offering odds; one provider may carry odds of many bookmakers.
-- **Odds snapshot** — the odds of one market, from one bookmaker, for one fixture, as received at
-  one moment. Snapshots are append-only.
+- **Odds snapshot** — the odds of one market, from one bookmaker or averaged over several (then no
+  bookmaker is named), for one fixture, as received at one moment. Snapshots are append-only.
 - **Ingestion** — loading provider data into our database: fetch, validate, normalize, store.
-- **Received at** — the moment we stored a record; kept for audit.
-- **Available at** — the moment a record became known: its received-at time when we collected it
-  before kickoff, the kickoff for an archived pre-match price. It decides what an `asOf` query
-  sees ([ADR-011](adr/011-odds-collector-ingestion.md), "When a record counts as known").
+- **Received at** — the moment the ingestion service stored a record; it sets "available at" for
+  prices collected before kickoff, and is kept for audit.
+- **Available at** — the moment a price or result became known: for a pre-match price, the earlier
+  of its received-at time and the kickoff; for a result, after the match has ended. It decides what
+  an `asOf` query sees ([ADR-011](adr/011-odds-collector-ingestion.md), "When a record counts as
+  known").
 
 ## Product
 

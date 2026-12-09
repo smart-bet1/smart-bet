@@ -6,48 +6,55 @@
 
 Amends [ADR-002](002-technology-stack.md):
 
-- "Context": the fixed language and package manager (TypeScript, pnpm) bind this repository;
-  the ingestion service below has its own.
+- "Decision" and "Enforcement": the stack and its checks bind this repository only; the ingestion
+  service below keeps its own stack.
 
 Amends [ADR-003](003-architecture-principles.md):
 
-- section 1 "Shape of the System": a second deployable lives outside this repository;
-- section 3 "Data": its tables are not in the Prisma schema;
-- section 4 "Analytics Correctness": a record is visible as of `asOf` by the time it became
-  available, which for archived pre-match odds is the kickoff, not the time we received them;
-- sections 6 "Background Work" and 7 "External Data Providers": provider adapters and ingestion
-  jobs run in that service, not in `apps/worker`.
+- section 1 "Shape of the System": this ADR is the one "a split needs"; a second deployable lives
+  outside this repository, and the database is no longer owned by the backend alone;
+- section 3 "Data": the collector's tables are not in the Prisma schema; for imported records,
+  "provider" means the original source, and "time received" means the collector's;
+- section 4 "Analytics Correctness": visibility is decided by `availableAt`, not `receivedAt`;
+  the provider's kickoff time counts for archived pre-match prices; corrections to them apply to
+  past dates;
+- section 6 "Background Work" and section 7 "External Data Providers": fetching from external
+  sources runs in that service; `apps/worker` runs only the import from it.
 
-Where they disagree, this ADR wins.
+It partly fills "ingestion and providers" in ADR-003's list of detailed ADRs to follow. Where they
+disagree, this ADR wins.
 
 ## Context
 
-[ADR-003](003-architecture-principles.md) places ingestion in `apps/worker` and the provider
-adapters in a backend module, with every table in the Prisma schema. The provider is still being
-chosen ([SMA-5](https://linear.app/smart-bet/issue/SMA-5)), but the team already collects data
-with [`smart-bet1/odds-collector`](https://github.com/smart-bet1/odds-collector):
+[ADR-003](003-architecture-principles.md) places ingestion in `apps/worker` and provider adapters
+in a backend module, with every table in the Prisma schema. The data provider is still being chosen
+([SMA-5](https://linear.app/smart-bet/issue/SMA-5)), but the team already collects data with
+[`smart-bet1/odds-collector`](https://github.com/smart-bet1/odds-collector):
 
 - a separate repository and image (JavaScript on Node.js, npm, `pg`, pg-boss, Zod), deployed to
-  the dev stand from its own `main`;
+  the dev environment from its own `main`;
 - its worker writes into the `smartbet` database, in its own schemas `odds_collector` (data) and
   `odds_collector_jobs` (its queue), owned by its own database role;
-- data in long format: a fixture, its captures (one per source page: competition, teams and score
-  as text, kickoff, bookmaker, phase, `received_at`), and one row per price (market, line,
-  selection, `numeric(9,4)`);
+- data in long format: a fixture; its captures, one per source page, with competition, teams and
+  score as text, kickoff in UTC, bookmaker, phase and `received_at`; and one row per price
+  (market, line, selection, `numeric(9,4)`);
 - an archive of five seasons of finished matches, plus an hourly refresh of yesterday, today and
-  tomorrow that also stores fixtures that have not started.
+  tomorrow, which also stores fixtures that have not started.
+
+All its prices are pre-match. The archive's main source states that its prices are pre-match
+averages over several bookmakers, taken at an unstated time before kickoff; it names no bookmaker.
+The Asian handicap 0 prices are one bookmaker's closing prices.
 
 Nothing in this repository reads that data yet. Two questions block the canonical schema
-([SMA-35](https://linear.app/smart-bet/issue/SMA-35)) and База:
+([SMA-35](https://linear.app/smart-bet/issue/SMA-35)) and the historical match grid:
 
 1. Where ingestion lives, and how this repository reads what it collects.
 2. When an archived price counts as known. Under ADR-003 a record is visible as of `asOf` only if
    `receivedAt < asOf`. An archive loaded today has today's `receivedAt`, so every backtest of a
    past date would see none of it.
 
-The archived prices are pre-match: the source pages state that they are pre-match values, and the
-Asian handicap 0 prices are closing prices. The product compares today's pre-match line with past
-matches, so history must be pre-match too.
+The product compares upcoming fixtures' pre-match odds with past matches, so history must be
+pre-match too.
 
 ## Options Considered
 
@@ -55,78 +62,105 @@ matches, so history must be pre-match too.
 
 | Option | Trade-offs |
 |---|---|
-| Move the collector into `apps/worker` now | One codebase and stack. Rewrites a working service before the provider is chosen, and takes the ingestion work away from the person running it. |
-| This repository queries the collector's tables directly | No copy. Couples every analytics query to another repository's format: text team names, no `asOf` column, no Prisma types; any change there breaks База. |
-| **The collector stays a separate service; this repository imports read-only** | The collector's tables become a provider format behind one adapter. Costs an import job and a second copy of the data. |
+| Move the collector into `apps/worker` now | One codebase and stack. Rewrites a working service before the provider is chosen. |
+| This repository queries the collector's tables directly | No copy. Couples every analytics query to another repository's format: text team names, no `asOf` column, no Prisma types; any change there breaks the match grid. |
+| **The collector stays a separate service; this repository imports read-only** | The collector's tables become a source format behind one adapter. Costs an import job and a second copy of the data. |
 
 **When an archived price counts as known**
 
 | Option | Trade-offs |
 |---|---|
-| Keep `receivedAt < asOf` | Strict, but the archive never serves a backtest of a past date; honest history starts only from our own live collection. |
-| Use the provider's observation time | Exact, but the collector does not store it, its time zone is unconfirmed, and not every source has one. |
-| **Archived pre-match odds are known at kickoff** | Simple and true for any pre-match price. Ignores how many hours before kickoff the price was taken; accepted. |
+| Keep `receivedAt < asOf` | Strict, but the archive never serves a backtest of a past date; honest history starts only from our own collection. |
+| Use the source's observation time | Exact, but the collector does not store it and not every source has one. |
+| **A pre-match price is known by kickoff at the latest** | Simple and true for any pre-match price. Ignores how long before kickoff it was taken; accepted. |
 
 ## Decision
 
 ### The ingestion service
 
-- `odds-collector` is Smart Bet's ingestion service: provider adapters, payload validation,
-  scheduling, archive backfill and the upcoming line run there. ADR-003's rules for them still
-  hold inside it: validated payloads, idempotent and resumable jobs, append-only prices, every
-  record keeps its source and time received.
+- `odds-collector` is Smart Bet's ingestion service: it fetches from external sources, validates,
+  schedules, backfills the archive and collects upcoming fixtures. ADR-003's rules for this work
+  (validated payloads, idempotent and resumable jobs, append-only prices, every record keeps its
+  source) apply inside it, reviewed in that repository.
 - It owns the schemas `odds_collector` and `odds_collector_jobs` and manages their DDL itself.
-  Its stack is its own; [ADR-002](002-technology-stack.md) binds this repository.
-- This repository never writes to those schemas, and the collector never writes to ours.
+  The rest of the `smartbet` database belongs to this repository. Neither side writes to the
+  other's tables; the two integrate only through `odds_collector`.
+- This ADR chooses no data provider. The provider and the sources whose data reaches users are
+  recorded by their own ADR ([SMA-5](https://linear.app/smart-bet/issue/SMA-5)).
 
 ### Reading it here
 
-- A worker job in this repository reads `odds_collector` read-only and maps it into our own
-  tables (championships, teams, fixtures, results, odds), managed by Prisma as ADR-003 section 3
-  says. Team and competition names are mapped to our own IDs there.
-- That job's adapter, in a backend module's `infrastructure/`, is the only code that knows the
-  collector's tables. It validates what it reads and treats them like any provider payload
-  (ADR-003 section 7). API routes and analytics read only our tables.
+- An import job in `apps/worker` reads `odds_collector` read-only and maps it into our own tables
+  (championships, teams, fixtures, results, odds), managed by Prisma. Team and competition names
+  are mapped to our own IDs there.
+- Its adapter, in a backend module's `infrastructure/`, is the only code that knows the
+  collector's tables. It validates what it reads like any provider payload, and rejects a capture
+  without a kickoff. API routes and analytics read only our tables.
+- An imported record keeps its original source (the capture's source page and bookmaker, if any),
+  the collector's fixture ID, the collector's `received_at` as our `receivedAt`, and the time we
+  imported it.
+- This repository's runtime role has only `SELECT` on `odds_collector` and is not a superuser.
+  Today every service connects as the database superuser, so the role and the grant are set up in
+  `infra/` by the issue that adds the import, before it ships.
 
 ### When a record counts as known
 
-- Every price and result we store has an `availableAt`: the moment it became known. A record is
-  visible as of `asOf` only if `availableAt < asOf`. `receivedAt` is still stored, for audit.
-- A price we collected ourselves before kickoff: `availableAt = receivedAt`.
-- An archived pre-match price: `availableAt` is the fixture's kickoff.
-- A result is known only after the match has ended; how that moment is set for archived results is
-  defined once in [SMA-35](https://linear.app/smart-bet/issue/SMA-35) and checked by
-  `analytics-reviewer`.
-- A price taken after kickoff is not a pre-match price and is not stored as one.
+- Every price and result we import has an `availableAt`, the moment it became known. A record is
+  visible as of `asOf` only if `availableAt < asOf`.
+- A pre-match price: `availableAt` is the earlier of its `receivedAt` and the fixture's kickoff.
+  A price received before kickoff is known from then; one received later, like the whole archive,
+  is known at kickoff.
+- A result: known after the match has ended. The rule that sets that moment for results received
+  after the match is decided with [SMA-35](https://linear.app/smart-bet/issue/SMA-35), and its PR
+  writes it into this section.
+- Fixtures, teams and championships are not filtered by `asOf`; a fixture carries its latest known
+  kickoff.
+- When several prices for one market have the same `availableAt`, the one with the latest
+  `receivedAt` wins.
 
 ### Which price a match shows
 
-- History and the line use the same kind of price: pre-match. For each market of a fixture, База
-  and twins use the latest pre-match price available as of `asOf`. Where two sources give the same
-  market, one fixed source order decides, set in
-  [SMA-35](https://linear.app/smart-bet/issue/SMA-35).
-- Each stored price keeps its source and bookmaker. The UI does not label a price as an average or
-  as a single bookmaker's.
+- Upcoming fixtures and history use the same kind of price: pre-match. For each market of a
+  fixture, the match grid and twins use its latest pre-match price available as of `asOf`.
+- A backtest decides each fixture as of its kickoff: it bets at that fixture's latest pre-match
+  price and sees other records only if `availableAt` is before that kickoff.
+- Where two sources give the same market, one fixed source order decides. It is decided with
+  [SMA-35](https://linear.app/smart-bet/issue/SMA-35), and its PR writes it into this section.
+- Each stored price keeps its source and, if known, its bookmaker. The UI does not label a price
+  as an average or as a single bookmaker's (product owner decision, 2026-12-10).
+
+### Delivery
+
+- The import, and the match grid's use of its data, ship behind a feature flag, initially off
+  ([ADR-004](004-platform-code-and-flag-delivery.md), "Feature flags end to end").
 
 ## Consequences
 
-- Positive: the data path to База is unblocked with the data that already exists, whichever
-  provider [SMA-5](https://linear.app/smart-bet/issue/SMA-5) picks; a new source changes the
-  collector and the import adapter, nothing else.
-- Positive: look-ahead stays a query rule: `availableAt < asOf`, the same for live and archived
-  data.
-- Negative: two repositories with two stacks, deployed separately. A change to the collector's
-  tables can break the import; the adapter's validation makes it fail loudly, not load bad data.
-- Negative: archived averages over several bookmakers are not prices one could bet at, so flat
-  profit on them is approximate. The team accepted this and does not show it.
-- Negative: no price collected before kickoff has been verified yet: the collected leagues had no
-  upcoming fixtures when this was written.
+- Positive: the data path to the match grid opens with the data that already exists. A new source
+  changes the collector and the import adapter, and no other code here; a new provider still needs
+  its ADR.
+- Positive: look-ahead stays one query rule, `availableAt < asOf`, for collected and archived
+  data alike.
+- Negative: two repositories with two stacks, deployed separately, share one database. A change to
+  the collector's tables can break the import; the adapter's validation makes it fail loudly
+  rather than load bad data.
+- Negative: a corrected or reloaded archive price is known at kickoff too, so a backtest of a past
+  date can change after an archive load.
+- Negative: archived prices are averages over several bookmakers, not prices one could bet at, so
+  flat profit on them is approximate.
+- Negative: no price collected before kickoff had been seen yet when this was written; the
+  collected leagues had no upcoming fixtures.
 
 ## Enforcement
 
-- `analytics-reviewer` checks every query that feeds analytics for `availableAt < asOf`.
-- An integration test in [SMA-35](https://linear.app/smart-bet/issue/SMA-35): an archived price is
-  invisible as of a moment before its fixture's kickoff and visible after it.
-- A repository test fails when `odds_collector` appears outside the import adapter.
-- This repository's database role gets only `SELECT` on `odds_collector`, set up with
-  [SMA-35](https://linear.app/smart-bet/issue/SMA-35).
+- `analytics-reviewer` checks every query that feeds analytics for `availableAt < asOf` and the
+  pre-match price rule above.
+- Integration tests, added with the import
+  ([SMA-35](https://linear.app/smart-bet/issue/SMA-35)): an archived price is invisible as of a
+  moment before its fixture's kickoff and visible after it; a price received before kickoff is
+  visible from its `receivedAt`. They run against a copy of the collector's table definitions kept
+  in this repository and updated when the collector changes them.
+- A repository test, added with the import adapter, fails when `odds_collector` appears in code
+  outside that adapter and its migrations.
+- The runtime role's grants are in `infra/`, so a superuser connection is visible in review.
+- Inside the collector: that repository's own review; nothing here checks it.
