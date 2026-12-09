@@ -20,11 +20,14 @@ evidence. Keep both truthful and quiet.
 - Implement from a `type:task`, `type:bug` or `type:chore` issue. A `type:feature` is split into
   tasks first.
 - Check the ADR impact before writing code. Compare the plan with docs/adr/TEMPLATE.md, "When an
-  ADR is required", and with the binding ADRs listed in docs/INDEX.md (read an amended ADR with
-  its amendments). An ADR is needed when the plan does something on that list, or changes or
-  contradicts what a binding ADR says, even in a bug fix. Then the ADR is written or amended
-  before the code or in the same PR. If the issue's `Decisions / ADR impact` section is missing or
-  disagrees with what you find, say so and settle it with the user first.
+  ADR is required", and with every binding ADR in `docs/adr/` (read an amended ADR with its
+  amendments). An ADR is needed when the plan does something on that list, adds a tool for a
+  concern ADR-002 does not cover, or changes or contradicts what a binding ADR says, even in a bug
+  fix. Then it is written before the code or in the same PR: a new ADR (Proposed), or one that
+  amends the existing ADR. An Accepted ADR is never edited; a Proposed one may be edited in place
+  (TEMPLATE.md, "Status and lifecycle"). Ask the user first when an ADR is needed or the issue's
+  `Decisions / ADR impact` section disagrees with what you find; when the section is missing and
+  the answer is "None", say so in the summary below and go on.
 - Summarize the objective, criteria, ADR impact and blockers back to the user before editing.
 
 ## 2. Start
@@ -79,8 +82,8 @@ Further required reviews before the PR is marked ready:
 
 - Changes to `packages/analytics`, ingestion or provider adapters, or AI tools and prompts: run the
   `analytics-reviewer` subagent and fix its blockers.
-- New dependencies, new modules or cross-module imports: run the `adr-validator` subagent. It is
-  the backstop for the ADR check in step 1, not a replacement for it.
+- New dependencies, new modules or cross-module imports: run the `adr-validator` subagent. It and
+  `code-reviewer`'s ADR check are the backstop for the ADR check in step 1, not a replacement.
 
 ## 5. Open the PR
 
