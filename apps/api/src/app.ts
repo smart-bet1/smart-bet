@@ -2,7 +2,7 @@ import { createRoute, type OpenAPIHono } from "@hono/zod-openapi";
 import { healthSchema, webFlagsSchema } from "@smart-bet/contracts";
 import { asMiddleware, publicRoute } from "@smart-bet/core";
 import type { Flags } from "@smart-bet/core/platform/flags";
-import { createOpenApiRoutes, jsonContent } from "@smart-bet/core/platform/http";
+import { createOpenApiRoutes, errorResponse, jsonContent } from "@smart-bet/core/platform/http";
 import type { Logger } from "@smart-bet/core/platform/logger";
 import { errorHandler, requestIdMiddleware, requestLogger } from "./request-context.ts";
 
@@ -14,6 +14,7 @@ type ModuleRoutes = { routes: OpenAPIHono<any, any, any> };
 export type AppDeps = {
   flags: Pick<Flags, "webValues">;
   log: Logger;
+  isReady: () => Promise<boolean>;
   access: ModuleRoutes;
   entitlements: ModuleRoutes;
   feedback: ModuleRoutes;
@@ -32,7 +33,7 @@ const documentInfo = {
   },
 };
 
-export const createApp = ({ flags, log, access, entitlements, feedback }: AppDeps) => {
+export const createApp = ({ flags, log, isReady, access, entitlements, feedback }: AppDeps) => {
   // Every route is declared with a Zod contract, so the app can describe itself at OPENAPI_PATH.
   const app = createOpenApiRoutes();
   app.use(asMiddleware(requestIdMiddleware()), asMiddleware(requestLogger(log)));
@@ -47,6 +48,23 @@ export const createApp = ({ flags, log, access, entitlements, feedback }: AppDep
       responses: { 200: { description: "The API is up", content: jsonContent(healthSchema) } },
     }),
     (c) => c.json({ status: "ok" as const }, 200),
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/ready",
+      summary: "Whether the API can reach the database",
+      middleware: [publicRoute()] as const,
+      responses: {
+        200: { description: "The API is ready", content: jsonContent(healthSchema) },
+        503: errorResponse("Database unavailable"),
+      },
+    }),
+    async (c) => {
+      if (await isReady()) return c.json({ status: "ok" as const }, 200);
+      return c.json({ code: "SERVICE_UNAVAILABLE", message: "API not ready" }, 503);
+    },
   );
 
   // Public: no auth, because the API is reachable only through web and admin, never from the

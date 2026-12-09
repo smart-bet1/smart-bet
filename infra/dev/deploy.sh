@@ -4,7 +4,7 @@
 # changed and waits for the health checks; if they fail it goes back to the previous release.
 # Migrations are not reverted: a release that migrated and then failed stays migrated. A migration
 # that fails halfway also fails the rollback's migrate; the old containers then keep running.
-# The worker has no health check: a worker that keeps crashing does not trigger a rollback.
+# Server images that have a worker health probe must pass it before deployment succeeds.
 set -euo pipefail
 
 # Overridable only to try the script against a local registry.

@@ -6,6 +6,7 @@ import { createFlags } from "@smart-bet/core/platform/flags";
 import { createLogger, type Logger } from "@smart-bet/core/platform/logger";
 import type { Mail } from "@smart-bet/core/platform/mail";
 import { createApp } from "./app.ts";
+import { createReadinessProbe } from "./readiness.ts";
 
 // Builds the real api app with the access and entitlements modules for tests, with mail kept in
 // memory.
@@ -67,6 +68,7 @@ export function createTestApp({
     adminOrigin: ADMIN_ORIGIN,
     requirePermission: access.requirePermission,
   });
-  const app = createApp({ flags, log, access, entitlements, feedback });
+  const isReady = createReadinessProbe(async () => db.$queryRaw`SELECT 1`);
+  const app = createApp({ flags, log, isReady, access, entitlements, feedback });
   return { app, db, access, entitlements, mails };
 }
