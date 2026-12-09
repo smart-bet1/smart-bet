@@ -215,14 +215,17 @@ export function toCapture(
   if (identity === undefined) return reject("no provider capture with a kickoff for the fixture");
   const source = captureSource(row.source_url, row.provider);
   if (!KNOWN_SOURCES.includes(source)) return reject("unknown source", { source });
+  // Closing prices are known to be pre-match only from Odds History.
+  if (row.quote_phase === "closing" && source !== ODDS_HISTORY_SOURCE)
+    return reject("unsupported quote phase", { quotePhase: row.quote_phase, source });
   const result =
     row.home_goals === null || row.away_goals === null
       ? null
       : { homeGoals: row.home_goals, awayGoals: row.away_goals };
-  // A score is the final one only once the match has started; PrimaTips shows live scores
+  // A score taken by kickoff cannot be the final one; PrimaTips shows live scores
   // apart, and the collector stores none of them.
-  if (result !== null && row.received_at.getTime() < identity.kickoffAt.getTime())
-    return reject("score received before kickoff");
+  if (result !== null && row.received_at.getTime() <= identity.kickoffAt.getTime())
+    return reject("score received by kickoff");
   const prices = readPrices(oddsRows);
   if ("reason" in prices) return reject(prices.reason, prices.issues);
   return {

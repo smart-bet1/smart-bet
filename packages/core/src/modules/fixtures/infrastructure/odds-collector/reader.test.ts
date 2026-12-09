@@ -70,16 +70,14 @@ describe("toCapture", () => {
   it.each([
     [{ ...row, kickoff_at: null }, odds, "no kickoff"],
     [{ ...row, quote_phase: "live" }, odds, "unsupported quote phase"],
+    [{ ...row, source_url: "https://primatips.com/tip/1" }, odds, "unsupported quote phase"],
+    [{ ...row, received_at: kickoff }, odds, "score received by kickoff"],
     [
       { ...row, fixture_id: crypto.randomUUID() },
       odds,
       "no provider capture with a kickoff for the fixture",
     ],
-    [
-      { ...row, received_at: new Date("2025-01-04T14:00:00Z") },
-      odds,
-      "score received before kickoff",
-    ],
+    [{ ...row, received_at: new Date("2025-01-04T14:00:00Z") }, odds, "score received by kickoff"],
     [row, [{ ...odds[0], price: 1.95 }], "invalid price"],
     [row, [{ ...odds[0], price: "1.0000" }], "invalid price"],
     [row, [{ ...odds[0], line: "zero" }], "invalid line"],
