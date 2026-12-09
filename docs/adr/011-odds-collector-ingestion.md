@@ -119,6 +119,8 @@ pre-match too.
   prices decides (product owner decision, 2026-12-10).
 - When a fixture's kickoff changes, `availableAt` of its prices and results is recomputed from the
   new kickoff.
+- The database sets `availableAt` from the fixture's current kickoff, with triggers on the price,
+  result and fixture tables, so no writer stores a value of its own.
 - Fixtures, teams and championships are not filtered by `asOf`; a fixture carries its latest known
   kickoff.
 
@@ -164,6 +166,10 @@ pre-match too.
 - Negative: a backtest of a past date can change after an import: a corrected or reloaded archive
   price is known at kickoff too, and an imported price keeps the collector's earlier
   `received_at`.
+- Negative: the latest `availableAt` wins before the source order, so an archived price, known at
+  kickoff, replaces a price collected before kickoff for the same market, line and outcome. Today
+  the sources share no market (PrimaTips: 1X2, totals, both teams to score, double chance; Odds
+  History: Asian handicap 0), so the source order decides nothing yet.
 - Negative: a late correction of a result counts as known from kickoff + 3 hours, before it was
   actually received.
 - Negative: archived prices are averages over several bookmakers, not prices one could bet at, so
