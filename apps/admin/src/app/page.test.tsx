@@ -34,6 +34,7 @@ describe("the admin home page", () => {
     getSession.mockResolvedValue({ user: { email: "ann@example.com" } });
     isFlagOn.mockResolvedValue(true);
     const html = renderToStaticMarkup(await AdminHomePage());
+    expect(html).toContain('<nav aria-label="navigation"');
     for (const key of ["title", "signedInAs", "signOut", "usersLink", "auditLink", "feedbackLink"])
       expect(html).toContain(key);
     for (const link of LINKS) expect(html).toContain(link);

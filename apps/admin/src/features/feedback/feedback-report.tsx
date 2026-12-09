@@ -1,21 +1,9 @@
-"use client";
-
-import { type FeedbackReport, type FeedbackStatus, feedbackThemes } from "@smart-bet/contracts";
-import { Badge, Button, FormMessage } from "@smart-bet/ui";
-import { useRouter } from "next/navigation";
+import { type FeedbackReport, feedbackThemes } from "@smart-bet/contracts";
 import { useTranslations } from "next-intl";
-import { type ReactNode, useState, useTransition } from "react";
+import type { ReactNode } from "react";
 import { formatInstant } from "../../i18n/format.ts";
-import { changeFeedbackStatus } from "./actions.ts";
-import type { StatusResult } from "./api.ts";
-import {
-  authorOf,
-  categoryOf,
-  filtersText,
-  nextStatuses,
-  pageLinkOf,
-  refreshesAfter,
-} from "./view.ts";
+import { StatusControl } from "./status-control.tsx";
+import { authorOf, categoryOf, filtersText, pageLinkOf } from "./view.ts";
 
 /** A theme the catalogue names; null for any other stored value, which is shown as it is. */
 const themeOf = (theme: string) => feedbackThemes.find((known) => known === theme) ?? null;
@@ -29,57 +17,6 @@ function Row({ term, children }: { term: string; children: ReactNode }) {
   );
 }
 
-/** The status and the buttons that move the report to each other status. */
-function StatusControl({ report }: { report: FeedbackReport }) {
-  const t = useTranslations("Feedback");
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-  const [result, setResult] = useState<StatusResult | null>(null);
-
-  const move = (status: FeedbackStatus) =>
-    startTransition(async () => {
-      const answer = await changeFeedbackStatus(report.id, report.status, status).catch(
-        (): StatusResult => ({ ok: false, error: "unavailable" }),
-      );
-      setResult(answer);
-      // The report comes from the server: render the page again to show the change.
-      if (refreshesAfter(answer)) router.refresh();
-    });
-
-  return (
-    <section aria-label={t("report.status")} className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-muted-foreground text-sm">{t("report.status")}</span>
-        <Badge variant={report.status === "new" ? "secondary" : "outline"}>
-          {t(`statuses.${report.status}`)}
-        </Badge>
-        {nextStatuses(report.status).map((status) => (
-          <Button
-            key={status}
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={pending}
-            onClick={() => move(status)}
-          >
-            {t("report.moveTo", { status: t(`statuses.${status}`) })}
-          </Button>
-        ))}
-      </div>
-      {/* Stays mounted and is filled, so screen readers announce each result. */}
-      <div className="min-h-5">
-        {result?.ok === false ? (
-          <FormMessage tone="error">{t(`errors.${result.error}`)}</FormMessage>
-        ) : (
-          <FormMessage tone="info">
-            {result?.ok ? t("report.changed", { status: t(`statuses.${result.status}`) }) : ""}
-          </FormMessage>
-        )}
-      </div>
-    </section>
-  );
-}
-
 /** One report: its text, the context to rebuild the tester's view, its author and status. */
 export function FeedbackReportView({ report }: { report: FeedbackReport }) {
   const t = useTranslations("Feedback");
@@ -89,7 +26,7 @@ export function FeedbackReportView({ report }: { report: FeedbackReport }) {
   const link = pageLinkOf(report);
   return (
     <div className="flex flex-col gap-6">
-      <StatusControl report={report} />
+      <StatusControl id={report.id} status={report.status} />
       {context.truncated && (
         <p className="rounded-md border border-border p-3 text-negative text-sm">
           {t("report.truncated")}

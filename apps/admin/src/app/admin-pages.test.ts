@@ -102,6 +102,24 @@ const flagged = flaggedRoutes(
 );
 
 describe("admin pages", () => {
+  it("keeps the audit and feedback client boundaries on interactive leaves", () => {
+    const clientDirective = /^\s*["']use client["'];?/m;
+    for (const base of [
+      "../features/audit/audit-screen.tsx",
+      "../features/feedback/feedback-screen.tsx",
+      "../features/feedback/feedback-report.tsx",
+    ]) {
+      expect(sourceOf(base), base).not.toMatch(clientDirective);
+    }
+    for (const leaf of [
+      "../features/audit/audit-grid.tsx",
+      "../features/feedback/feedback-grid.tsx",
+      "../features/feedback/status-control.tsx",
+    ]) {
+      expect(sourceOf(leaf), leaf).toMatch(clientDirective);
+    }
+  });
+
   it("are found, the sign-in page among them", () => {
     expect(pages).toContain("page.tsx");
     expect(pages).toEqual(expect.arrayContaining(OUTSIDE_CHECK));

@@ -59,6 +59,7 @@ describe("the feedback report page", () => {
     expect(html).toContain(`report:${ID}`);
     expect(html).toContain("07.12.2026, 12:00 UTC");
     expect(html).toContain('href="/feedback"');
+    expect(html).toContain('<nav aria-label="report.back"');
   });
 
   it.each(["notFound", "forbidden", "unavailable"])(

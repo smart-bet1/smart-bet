@@ -16,21 +16,31 @@ const serverOnly = join(
   "empty.js",
 );
 
+const mockIsolation = { restoreMocks: true, unstubGlobals: true, unstubEnvs: true };
+
 export default defineConfig({
   test: {
     projects: [
       {
         resolve: { alias: { "server-only": serverOnly } },
-        // One place keeps *.int.test.ts out of unit runs: they need PostgreSQL.
         test: {
+          ...mockIsolation,
           name: "unit",
           include: ["{apps,packages}/*/src/**/*.test.{ts,tsx}"],
-          exclude: [...configDefaults.exclude, "**/*.int.test.ts"],
+          exclude: [...configDefaults.exclude, "**/*.int.test.ts", "**/*.perf.test.ts"],
         },
       },
-      { test: { name: "repo", include: ["scripts/**/*.test.ts"] } },
+      { test: { ...mockIsolation, name: "repo", include: ["scripts/**/*.test.ts"] } },
       {
         test: {
+          ...mockIsolation,
+          name: "perf",
+          include: ["{apps,packages}/*/src/**/*.perf.test.ts"],
+        },
+      },
+      {
+        test: {
+          ...mockIsolation,
           name: "integration",
           include: ["{apps,packages}/*/src/**/*.int.test.ts"],
           globalSetup: ["scripts/integration-setup.ts"],

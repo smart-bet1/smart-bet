@@ -16,6 +16,7 @@ function setup() {
   const app = createApp({
     flags: createFlags(flagList, {}),
     log: api.log,
+    isReady: async () => true,
     access: noAccess,
     entitlements: noAccess,
     feedback: noAccess,

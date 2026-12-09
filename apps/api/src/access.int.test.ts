@@ -1,66 +1,23 @@
 import { randomUUID } from "node:crypto";
-import { FORWARDED_CLIENT_IP_HEADER } from "@smart-bet/contracts";
 import { hasPermission, INVITE_INVALID, routePolicy } from "@smart-bet/core";
 import { loadConfigOrExit } from "@smart-bet/core/platform/config";
 import { captureLogs } from "@smart-bet/core/platform/logger";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ACCESS_UNTIL, ADMIN_ORIGIN, createTestApp, NOW, WEB_ORIGIN } from "./test-access.ts";
+import {
+  ACCESS_UNTIL,
+  createAccessFixtures,
+  createTestApp,
+  NOW,
+  newEmail,
+  PASSWORD,
+  WEB_ORIGIN,
+} from "./test-access.ts";
 
 const databaseUrl = loadConfigOrExit().databaseUrl;
-const { app, db, access, mails } = createTestApp({ databaseUrl });
+const testApp = createTestApp({ databaseUrl });
+const { app, db, access, mails } = testApp;
 afterAll(() => db.$disconnect());
-
-const PASSWORD = "correct horse battery";
-
-// Rate limits count per client IP and path, so each test speaks from its own address.
-const newIp = () => `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 250) + 1).join(".")}`;
-const newEmail = () => `${randomUUID()}@example.com`;
-
-type Call = {
-  ip?: string;
-  cookie?: string;
-  body?: unknown;
-  method?: string;
-  origin?: string;
-  contentType?: string;
-  /** What a proxy in front of the API might have appended; the API must ignore it. */
-  forwardedFor?: string;
-};
-
-/** The origin a frontend sends: admin's for /api/admin/*, web's for the rest. */
-const originFor = (path: string) => (path.startsWith("/api/admin/") ? ADMIN_ORIGIN : WEB_ORIGIN);
-
-const call = (
-  path: string,
-  {
-    ip = newIp(),
-    cookie,
-    body,
-    method = "POST",
-    origin = originFor(path),
-    contentType = "application/json",
-    forwardedFor,
-  }: Call = {},
-) =>
-  app.request(path, {
-    method,
-    headers: {
-      "content-type": contentType,
-      [FORWARDED_CLIENT_IP_HEADER]: ip,
-      ...(forwardedFor ? { "x-forwarded-for": forwardedFor } : {}),
-      // Better Auth checks the origin of every request that carries cookies.
-      origin,
-      ...(cookie ? { cookie } : {}),
-    },
-    // A string is sent as it is, so a test can send malformed JSON.
-    ...(body === undefined ? {} : { body: typeof body === "string" ? body : JSON.stringify(body) }),
-  });
-
-const cookieFrom = (res: Response) =>
-  res.headers
-    .getSetCookie()
-    .map((line) => line.split(";")[0])
-    .join("; ");
+const { call, newIp, signedIn: sessionCookie } = await createAccessFixtures(testApp, "access");
 
 const signUp = (email: string, inviteToken?: string, ip?: string) =>
   call("/api/auth/sign-up/email", {
@@ -70,12 +27,6 @@ const signUp = (email: string, inviteToken?: string, ip?: string) =>
 
 const signIn = async (email: string, password = PASSWORD, ip?: string) =>
   call("/api/auth/sign-in/email", { ...(ip ? { ip } : {}), body: { email, password } });
-
-const sessionCookie = async (email: string) => {
-  const res = await signIn(email);
-  expect(res.status).toBe(200);
-  return cookieFrom(res);
-};
 
 /** The last day of access an admin enters; access ends at the start of ACCESS_UNTIL (UTC). */
 const ACCESS_UNTIL_DATE = "2026-12-31";
@@ -206,7 +157,9 @@ describe("registration needs a valid invite", () => {
 
     const res = await signUp(email, token);
     expect(res.status).toBe(200);
-    expect(cookieFrom(res)).toMatch(/session_token=/);
+    expect(res.headers.getSetCookie()).toContainEqual(
+      expect.stringMatching(/^(?:[^=]+\.)?session_token=/),
+    );
 
     const user = await db.user.findUniqueOrThrow({ where: { email } });
     expect(user.role).toBe("user");
@@ -318,7 +271,7 @@ describe("an account that fails to be created", () => {
   });
 
   it("leaves the invite unused and unaudited", async () => {
-    const email = `rollback-${randomUUID()}@example.com`;
+    const email = newEmail("rollback-");
     const token = await inviteAs(adminCookie, email);
 
     const res = await signUp(email, token);

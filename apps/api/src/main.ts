@@ -1,12 +1,16 @@
+import { promisify } from "node:util";
 import { serve } from "@hono/node-server";
 import { flags as flagList } from "@smart-bet/contracts";
 import { createAccess, createEntitlements, createFeedback } from "@smart-bet/core";
 import { loadAccessConfigOrExit, loadConfigOrExit } from "@smart-bet/core/platform/config";
-import { createDb } from "@smart-bet/core/platform/db";
+import { createDb, createProbeDb } from "@smart-bet/core/platform/db";
 import { createFlags } from "@smart-bet/core/platform/flags";
 import { createLogger } from "@smart-bet/core/platform/logger";
 import { createMailer } from "@smart-bet/core/platform/mail";
+import { gracefulShutdown } from "@smart-bet/core/platform/shutdown";
 import { createApp } from "./app.ts";
+import { createApiLifecycle } from "./lifecycle.ts";
+import { createReadinessProbe } from "./readiness.ts";
 
 const config = loadConfigOrExit();
 const accessConfig = loadAccessConfigOrExit();
@@ -30,15 +34,22 @@ const feedback = createFeedback({
   adminOrigin: accessConfig.adminOrigin,
   requirePermission: access.requirePermission,
 });
-const app = createApp({ flags, log, access, entitlements, feedback });
+const probeDb = createProbeDb(config.databaseUrl);
+const isReady = createReadinessProbe(async () => probeDb.$queryRaw`SELECT 1`);
+const app = createApp({ flags, log, isReady, access, entitlements, feedback });
 
-const server = serve({ fetch: app.fetch, port: config.apiPort }, (info) => {
+const lifecycle = createApiLifecycle(
+  app.fetch,
+  (): Promise<void> => promisify(server.close.bind(server))(),
+  async () => {
+    await Promise.all([db.$disconnect(), probeDb.$disconnect()]);
+  },
+);
+const server = serve({ fetch: lifecycle.fetch, port: config.apiPort }, (info) => {
   log.info({ port: info.port }, `api listening on http://localhost:${info.port}`);
 });
 
-const shutdown = () =>
-  server.close(() => {
-    void db.$disconnect().finally(() => process.exit(0));
-  });
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
+gracefulShutdown({
+  close: lifecycle.close,
+  onError: (err) => log.fatal({ err }, "api failed to stop cleanly"),
+});

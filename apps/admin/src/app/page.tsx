@@ -17,7 +17,7 @@ export default async function AdminHomePage() {
       <h1 className="font-semibold text-xl">{t("title")}</h1>
       {session && <p className="text-sm">{t("signedInAs", { email: session.user.email })}</p>}
       {accounts && (
-        <nav className="flex flex-col gap-2">
+        <nav aria-label={t("navigation")} className="flex flex-col gap-2">
           <Link href="/users" className="text-sm underline underline-offset-4">
             {t("usersLink")}
           </Link>

@@ -1,49 +1,26 @@
 import { randomUUID } from "node:crypto";
-import {
-  type AdminUser,
-  FORWARDED_CLIENT_IP_HEADER,
-  usersCursor,
-  usersPageSchema,
-} from "@smart-bet/contracts";
+import { type AdminUser, usersCursor, usersPageSchema } from "@smart-bet/contracts";
 import { USER_BLOCKED } from "@smart-bet/core";
 import { loadConfigOrExit } from "@smart-bet/core/platform/config";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ACCESS_UNTIL, ADMIN_ORIGIN, createTestApp, NOW } from "./test-access.ts";
+import {
+  ACCESS_UNTIL,
+  ADMIN_ORIGIN,
+  createAccessFixtures,
+  createTestApp,
+  NOW,
+  newEmail,
+  PASSWORD,
+} from "./test-access.ts";
 
 // The admin users screen's API: the list of accounts and pending invites, resending an
 // invite, and changing a user's access, each audited in the same transaction as the change.
 
 const databaseUrl = loadConfigOrExit().databaseUrl;
-const { app, db, access, mails } = createTestApp({ databaseUrl });
+const testApp = createTestApp({ databaseUrl });
+const { db, access, mails } = testApp;
 afterAll(() => db.$disconnect());
-
-const PASSWORD = "correct horse battery";
-const newEmail = (prefix = "") => `${prefix}${randomUUID()}@example.com`;
-// Sign-in is rate-limited per client address, so every request speaks from its own.
-const newIp = () => `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 250) + 1).join(".")}`;
-
-type Call = { method?: string; cookie?: string; body?: unknown };
-
-const call = (path: string, { method = "POST", cookie, body }: Call = {}) =>
-  app.request(path, {
-    method,
-    headers: {
-      "content-type": "application/json",
-      [FORWARDED_CLIENT_IP_HEADER]: newIp(),
-      origin: ADMIN_ORIGIN,
-      ...(cookie ? { cookie } : {}),
-    },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-
-async function signedIn(email: string) {
-  const res = await call("/api/auth/sign-in/email", { body: { email, password: PASSWORD } });
-  expect(res.status).toBe(200);
-  return res.headers
-    .getSetCookie()
-    .map((line) => line.split(";")[0])
-    .join("; ");
-}
+const { call, signedIn } = await createAccessFixtures(testApp, "users", ADMIN_ORIGIN);
 
 const adminEmail = newEmail();
 const admin = await access.createAccount({ email: adminEmail, password: PASSWORD, role: "admin" });

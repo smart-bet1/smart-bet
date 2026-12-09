@@ -9,10 +9,9 @@ recipes and Library Rules — and the root `AGENTS.md`. Only what differs is her
   shown only under `isFlagOn(name)`, unless the linking file is itself behind the flag (or only
   flagged pages import it); `src/app/admin-pages.test.ts` fails an unchecked literal link. The
   flag must be visible to web (ADR-007, "Shape").
-- Pages share one shell: `<main>` with the back link, an `h1`, the screen, and errors as
-  `<FormMessage tone="error">` with a key under the page's namespace (usually `errors.*`); see
-  `src/app/users/page.tsx`. It becomes one `AdminPage` component in
-  [SMA-113](https://linear.app/smart-bet/issue/SMA-113).
+- Use `src/lib/admin-page.tsx` for the list and detail page shell and `src/lib/cursor-pager.tsx`
+  for cursor navigation. Pages render errors as `<FormMessage tone="error">` with a key under
+  the page's namespace (usually `errors.*`); see `src/app/users/page.tsx`.
 - `src/server-api/` holds the API call plumbing and error mapping all admin features share
   (`apiCalls`, `errorKeyByCode`); a feature's `api.ts` uses them and never writes its own. It
   becomes `src/lib/`, and moves to `packages/web-platform` where web needs it too, in

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 const KEY = "smart-bet-grid-density";
 
@@ -54,8 +54,6 @@ function runInitScript(browser: ReturnType<typeof stubBrowser>, script: string) 
 }
 
 describe("densityInitScript", () => {
-  afterEach(() => vi.unstubAllGlobals());
-
   it.each([
     ["comfortable", "comfortable"],
     ["compact", "compact"],
@@ -89,8 +87,6 @@ describe("densityInitScript", () => {
 });
 
 describe("grid density", () => {
-  afterEach(() => vi.unstubAllGlobals());
-
   it.each([
     ["comfortable", "comfortable"],
     ["compact", "compact"],

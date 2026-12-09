@@ -1,9 +1,7 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SignedInFeedback } from "./signed-in-feedback.tsx";
 
-// The real getSession against an API that never answers: its 2 s timeout ends the call, and the
-// layout's button is hidden instead of the page hanging or failing.
-
+const timeout = vi.hoisted(() => vi.fn<(ms: number) => AbortSignal>());
 vi.mock("next/server", () => ({ connection: async () => {} }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({ toString: () => "better-auth.session_token=t" }),
@@ -14,36 +12,41 @@ vi.mock("../config.ts", () => ({
   webConfig: () => ({ apiUrl: "http://api.test:3001", clientIp: { kind: "local" } }),
 }));
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
+// Keep the real session read and replace only its timeout source.
+vi.mock(import("@smart-bet/web-platform/server"), async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    readSession: (settings: Parameters<typeof actual.readSession>[0]) =>
+      actual.readSession(settings, timeout),
+  };
 });
 
 describe("SignedInFeedback with an API that never answers", () => {
-  it("gives up on the session after 2 s and shows no button", async () => {
+  it.each(["TimeoutError", "AbortError"])("hides the button on %s", async (name) => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-    const signals: AbortSignal[] = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        (_url: unknown, init?: RequestInit) =>
-          new Promise((_resolve, reject) => {
-            const signal = init?.signal;
-            if (!signal) return;
-            signals.push(signal);
-            signal.addEventListener("abort", () => reject(signal.reason));
-          }),
-      ),
+    const controller = new AbortController();
+    const reason = new DOMException("Session request aborted", name);
+    timeout.mockClear().mockReturnValue(controller.signal);
+    const fetch = vi.fn(
+      (_url: unknown, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          const signal = init?.signal;
+          if (signal !== controller.signal) throw new Error("Missing the injected signal");
+          signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+          controller.abort(reason);
+        }),
     );
+    vi.stubGlobal("fetch", fetch);
 
-    const started = performance.now();
     expect(await SignedInFeedback()).toBeNull();
-    const elapsed = performance.now() - started;
 
-    expect(signals).toHaveLength(1);
-    expect(signals[0]?.reason).toMatchObject({ name: "TimeoutError" });
-    expect(elapsed).toBeGreaterThanOrEqual(1_900);
-    expect(elapsed).toBeLessThan(4_000);
+    expect(timeout).toHaveBeenCalledWith(2_000);
+    expect(fetch).toHaveBeenCalledOnce();
     expect(errors).toHaveBeenCalledOnce();
+    expect(errors).toHaveBeenCalledWith(
+      "feedback button hidden: the session is unavailable",
+      reason,
+    );
   });
 });

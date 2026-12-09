@@ -1,59 +1,22 @@
-import { randomUUID } from "node:crypto";
-import { adminMeSchema, FORWARDED_CLIENT_IP_HEADER } from "@smart-bet/contracts";
+import { adminMeSchema } from "@smart-bet/contracts";
 import { routePolicy } from "@smart-bet/core";
 import { loadConfigOrExit } from "@smart-bet/core/platform/config";
 import { afterAll, describe, expect, it } from "vitest";
-import { ACCESS_UNTIL, ADMIN_ORIGIN, createTestApp, WEB_ORIGIN } from "./test-access.ts";
+import { ADMIN_ORIGIN, createAccessFixtures, createTestApp, WEB_ORIGIN } from "./test-access.ts";
 
 // The admin app's API side (docs/adr/007-admin-app.md): GET /api/admin/me decides who may use the
 // admin app, and each cookie-authenticated write is bound to the origin of the app it belongs to.
 
 const databaseUrl = loadConfigOrExit().databaseUrl;
-const { app, db, access } = createTestApp({ databaseUrl });
+const testApp = createTestApp({ databaseUrl });
+const { app, db } = testApp;
 afterAll(() => db.$disconnect());
 
-const PASSWORD = "correct horse battery";
-// Sign-in is rate-limited per client address, so every request speaks from its own.
-const newIp = () => `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 250) + 1).join(".")}`;
-
-type Call = { method?: string; cookie?: string; origin?: string; body?: unknown };
-
-const call = (path: string, { method = "POST", cookie, origin, body }: Call = {}) =>
-  app.request(path, {
-    method,
-    headers: {
-      "content-type": "application/json",
-      [FORWARDED_CLIENT_IP_HEADER]: newIp(),
-      ...(origin ? { origin } : {}),
-      ...(cookie ? { cookie } : {}),
-    },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-
-/** Signs in through the given frontend's origin; Better Auth trusts both. */
-async function signedIn(role: "user" | "admin", origin: string) {
-  const email = `${randomUUID()}@example.com`;
-  const { id } = await access.createAccount({
-    email,
-    password: PASSWORD,
-    role,
-    ...(role === "user" ? { accessUntil: ACCESS_UNTIL } : {}),
-  });
-  const res = await call("/api/auth/sign-in/email", {
-    origin,
-    body: { email, password: PASSWORD },
-  });
-  expect(res.status).toBe(200);
-  const cookie = res.headers
-    .getSetCookie()
-    .map((line) => line.split(";")[0])
-    .join("; ");
-  return { id, cookie };
-}
-
-const admin = await signedIn("admin", ADMIN_ORIGIN);
-const webAdmin = await signedIn("admin", WEB_ORIGIN);
-const user = await signedIn("user", WEB_ORIGIN);
+// Admin reads carry no Origin; the sign-ins and writes specify which frontend sent them.
+const { call, createSignedIn } = await createAccessFixtures(testApp, "admin", null);
+const admin = await createSignedIn("admin", ADMIN_ORIGIN);
+const webAdmin = await createSignedIn("admin", WEB_ORIGIN);
+const user = await createSignedIn("user", WEB_ORIGIN);
 
 const CROSS_ORIGIN = { code: "FORBIDDEN", message: "Cross-origin request refused" };
 

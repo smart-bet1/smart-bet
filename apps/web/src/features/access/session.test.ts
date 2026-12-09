@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const cookie = vi.hoisted(() => ({ value: "session=abc" }));
 const redirect = vi.hoisted(() =>
@@ -43,10 +43,6 @@ const api = (answers: {
 beforeEach(() => {
   cookie.value = "session=abc";
   redirect.mockClear();
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
 });
 
 describe("requireActiveAccount", () => {

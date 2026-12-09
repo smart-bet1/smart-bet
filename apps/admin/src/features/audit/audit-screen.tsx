@@ -1,80 +1,10 @@
-"use client";
-
 import { type AuditRecord, auditActions } from "@smart-bet/contracts";
-import {
-  Button,
-  DataGrid,
-  type DataGridColumn,
-  Field,
-  Label,
-  NativeSelect,
-  NativeSelectOption,
-} from "@smart-bet/ui";
+import { Button, Field, Label, NativeSelect, NativeSelectOption } from "@smart-bet/ui";
 import { buttonVariants } from "@smart-bet/ui/components/button";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { useMemo } from "react";
-import { useGridLabels } from "../../i18n/grid-labels.ts";
 import type { AuditSearch } from "./api.ts";
-import { actorOf, changesOf, knownAction, targetOf, timeOf } from "./view.ts";
-
-function useColumns(): readonly DataGridColumn<AuditRecord>[] {
-  const t = useTranslations("Audit");
-  return useMemo(() => {
-    const actor = (record: AuditRecord) => {
-      const found = actorOf(record);
-      return found.kind === "account" ? found.name : t(`actor.${found.kind}`);
-    };
-    const action = (record: AuditRecord) => {
-      const known = knownAction(record);
-      return known ? t(`actions.${known}`) : record.action;
-    };
-    const targetType = (record: AuditRecord) => {
-      const { type } = targetOf(record);
-      return type ? t(`targetTypes.${type}`) : record.target.type;
-    };
-    return [
-      {
-        id: "at",
-        header: t("columns.at"),
-        value: (record) => timeOf(record.at),
-        width: 180,
-      },
-      { id: "actor", header: t("columns.actor"), value: actor, width: 240 },
-      { id: "action", header: t("columns.action"), value: action, width: 250 },
-      {
-        id: "target",
-        header: t("columns.target"),
-        value: (record) => `${targetType(record)} ${targetOf(record).name}`,
-        render: (record) => (
-          <span className="flex flex-col">
-            <span className="text-muted-foreground">{targetType(record)}</span>
-            <span>{targetOf(record).name}</span>
-          </span>
-        ),
-        width: 280,
-      },
-      {
-        id: "changes",
-        header: t("columns.changes"),
-        value: (record) =>
-          changesOf(record)
-            .map(({ field, before, after }) => `${field}: ${before} → ${after}`)
-            .join("; "),
-        render: (record) => (
-          <ul className="flex flex-col">
-            {changesOf(record).map(({ field, before, after }) => (
-              <li key={field}>
-                <span className="text-muted-foreground">{field}:</span> {before} → {after}
-              </li>
-            ))}
-          </ul>
-        ),
-        width: 520,
-      },
-    ];
-  }, [t]);
-}
+import { AuditGrid } from "./audit-grid.tsx";
 
 /** Filters as a plain GET form: the result is a URL that can be reloaded and linked to. */
 function Filters({ search }: { search: AuditSearch }) {
@@ -129,9 +59,6 @@ function Filters({ search }: { search: AuditSearch }) {
   );
 }
 
-const recordKey = (record: AuditRecord) => record.id;
-
-/** The audit log below its title: the filters and one page of records, newest first. */
 export function AuditScreen({
   records,
   search,
@@ -139,21 +66,10 @@ export function AuditScreen({
   records: readonly AuditRecord[] | null;
   search: AuditSearch;
 }) {
-  const t = useTranslations("Audit");
-  const columns = useColumns();
-  const labels = useGridLabels(t("list.empty"));
   return (
     <div className="flex flex-col gap-4">
       <Filters search={search} />
-      {records && (
-        <DataGrid
-          label={t("gridLabel")}
-          columns={columns}
-          rows={records}
-          getRowId={recordKey}
-          labels={labels}
-        />
-      )}
+      {records && <AuditGrid records={records} />}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { FORWARDED_CLIENT_IP_HEADER } from "@smart-bet/contracts";
 import type { ApiRequest } from "@smart-bet/web-platform";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type Deps,
   feedbackErrorKey,
@@ -48,9 +48,6 @@ const REPORT = {
 
 beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
-});
-afterEach(() => {
-  vi.restoreAllMocks();
 });
 
 describe("listFeedback", () => {

@@ -19,14 +19,16 @@ vi.mock("next-intl", async (original) => ({
   ...(await original<typeof import("next-intl")>()),
   useTranslations: lookup,
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 const changeFeedbackStatus = vi.hoisted(() => vi.fn());
+const transition = vi.hoisted(() => vi.fn((work: () => Promise<void>) => work()));
 vi.mock("./actions.ts", () => ({ changeFeedbackStatus }));
 // No DOM in unit tests: state is fixed and a transition runs its work at once, so the component
 // can be called outside React and a click driven through the button's handler.
 vi.mock("react", async (original) => ({
   ...(await original<typeof import("react")>()),
-  useTransition: () => [false, (work: () => unknown) => void work()],
+  useTransition: () => [false, transition],
   useState: <T,>(initial: T) => [initial, () => {}],
 }));
 
@@ -134,18 +136,27 @@ function textOf(node: ReactNode): string {
 }
 
 describe("the status control", () => {
-  it("sends the status the page shows with the one asked for", async () => {
-    changeFeedbackStatus.mockReset().mockResolvedValue({ ok: true, status: "done" });
-    const tree = elements(FeedbackReportView({ report: { ...base, status: "new" } }));
-    const move = tree.find(
-      (element) =>
-        element.props.onClick && textOf(element.props.children).includes(Feedback.statuses.done),
-    );
-    expect(move).toBeDefined();
-    move?.props.onClick?.();
-    await vi.waitFor(() =>
-      expect(changeFeedbackStatus).toHaveBeenCalledWith(base.id, "new", "done"),
-    );
-    expect(changeFeedbackStatus).toHaveBeenCalledOnce();
-  });
+  it.each([
+    { outcome: "success", answer: { ok: true, status: "done" }, refreshCount: 1 },
+    { outcome: "a stale status", answer: { ok: false, error: "statusConflict" }, refreshCount: 1 },
+    { outcome: "an unavailable API", answer: { ok: false, error: "unavailable" }, refreshCount: 0 },
+  ])(
+    "sends the displayed status and refreshes $refreshCount time(s) after $outcome",
+    async ({ answer, refreshCount }) => {
+      refresh.mockClear();
+      transition.mockClear();
+      changeFeedbackStatus.mockReset().mockResolvedValue(answer);
+      const tree = elements(FeedbackReportView({ report: { ...base, status: "new" } }));
+      const move = tree.find(
+        (element) =>
+          element.props.onClick && textOf(element.props.children).includes(Feedback.statuses.done),
+      );
+      expect(move).toBeDefined();
+      move?.props.onClick?.();
+      expect(transition).toHaveBeenCalledOnce();
+      await transition.mock.results[0]?.value;
+      expect(changeFeedbackStatus).toHaveBeenCalledExactlyOnceWith(base.id, "new", "done");
+      expect(refresh).toHaveBeenCalledTimes(refreshCount);
+    },
+  );
 });

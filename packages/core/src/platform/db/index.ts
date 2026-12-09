@@ -1,1 +1,1 @@
-export { createDb, type Db } from "./db.ts";
+export { createDb, createProbeDb, type Db } from "./db.ts";

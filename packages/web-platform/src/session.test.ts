@@ -1,5 +1,5 @@
 import { FORWARDED_CLIENT_IP_HEADER } from "@smart-bet/contracts";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import type { WebPlatformSettings } from "./settings.ts";
 
@@ -24,12 +24,10 @@ beforeEach(() => {
   cookie.value = "session=abc";
 });
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
-
 describe("readSession", () => {
   it("asks get-session with the browser's cookie and resolved address, and no Origin", async () => {
+    const { signal } = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(signal);
     const get = answering(() => Response.json(session));
     vi.stubGlobal("fetch", get);
 
@@ -41,7 +39,8 @@ describe("readSession", () => {
     expect(headers.get("cookie")).toBe("session=abc");
     expect(headers.get(FORWARDED_CLIENT_IP_HEADER)).toBe("203.0.113.7");
     expect(headers.has("origin")).toBe(false);
-    expect(init?.signal).toBeInstanceOf(AbortSignal);
+    expect(timeout).toHaveBeenCalledExactlyOnceWith(2_000);
+    expect(init?.signal).toBe(signal);
   });
 
   it("does not call the API without a cookie", async () => {
