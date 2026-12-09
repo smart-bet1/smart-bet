@@ -106,8 +106,9 @@ pitfall), add a one-line rule to the `## Library Rules` section of the nearest s
 `AGENTS.md` for that code (`packages/core/AGENTS.md`, `apps/web/AGENTS.md`, …), in the same PR as
 the fix. Format: `- <library>: <do this>, not <that> — <short reason>`. Remove a rule when an
 upgrade makes it wrong. Rules for backend code (`packages/core`, `apps/api`, `apps/worker`) live
-in `packages/core/AGENTS.md`. Rules for code that has no scoped file yet, and rules that apply to
-the whole repo, stay here:
+in `packages/core/AGENTS.md`; rules for Next.js, next-intl and Playwright (web and admin) in
+`apps/web/AGENTS.md`; rules for Tailwind, shadcn and TanStack Table in `packages/ui/AGENTS.md`.
+Rules that apply to the whole repo stay here:
 
 - TypeScript 7: use `tsc` for type checking only; tools that need the TypeScript JavaScript API
   (dependency-cruiser) get TypeScript 6 through `packageExtensions` in `pnpm-workspace.yaml`, not
@@ -115,23 +116,8 @@ the whole repo, stay here:
 - Node type stripping (api, worker, packages): import relative files with the `.ts` extension
   and use only erasable syntax (no `enum`, `namespace`, parameter properties), not `.js`
   specifiers — Node runs the source directly and `erasableSyntaxOnly` enforces it.
-- Next.js 16 instrumentation (web, admin): to stop startup on bad config, exit in a Node-only
-  file imported behind a literal `process.env.NEXT_RUNTIME === "nodejs"` check, not by throwing
-  from `register()` — Next logs the error and keeps serving 500s.
 - Zod 4 `z.url()`: pass `protocol` (e.g. `/^https?$/`), not a bare `z.url()` — it accepts any
   scheme, so `api:3001` passes.
-- Tailwind CSS 4 in this workspace: keep `@source "../"` in `packages/ui/src/styles/globals.css`,
-  not automatic detection alone — Tailwind skips `node_modules`, where `@smart-bet/ui` is linked.
-- shadcn CLI: run it in `packages/ui` and keep every `components.json` alias (including `hooks`)
-  exported from `packages/ui/package.json`, not only the ones in use — the CLI refuses to add
-  anything while any alias is unresolvable.
-- shadcn CLI 4 `add` in packages/ui: write the file from `--view` output with `cn` imported from
-  `../lib/utils.ts`, not apply it as generated — it emits `import { cn } from "cn"` and would
-  install an unrelated `cn` package.
-- next-intl `createFormatter`: pass an `onError` that throws, not the default — it reports bad
-  input (e.g. an unknown time zone) to the console and returns a fallback string.
-- next-intl `dateTime`: always pass a `timeZone`, not rely on the request config — without one it
-  falls back to the server's time zone.
 - Biome 2.6 lint: run `biome ci --error-on-warnings` (`pnpm lint`), not plain `biome ci` —
   recommended rules such as `noUnusedImports` and `noExplicitAny` are warnings, which exit 0.
 - Biome GritQL plugins: use non-capturing groups `(?:…)` in regex patterns, not `(…)` — a
@@ -140,16 +126,8 @@ the whole repo, stay here:
   `pnpm approve '<pkg>'` or `'!<pkg>'`, which records it under `permissions` in
   `pnpm-workspace.yaml`, not by leaving it pending — every install then reports it as awaiting
   approval.
-- TanStack Table 9 sorting: give a sortable column an `accessorFn` (or key) and set
-  `sortDescFirst` explicitly, not rely on `enableSorting` alone — `getCanSort()` is false without
-  an accessor, and the first direction is otherwise guessed from the first row's value.
-- Next.js 16 `next dev`: keep `agentRules: false` in `apps/web/next.config.ts` and
-  `apps/admin/next.config.ts`, not the default — run by an AI agent (e2e tests included), it
-  writes its own `AGENTS.md` into the app.
 - server-only: alias it to its empty entry in Vitest, not import it raw — it throws outside the
   `react-server` condition, which only Next's server build sets.
-- Playwright WebKit on macOS: press `Alt+Tab` to move focus to buttons, not `Tab` — it follows
-  Safari's default, where Tab skips buttons.
 
 ## Domain Principles
 
