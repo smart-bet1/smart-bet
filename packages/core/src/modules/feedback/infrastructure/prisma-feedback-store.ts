@@ -54,6 +54,8 @@ export const createPrismaFeedbackStore = (db: Db): FeedbackStore => ({
           : {}),
         ...(cursor
           ? {
+              // Redundant with OR, but an index condition: without it the scan starts at the top.
+              createdAt: { lte: cursor.createdAt },
               OR: [
                 { createdAt: { lt: cursor.createdAt } },
                 { createdAt: cursor.createdAt, id: { lt: cursor.id } },
