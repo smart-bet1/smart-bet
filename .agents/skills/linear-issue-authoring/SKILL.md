@@ -29,6 +29,10 @@ drafting.
    ("the table shows ROI with 2 decimals for strategies with ≥ 1 bet"), not activities
    ("implement ROI"). Leave unknowns as explicit open questions; do not invent product rules,
    formulas, thresholds or estimates.
+   Fill `Decisions / ADR impact` by checking the work against docs/adr/TEMPLATE.md, "When an ADR
+   is required", and against what the binding ADRs (docs/INDEX.md) already decide: name the ADR to
+   add or amend, or write "None". If the decision itself is open, say so and ask the user; an
+   issue that needs a new ADR gets it as its first criterion, or a spike first.
 5. **Preview.** Show the user title, level, parent, labels, priority and body. Creating or
    changing an issue is an external write: create only after the user approves the shape, unless
    they already asked you to create it.

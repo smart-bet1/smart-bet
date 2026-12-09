@@ -19,7 +19,13 @@ evidence. Keep both truthful and quiet.
   first, or ask. Do not invent requirements.
 - Implement from a `type:task`, `type:bug` or `type:chore` issue. A `type:feature` is split into
   tasks first.
-- Summarize the objective, criteria and blockers back to the user before editing.
+- Check the ADR impact before writing code. Compare the plan with docs/adr/TEMPLATE.md, "When an
+  ADR is required", and with the binding ADRs listed in docs/INDEX.md (read an amended ADR with
+  its amendments). An ADR is needed when the plan does something on that list, or changes or
+  contradicts what a binding ADR says, even in a bug fix. Then the ADR is written or amended
+  before the code or in the same PR. If the issue's `Decisions / ADR impact` section is missing or
+  disagrees with what you find, say so and settle it with the user first.
+- Summarize the objective, criteria, ADR impact and blockers back to the user before editing.
 
 ## 2. Start
 
@@ -73,7 +79,8 @@ Further required reviews before the PR is marked ready:
 
 - Changes to `packages/analytics`, ingestion or provider adapters, or AI tools and prompts: run the
   `analytics-reviewer` subagent and fix its blockers.
-- New dependencies, new modules or cross-module imports: run the `adr-validator` subagent.
+- New dependencies, new modules or cross-module imports: run the `adr-validator` subagent. It is
+  the backstop for the ADR check in step 1, not a replacement for it.
 
 ## 5. Open the PR
 
