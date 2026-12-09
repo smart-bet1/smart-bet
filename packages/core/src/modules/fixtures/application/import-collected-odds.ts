@@ -60,6 +60,7 @@ type Imported = { source: string; sourceRecord: string; sourceUrl: string; recei
 export type PriceRecord = CollectedPrice & Imported & { bookmaker: string | null };
 export type ResultRecord = Imported & { homeGoals: number; awayGoals: number };
 export type CaptureRecords = {
+  captureId: bigint;
   fixture: CollectedFixture;
   prices: PriceRecord[];
   result: ResultRecord | null;
@@ -70,8 +71,14 @@ export type ImportCounts = { fixtures: number; prices: number; results: number }
 export type CollectedOddsStore = {
   /** The highest capture ID whose records are stored; 0 before the first import. */
   lastImportedCaptureId: () => Promise<bigint>;
-  /** Stores fixtures, prices and results; records already stored are skipped. */
-  save: (batch: CaptureRecords[], importedAt: Date) => Promise<ImportCounts>;
+  /**
+   * Stores fixtures, prices and results; records already stored are skipped. Returns the
+   * captures it refused, having stored nothing of them, with the rest of the batch saved.
+   */
+  save: (
+    batch: CaptureRecords[],
+    importedAt: Date,
+  ) => Promise<ImportCounts & { rejected: RejectedCapture[] }>;
 };
 
 export type ImportSummary = ImportCounts & { captures: number; rejected: number };
@@ -99,7 +106,7 @@ export function toRecords(capture: CollectedCapture): CaptureRecords {
     bookmaker: capture.bookmaker,
   }));
   const result = capture.result && { ...capture.result, ...imported };
-  return { fixture: capture.fixture, prices, result };
+  return { captureId: capture.captureId, fixture: capture.fixture, prices, result };
 }
 
 /**
@@ -117,11 +124,12 @@ export async function importCollectedOdds(deps: ImportCollectedOddsDeps): Promis
   for (;;) {
     const batch = await source.read(after, batchSize);
     if (batch.lastCaptureId === null) break;
-    for (const { captureId, reason, issues } of batch.rejected)
-      log.warn({ captureId: String(captureId), reason, issues }, "collected capture rejected");
     const counts = await store.save(batch.captures.map(toRecords), now());
-    summary.captures += batch.captures.length;
-    summary.rejected += batch.rejected.length;
+    const rejected = [...batch.rejected, ...counts.rejected];
+    for (const { captureId, reason, issues } of rejected)
+      log.warn({ captureId: String(captureId), reason, issues }, "collected capture rejected");
+    summary.captures += batch.captures.length - counts.rejected.length;
+    summary.rejected += rejected.length;
     summary.fixtures += counts.fixtures;
     summary.prices += counts.prices;
     summary.results += counts.results;

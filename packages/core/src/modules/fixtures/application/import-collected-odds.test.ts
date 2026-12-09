@@ -56,10 +56,10 @@ describe("toRecords", () => {
 });
 
 describe("importCollectedOdds", () => {
-  it("resumes after the stored cursor, passes rejected captures and logs them", async () => {
+  it("resumes after the stored cursor, passes rejected captures and logs every refusal", async () => {
     const batches: Record<string, CaptureBatch> = {
       "7": {
-        captures: [capture(8n, kickoff)],
+        captures: [capture(6n, kickoff), capture(8n, kickoff)],
         rejected: [{ captureId: 9n, reason: "no kickoff" }],
         lastCaptureId: 9n,
       },
@@ -80,7 +80,12 @@ describe("importCollectedOdds", () => {
         lastImportedCaptureId: async () => 7n,
         save: async (batch) => {
           saved.push(batch);
-          return { fixtures: 1, prices: 1, results: 1 };
+          return {
+            fixtures: 1,
+            prices: 1,
+            results: 1,
+            rejected: [{ captureId: 6n, reason: "kickoff move refused" }],
+          };
         },
       },
       now: () => kickoff,
@@ -89,9 +94,13 @@ describe("importCollectedOdds", () => {
 
     expect(reads).toEqual([7n, 9n]);
     expect(saved).toHaveLength(1);
-    expect(summary).toEqual({ captures: 1, rejected: 1, fixtures: 1, prices: 1, results: 1 });
+    // The store's refusals count and log like the reader's.
+    expect(summary).toEqual({ captures: 1, rejected: 2, fixtures: 1, prices: 1, results: 1 });
     expect(records()).toContainEqual(
       expect.objectContaining({ captureId: "9", reason: "no kickoff" }),
+    );
+    expect(records()).toContainEqual(
+      expect.objectContaining({ captureId: "6", reason: "kickoff move refused" }),
     );
   });
 });

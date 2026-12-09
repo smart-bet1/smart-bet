@@ -5,6 +5,7 @@ import type {
   CollectedFixture,
   CollectedOddsStore,
   ImportCounts,
+  RejectedCapture,
 } from "../../application/import-collected-odds.ts";
 import { moveKickoff } from "../prisma-fixture-records.ts";
 import { SOURCE_RECORD_PREFIX } from "./reader.ts";
@@ -42,7 +43,11 @@ export function createCollectedOddsStore(db: Db): CollectedOddsStore {
   };
 }
 
-async function saveBatch(tx: Tx, batch: CaptureRecords[], importedAt: Date): Promise<ImportCounts> {
+async function saveBatch(
+  tx: Tx,
+  batch: CaptureRecords[],
+  importedAt: Date,
+): Promise<ImportCounts & { rejected: RejectedCapture[] }> {
   const distinct = new Map<string, CollectedFixture>();
   for (const { fixture } of batch) distinct.set(refKey(fixture.refs[0]), fixture);
   const known = new Map<string, string>();
@@ -60,34 +65,68 @@ async function saveBatch(tx: Tx, batch: CaptureRecords[], importedAt: Date): Pro
     SELECT id FROM fixture WHERE id = ANY(${lockedIds}::uuid[]) ORDER BY id FOR UPDATE`;
 
   const fixtureIds = new Map<string, string>();
+  const refused = new Map<string, unknown>();
   let fixtures = 0;
   for (const [key, fixture] of distinct) {
     const existing = known.get(key);
-    fixtureIds.set(key, existing ?? (await createFixture(tx, fixture)));
-    if (existing === undefined) fixtures += 1;
-    else await updateFixture(tx, existing, fixture);
+    if (existing === undefined) {
+      fixtureIds.set(key, await createFixture(tx, fixture));
+      fixtures += 1;
+      continue;
+    }
+    const refusal = await kickoffMoveRefusal(tx, existing, fixture.kickoffAt);
+    if (refusal) refused.set(key, refusal);
+    else {
+      fixtureIds.set(key, existing);
+      await updateFixture(tx, existing, fixture);
+    }
   }
+  const rejected = batch
+    .filter((records) => refused.has(refKey(records.fixture.refs[0])))
+    .map((records) => ({
+      captureId: records.captureId,
+      reason: "kickoff move refused: a result was received by the new kickoff",
+      issues: refused.get(refKey(records.fixture.refs[0])),
+    }));
+  const saved = batch.filter((records) => !refused.has(refKey(records.fixture.refs[0])));
   const fixtureOf = (records: CaptureRecords) =>
     fixtureIds.get(refKey(records.fixture.refs[0])) as string;
 
   // Insert-only; the database sets availableAt from the fixture's kickoff.
   const prices = await tx.oddsPrice.createMany({
-    data: batch.flatMap((records) =>
+    data: saved.flatMap((records) =>
       records.prices.map((price) => ({ ...price, fixtureId: fixtureOf(records), importedAt })),
     ),
     skipDuplicates: true,
   });
   const results = await tx.fixtureResult.createMany({
-    data: batch.flatMap((records) =>
+    data: saved.flatMap((records) =>
       records.result ? [{ ...records.result, fixtureId: fixtureOf(records), importedAt }] : [],
     ),
     skipDuplicates: true,
   });
-  return { fixtures, prices: prices.count, results: results.count };
+  return { fixtures, prices: prices.count, results: results.count, rejected };
 }
 
 const refKey = (ref: { source: string; externalId: string } | undefined) =>
   `${ref?.source}\u0000${ref?.externalId}`;
+
+/**
+ * Why the fixture's kickoff cannot move, or null. The database refuses a move that leaves a result
+ * received at or before kickoff; checked first so one such fixture does not fail the whole batch.
+ */
+async function kickoffMoveRefusal(tx: Tx, fixtureId: string, kickoffAt: Date) {
+  const current = await tx.fixture.findUniqueOrThrow({
+    where: { id: fixtureId },
+    select: { kickoffAt: true },
+  });
+  if (current.kickoffAt.getTime() === kickoffAt.getTime()) return null;
+  const result = await tx.fixtureResult.findFirst({
+    where: { fixtureId, receivedAt: { lte: kickoffAt } },
+    select: { id: true },
+  });
+  return result && { fixtureId, kickoffAt: current.kickoffAt, newKickoffAt: kickoffAt };
+}
 
 async function identity(tx: Tx, fixture: CollectedFixture) {
   return {

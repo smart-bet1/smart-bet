@@ -8,6 +8,7 @@ import type {
   RejectedCapture,
 } from "../../application/import-collected-odds.ts";
 import { canonicalLine } from "../../domain/line.ts";
+import { SOURCE_ORDER } from "../../domain/record-choice.ts";
 
 // The only code that reads the ingestion service's tables (docs/adr/011-odds-collector-ingestion.md,
 // "Reading it here"). Their definitions are copied in collector-schema.sql for the tests.
@@ -57,8 +58,8 @@ const identityRow = z.object({
   kickoff_at: z.date(),
 });
 
-// The sources odds_price and fixture_result accept (a CHECK each); others are rejected here.
-const KNOWN_SOURCES: readonly string[] = ["primatips", ODDS_HISTORY_SOURCE];
+// The sources the choice rule ranks, which odds_price and fixture_result also CHECK.
+const KNOWN_SOURCES: readonly string[] = SOURCE_ORDER;
 
 /** Decimal odds above 1, compared as text so no float rounding is involved. */
 function isAboveOne(price: string): boolean {

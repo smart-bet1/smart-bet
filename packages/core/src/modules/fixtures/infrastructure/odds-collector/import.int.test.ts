@@ -227,7 +227,12 @@ describe("importing from the ingestion service", () => {
     const { log } = captureLogs("worker", "silent");
     const run = createCollectedOddsImport({ db }).run;
     await run(log);
-    const counts = async () => [await db.oddsPrice.count(), await db.fixtureResult.count()];
+    // Only this import's rows: other test files write to the same tables at the same time.
+    const imported = { sourceRecord: { startsWith: "odds_collector:capture:" } };
+    const counts = async () => [
+      await db.oddsPrice.count({ where: imported }),
+      await db.fixtureResult.count({ where: imported }),
+    ];
     const first = await counts();
 
     // Resumes past the capture with prices; only the rejected one after it is read again.
@@ -257,6 +262,53 @@ describe("importing from the ingestion service", () => {
     for (const price of await db.oddsPrice.findMany({ where: { fixtureId: upcoming.id } }))
       expect(price.availableAt).toEqual(priceAvailableAt(price.receivedAt, upcoming.kickoffAt));
     expect(await ours()).toHaveLength(2);
+  });
+
+  it("refuses a kickoff move past a stored result, and imports the rest of the batch", async () => {
+    const ids = await seed();
+    const { log, records } = captureLogs("worker");
+    const run = createCollectedOddsImport({ db }).run;
+    await run(log);
+    // The played fixture's result was received 2026-12-01; a kickoff after that would leave a
+    // result taken before the match.
+    const moved = await capture({
+      fixture: ids.played,
+      url: "https://primatips.com/tip/newcastle-arsenal-9001",
+      kickoff: new Date("2026-12-02T15:00:00Z"),
+      received: new Date("2026-12-01T12:00:00Z"),
+      odds: [["1x2", "", "home", "2.2"]],
+    });
+    const other = await capture({
+      fixture: ids.upcoming,
+      url: "https://primatips.com/tip/fulham-arsenal-9002",
+      kickoff: UPCOMING,
+      received: new Date("2026-12-06T08:00:00Z"),
+      home: TEAMS[3],
+      odds: [["btts", "", "no", "2.05"]],
+    });
+
+    expect(await run(log)).toMatchObject({ captures: 1, rejected: 2, prices: 1 });
+    const played = await db.fixture.findFirstOrThrow({
+      where: { refs: { some: { externalId: ids.played } } },
+    });
+    expect(played.kickoffAt).toEqual(KICKOFF);
+    expect(
+      await db.oddsPrice.count({ where: { sourceRecord: `odds_collector:capture:${moved}` } }),
+    ).toBe(0);
+    expect(
+      await db.oddsPrice.count({ where: { sourceRecord: `odds_collector:capture:${other}` } }),
+    ).toBe(1);
+    expect(records()).toContainEqual(
+      expect.objectContaining({
+        captureId: String(moved),
+        reason: "kickoff move refused: a result was received by the new kickoff",
+        issues: {
+          fixtureId: played.id,
+          kickoffAt: KICKOFF.toISOString(),
+          newKickoffAt: "2026-12-02T15:00:00.000Z",
+        },
+      }),
+    );
   });
 
   it("rejects a capture in any phase other than pre-match closing", async () => {
