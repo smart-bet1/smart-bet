@@ -48,7 +48,8 @@ must be said.]
   needs a narrow change; replace the whole ADR (supersede) when most of it changes. The status is
   set when the amending ADR is committed, so a Proposed amendment is binding like any Proposed
   ADR; if the team rejects it, the status is reverted in the same PR that removes it. Several
-  amendments are listed in order: "Accepted, amended by ADR-NNN, ADR-MMM".
+  amendments are listed in order: "Accepted, amended by ADR-NNN, ADR-MMM". Each new ADR adds its
+  row to the register, [README.md](README.md), and an amendment updates both ADRs' rows there.
 - **Deprecated / Superseded by ADR-NNN** — no longer binding.
 
 Every other ADR is binding for new code. Read an amended ADR together with the ADRs that amend it.

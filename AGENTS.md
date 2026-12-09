@@ -85,13 +85,11 @@ scripts and checkers rather than in prose.
 
 ## Architecture
 
-`docs/adr/003-architecture-principles.md`, with the ADRs that amend it, governs code structure:
-where modules and platform code live, layers, analytics correctness (`asOf`), jobs, API, AI,
-frontend, the admin app, feature flags, accounts and email. `docs/adr/README.md` is the register:
-every ADR with its status, what it amends, what amends it and its topics. Read the ADRs it lists
-for your area before adding a module, a job, an endpoint, a flag, a frontend page or analytics
-code. A new or amending ADR updates the register and the amended ADR's status line in the same
-PR; `pnpm check:docs` fails when they disagree.
+`docs/adr/003-architecture-principles.md`, with every binding ADR that amends it directly or
+through another amendment, governs code structure: where modules and platform code live, layers,
+analytics correctness (`asOf`), jobs, API, AI, frontend, the admin app, feature flags, accounts
+and email. `docs/adr/README.md` is the register that lists the chain. Read them all before adding
+a module, a job, an endpoint, a flag, a frontend page or analytics code.
 
 An ADR is binding for new code unless it is Deprecated or Superseded; read an amended ADR with
 the ADRs that amend it (`docs/adr/TEMPLATE.md`, "Status and lifecycle").

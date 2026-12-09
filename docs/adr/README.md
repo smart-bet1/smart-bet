@@ -4,7 +4,7 @@ The register of every ADR. New ADRs start from [TEMPLATE.md](TEMPLATE.md); its "
 lifecycle" says which ADRs are binding and how an amendment works. Read an amended ADR together
 with the ADRs that amend it; each amending ADR names the sections it changes at its top.
 
-| ADR | Title | Status | Amends | Amended by | Topics |
+| ADR | Title | Status | Amends | Amended by | Main topics |
 |---|---|---|---|---|---|
 | [ADR-001](001-agentic-first-development.md) | Agentic-first development workflow | Accepted | — | — | How agents and humans work, instructions, checks |
 | [ADR-002](002-technology-stack.md) | Technology stack | Accepted | — | ADR-004 | Tools for each concern, versions, what is not decided |
@@ -19,4 +19,4 @@ with the ADRs that amend it; each amending ADR names the sections it changes at 
 
 `pnpm check:docs` keeps this table, each ADR's title and status line, and both sides of every
 amendment in step: an ADR in "Amends" must link the ADR it amends at its top, and that ADR's
-status line must list it as "amended by".
+status line must list it as "amended by", in the same order as here.

@@ -71,9 +71,11 @@ for (const f of existsSync(adrDir) ? readdirSync(adrDir) : []) {
   if (/^\d{3}-[a-z0-9-]+\.md$/.test(f)) adrFiles.push(f);
   else errors.push(`docs/adr/${f}: ADR files are NNN-kebab-slug.md`);
 }
-/** "ADR-004" for every ADR named in the text, as a link or bare. */
+/** "ADR-004" for every ADR named in the text, as a link or bare, in order. */
 const adrRefs = (text) => new Set([...text.matchAll(/ADR-(\d{3})/g)].map((m) => `ADR-${m[1]}`));
-const listed = (set) => [...set].sort().join(", ") || "none";
+const stripLinks = (text) => text.replace(/\[(ADR-\d{3})\]\([^)]*\)/g, "$1");
+const listed = (set) => [...set].join(", ") || "none";
+// In order too: TEMPLATE lists amendments in the order they were made.
 const same = (a, b) => listed(a) === listed(b);
 
 // The register holds what an Accepted ADR cannot: its own text is frozen except the status line,
@@ -89,11 +91,13 @@ function readAdr(f) {
   // The status runs from "**Status:**" to the next "**Field:**" line.
   const status = text.match(/^\*\*Status:\*\*([\s\S]*?)(?=^\*\*\w+:\*\*)/m);
   if (!status) errors.push(`${rel}: no **Status:** line followed by **Date:**`);
-  const statusText = (status?.[1] ?? "").replace(/\[(ADR-\d{3})\]\([^)]*\)/g, "$1");
-  const [base, amendedBy = ""] = statusText.split(/,\s*amended by\s*/i);
-  // The top of an ADR, before its first section, names what it amends.
-  const head = text.slice(status?.index ?? 0).split(/^## /m)[0];
+  const [base, amendedBy = ""] = stripLinks(status?.[1] ?? "").split(/,\s*amended by\s*/i);
+  // The top of an ADR, after its status and before its first section, names what it amends.
+  const afterStatus = status ? (status.index ?? 0) + status[0].length : 0;
+  const head = text.slice(afterStatus).split(/^## /m)[0];
   const headLinks = [...head.matchAll(/\]\((\d{3})-[^)]*\.md[^)]*\)/g)].map((m) => `ADR-${m[1]}`);
+  // "Amends [ADR-005](…)" names its target directly; other links at the top may only be context.
+  const declared = [...head.matchAll(/\bamends\s+\[(ADR-\d{3})\]/gi)].map((m) => m[1]);
   return [
     id,
     {
@@ -102,6 +106,8 @@ function readAdr(f) {
       status: base.replace(/\s+/g, " ").trim(),
       amendedBy: adrRefs(amendedBy),
       headLinks: new Set(headLinks),
+      saysAmends: /\bamends\b/i.test(head),
+      declared,
     },
   ];
 }
@@ -123,7 +129,12 @@ function readRegister(text) {
     }
     if (rows.has(id)) errors.push(`${REGISTER}: ${id} is listed twice`);
     const [, title, status, amends, amendedBy] = cells;
-    rows.set(id, { title, status, amends: adrRefs(amends), amendedBy: adrRefs(amendedBy) });
+    rows.set(id, {
+      title,
+      status: stripLinks(status),
+      amends: adrRefs(amends),
+      amendedBy: adrRefs(amendedBy),
+    });
   }
   return rows;
 }
@@ -142,6 +153,11 @@ function compareRow(id, row, file) {
 }
 
 function compareAmendments(id, row, file, rows, files) {
+  if (file.saysAmends && row.amends.size === 0)
+    errors.push(`${file.rel}: says it amends another ADR, but ${REGISTER} lists none for ${id}`);
+  for (const target of file.declared)
+    if (!row.amends.has(target))
+      errors.push(`${file.rel}: amends ${target}, but ${REGISTER} does not list it for ${id}`);
   for (const target of row.amends) {
     if (!files.has(target)) errors.push(`${REGISTER}: ${id} amends ${target}, which has no file`);
     else if (!rows.get(target)?.amendedBy.has(id))

@@ -45,6 +45,6 @@ line.
   ADRs.
 - No hardcoded counts in cross-references; link sections, not line numbers.
 - English. User-facing product copy may be in Russian; quote it as such.
-- `pnpm check:docs` checks relative links, ADR naming, and that the ADR register agrees with the
-  ADR files and records both sides of every amendment. For semantic review use the
+- `pnpm check:docs` checks relative links, ADR naming and the ADR register
+  (`docs/adr/README.md`). For semantic review use the
   `doc-reviewer` subagent.
