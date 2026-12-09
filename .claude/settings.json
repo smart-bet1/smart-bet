@@ -3,6 +3,11 @@
   "permissions": {
     "allow": [
       "Bash(pnpm check:*)",
+      "Bash(pnpm lint)",
+      "Bash(pnpm typecheck)",
+      "Bash(pnpm boundaries)",
+      "Bash(pnpm test)",
+      "Bash(pnpm test:integration)",
       "Bash(pnpm install)",
       "Bash(git status:*)",
       "Bash(git diff:*)",

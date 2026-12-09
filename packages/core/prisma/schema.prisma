@@ -185,7 +185,7 @@ model Feedback {
   @@map("feedback")
 }
 
-// --- Web odds pilot (ADR-010) ---
+// --- Web odds pilot (ADR-011) ---
 model IngestedFixture {
   id         String                   @id @default(uuid()) @db.Uuid
   provider   String

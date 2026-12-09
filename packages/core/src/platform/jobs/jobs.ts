@@ -70,33 +70,47 @@ export function handleJobs<T extends object>(
 ) {
   return async (jobs: Job<JobData<T>>[]): Promise<JobResult[]> => {
     const results: JobResult[] = [];
-    for (const job of jobs) {
-      // Bound before anything that can throw, so even a malformed job is logged with its ID.
-      let jobLog = log.child({ jobId: job.id, queue: job.name });
-      const started = performance.now();
-      try {
-        // A job sent outside sendJob can carry null or foreign data; it fails alone. A payload
-        // is always an object (sendJob's type), so null counts as missing too.
-        const { payload, requestId } = job.data ?? ({} as Partial<JobData<T>>);
-        if (payload == null) throw new Error("job data has no payload");
-        const context = {
-          jobId: job.id,
-          ...(requestId === undefined ? {} : { requestId }),
-        } satisfies LogContext;
-        if (requestId !== undefined) jobLog = jobLog.child({ requestId });
-        jobLog.info({ retryCount: job.retryCount }, "job started");
-        await handler(payload, { ...context, log: jobLog, signal: job.signal });
-        jobLog.info({ durationMs: elapsed(started) }, "job completed");
-        results.push({ id: job.id, status: "completed" });
-      } catch (err) {
-        jobLog.error({ err, durationMs: elapsed(started) }, "job failed");
-        // Stored on the job by pg-boss; the stack and context are in the log line above.
-        const message = redactString(err instanceof Error ? err.message : String(err));
-        results.push({ id: job.id, status: "failed", output: { message } });
-      }
-    }
+    // One at a time, in the order pg-boss handed them over.
+    for (const job of jobs) results.push(await runJob(log, job, handler));
     return results;
   };
+}
+
+async function runJob<T extends object>(
+  log: Logger,
+  job: Job<JobData<T>>,
+  handler: JobHandler<T>,
+): Promise<JobResult> {
+  // Bound before anything that can throw, so even a malformed job is logged with its ID.
+  let jobLog = log.child({ jobId: job.id, queue: job.name });
+  const started = performance.now();
+  try {
+    const { payload, requestId } = readJobData(job);
+    const context = {
+      jobId: job.id,
+      ...(requestId === undefined ? {} : { requestId }),
+    } satisfies LogContext;
+    if (requestId !== undefined) jobLog = jobLog.child({ requestId });
+    jobLog.info({ retryCount: job.retryCount }, "job started");
+    await handler(payload, { ...context, log: jobLog, signal: job.signal });
+    jobLog.info({ durationMs: elapsed(started) }, "job completed");
+    return { id: job.id, status: "completed" };
+  } catch (err) {
+    jobLog.error({ err, durationMs: elapsed(started) }, "job failed");
+    // Stored on the job by pg-boss; the stack and context are in the log line above.
+    const message = redactString(err instanceof Error ? err.message : String(err));
+    return { id: job.id, status: "failed", output: { message } };
+  }
+}
+
+/**
+ * A job sent outside sendJob can carry null or foreign data; it fails alone. A payload is always
+ * an object (sendJob's type), so null counts as missing too.
+ */
+function readJobData<T extends object>(job: Job<JobData<T>>): JobData<T> {
+  const { payload, requestId } = job.data ?? ({} as Partial<JobData<T>>);
+  if (payload == null) throw new Error("job data has no payload");
+  return requestId === undefined ? { payload } : { payload, requestId };
 }
 
 /** Options for `workJobs`; per-job settlement is always on and cannot be combined with these. */

@@ -26,13 +26,14 @@ pnpm boundaries  # dependency-cruiser: ADR-003 import rules
 pnpm test        # Vitest across apps and packages
 pnpm test:integration  # *.int.test.ts against the smartbet_test database; needs pnpm db:up
 pnpm build       # production build of the web and admin apps
-pnpm check       # agent layout + docs checks
+pnpm check       # local gate: repo checks, lint, typecheck, boundaries, unit tests
+pnpm check:repo  # agent layout, docs and colour checks only
 pnpm db:migrate:new <name>  # create a migration from schema changes, without applying it
 pnpm db:down     # stop PostgreSQL; data stays in the Docker volume
 ```
 
-CI runs `check`, `lint`, `typecheck`, `boundaries`, `test`, `test:integration` and `build`, with
-PostgreSQL as a service container. api and worker require `DATABASE_URL` (see `.env.example`). The
+CI runs `check`, `test:integration` and `build`, with PostgreSQL as a service container, and
+`test:e2e` in a separate job. api and worker require `DATABASE_URL` (see `.env.example`). The
 Prisma schema and migrations live in `packages/core/prisma/`; `pnpm install` generates the client.
 api and worker run TypeScript directly on Node 24, with no build step.
 
@@ -40,7 +41,7 @@ On a research instance, `FLAG_ODDS_INGESTION=true` enables the odds worker after
 schema is applied. Start it with `pnpm --filter @smart-bet/worker start` and `DATABASE_URL` in the
 environment. When enabling the flag in Compose, also set `WORKER_MEM_LIMIT=256m`. The worker queues
 the last 12 months on startup and refreshes nearby dates hourly.
-See [ADR-010](docs/adr/010-odds-ingestion-pilot.md) for coverage and data semantics.
+See [ADR-011](docs/adr/011-odds-ingestion-pilot.md) for coverage and data semantics.
 
 ## Working with agents
 

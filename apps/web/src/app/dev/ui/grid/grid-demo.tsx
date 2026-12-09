@@ -215,11 +215,7 @@ function DemoGrid({
       firstPage();
     },
     ...(density === undefined ? {} : { density }),
-    ...(height === undefined
-      ? {}
-      : virtualize
-        ? { virtualize: true as const, height }
-        : { height }),
+    ...sizing(height, virtualize),
   };
   return paged ? (
     <DataGrid
@@ -334,4 +330,10 @@ export function GridDemo({ mode }: { mode: GridDemoMode }) {
       {big}
     </div>
   );
+}
+
+/** A height caps the grid; only a capped grid can render just the rows in view. */
+function sizing(height: number | undefined, virtualize: boolean) {
+  if (height === undefined) return {};
+  return virtualize ? { virtualize: true as const, height } : { height };
 }

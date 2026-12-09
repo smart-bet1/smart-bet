@@ -36,39 +36,43 @@ function marketDefinition(
   if (line) return { market: "totals", line, selections: { Ovr: "over", Und: "under" } };
 }
 
-function readQuotes(html: string): Quote[] {
-  const quotes: Quote[] = [];
-  for (const table of html.matchAll(/<table class="odds">([\s\S]*?)<\/table>/g)) {
-    const body = table[1] ?? "";
-    const headings = Array.from(body.matchAll(/<th(?:\s[^>]*)?>([\s\S]*?)<\/th>/g), (cell) =>
-      cellText(cell[1] ?? ""),
-    );
-    const definition = marketDefinition(headings[0] ?? "");
-    if (!definition) continue;
-    const row = Array.from(body.matchAll(/<tr>([\s\S]*?)<\/tr>/g), (match) => match[1] ?? "").find(
-      (match) => />Coefficient<\/span>/.test(match),
-    );
-    if (!row) throw new Error(`Missing coefficient row for ${headings[0]}`);
-    const values = Array.from(row.matchAll(/<td class="odd\b[^>]*>([\s\S]*?)<\/td>/g), (cell) =>
-      cellText(cell[1] ?? ""),
-    );
-    // Totals and BTTS put an empty cell between the coefficient label and the prices.
-    if (values.length === headings.length && values[0] === "") values.shift();
-    if (values.length !== headings.length - 1)
-      throw new Error(`Invalid coefficient columns for ${headings[0]}`);
-    for (const [index, raw] of values.entries()) {
-      const selection = definition.selections[headings[index + 1] ?? ""];
-      if (!selection) throw new Error(`Unknown selection for ${headings[0]}`);
-      if (raw === "" || raw === "-") continue;
-      quotes.push({
+function readQuoteTable(body: string): Quote[] {
+  const headings = Array.from(body.matchAll(/<th(?:\s[^>]*)?>([\s\S]*?)<\/th>/g), (cell) =>
+    cellText(cell[1] ?? ""),
+  );
+  const title = headings[0] ?? "";
+  const definition = marketDefinition(title);
+  if (!definition) return [];
+  const row = Array.from(body.matchAll(/<tr>([\s\S]*?)<\/tr>/g), (match) => match[1] ?? "").find(
+    (match) => />Coefficient<\/span>/.test(match),
+  );
+  if (!row) throw new Error(`Missing coefficient row for ${title}`);
+  const values = Array.from(row.matchAll(/<td class="odd\b[^>]*>([\s\S]*?)<\/td>/g), (cell) =>
+    cellText(cell[1] ?? ""),
+  );
+  // Totals and BTTS put an empty cell between the coefficient label and the prices.
+  if (values.length === headings.length && values[0] === "") values.shift();
+  if (values.length !== headings.length - 1)
+    throw new Error(`Invalid coefficient columns for ${title}`);
+  return values.flatMap((raw, index) => {
+    const selection = definition.selections[headings[index + 1] ?? ""];
+    if (!selection) throw new Error(`Unknown selection for ${title}`);
+    if (raw === "" || raw === "-") return [];
+    return [
+      {
         market: definition.market,
         line: definition.line,
         selection,
         price: priceSchema.parse(raw),
-      });
-    }
-  }
-  return quotes;
+      },
+    ];
+  });
+}
+
+function readQuotes(html: string): Quote[] {
+  return Array.from(html.matchAll(/<table class="odds">([\s\S]*?)<\/table>/g), ([, body]) =>
+    readQuoteTable(body ?? ""),
+  ).flat();
 }
 
 function kickoffTime(date: string, localTime: string | undefined, zone: string): Date | null {

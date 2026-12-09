@@ -14,8 +14,7 @@ export function errorKeyByCode<K extends string>(byCode: Readonly<Record<string,
     if (status === 0 || status >= 500) return "unavailable";
     if (status === 401) return "signedOut";
     if (status === 403) return "forbidden";
-    const code =
-      typeof body === "object" && body !== null && "code" in body ? String(body.code) : undefined;
+    const code = codeOf(body);
     const known = code === undefined ? undefined : byCode[code];
     if (known) return known;
     // A 404 without a known code: the accounts flag is off, so the API hides the routes.
@@ -23,3 +22,7 @@ export function errorKeyByCode<K extends string>(byCode: Readonly<Record<string,
     return "unexpected";
   };
 }
+
+/** The `code` of an error answer, when it has one. */
+const codeOf = (body: unknown): string | undefined =>
+  typeof body === "object" && body !== null && "code" in body ? String(body.code) : undefined;

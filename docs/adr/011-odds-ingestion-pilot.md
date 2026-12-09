@@ -1,4 +1,4 @@
-# ADR-010: PostgreSQL worker for the odds ingestion pilot
+# ADR-011: PostgreSQL worker for the odds ingestion pilot
 
 **Status:** Proposed
 **Date:** 2026-12-08

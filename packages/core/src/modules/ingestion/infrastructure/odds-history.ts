@@ -59,39 +59,39 @@ export function readOddsHistoryCalendar(html: string, date: string) {
   return [...rows.values()];
 }
 
+type ClosingMarket = (typeof markets)[number];
+
+function readClosingRow(row: string, market: ClosingMarket): Quote[] {
+  const heading = /<th[^>]*>([^<]+)<\/th>/.exec(row)?.[1] ?? "";
+  const rawLine = cellText(heading).replace("−", "-");
+  if (market.market !== "1x2" && !/^[+-]?\d+(?:\.\d+)?$/.test(rawLine))
+    throw new Error(`Invalid Odds History line for ${market.market}`);
+  const line = rawLine ? String(Number(rawLine)) : "";
+  const cells = [...row.matchAll(/<td\b[^>]*>(.*?)<\/td>/gs)];
+  if (cells.length !== market.selections.length)
+    throw new Error(`Invalid Odds History columns for ${market.market}`);
+  return market.selections.flatMap((selection, index) => {
+    const closingCell = (cells[index]?.[1] ?? "").split('<div class="op">')[0] ?? "";
+    const price = closingQuote(closingCell.replace(/<span\b[^>]*>.*?<\/span>/gs, ""));
+    return price ? [{ market: market.market, line, selection, price }] : [];
+  });
+}
+
 export function readOddsHistoryQuotes(html: string, fixture: FixtureObservation): Quote[] {
   if (!html.includes(`rel="canonical" href="${fixture.sourceUrl}"`))
     throw new Error(`Odds History fixture mismatch: ${fixture.externalId}`);
   const tables = html.split("<h2>Closing odds</h2>")[1] ?? "";
   const quotes: Quote[] = [];
-  const parsed = new Set<Quote["market"]>();
+  let foundTable = false;
   for (const [, heading, body] of tables.matchAll(/<h3>(.*?)<\/h3>.*?<tbody>(.*?)<\/tbody>/gs)) {
     const market = markets.find((value) => heading?.startsWith(value.heading));
     if (!market || !body) continue;
-    parsed.add(market.market);
+    foundTable = true;
     for (const [, row] of body.matchAll(/<tr\b[^>]*>(.*?)<\/tr>/gs)) {
-      const line = /<th[^>]*>([^<]+)<\/th>/.exec(row ?? "")?.[1] ?? "";
-      const normalizedLine = cellText(line).replace("−", "-");
-      if (market.market !== "1x2" && !/^[+-]?\d+(?:\.\d+)?$/.test(normalizedLine))
-        throw new Error(`Invalid Odds History line for ${market.market}`);
-      const cells = [...(row ?? "").matchAll(/<td\b[^>]*>(.*?)<\/td>/gs)];
-      if (cells.length !== market.selections.length)
-        throw new Error(`Invalid Odds History columns for ${market.market}`);
-      for (const [index, selection] of market.selections.entries()) {
-        const closingCell = (cells[index]?.[1] ?? "").split('<div class="op">')[0] ?? "";
-        const price = closingQuote(closingCell.replace(/<span\b[^>]*>.*?<\/span>/gs, ""));
-        if (price)
-          quotes.push({
-            market: market.market,
-            line: normalizedLine ? String(Number(normalizedLine)) : "",
-            selection,
-            price,
-          });
-      }
+      quotes.push(...readClosingRow(row ?? "", market));
     }
   }
-  if (parsed.size === 0)
-    throw new Error(`Odds History closing tables missing: ${fixture.externalId}`);
+  if (!foundTable) throw new Error(`Odds History closing tables missing: ${fixture.externalId}`);
   return quotes;
 }
 

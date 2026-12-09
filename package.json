@@ -10,7 +10,7 @@
     "dev": "turbo run dev",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck && tsc -p tsconfig.json",
-    "lint": "biome ci .",
+    "lint": "biome ci --error-on-warnings .",
     "format": "biome check --write .",
     "test": "vitest run --project '!integration'",
     "test:integration": "vitest run --project integration",
@@ -24,7 +24,8 @@
     "check:docs": "node scripts/check-docs.mjs",
     "check:colors": "node scripts/check-colors.mjs",
     "check:pr-size": "node scripts/check-pr-size.mjs",
-    "check": "pnpm check:agents && pnpm check:docs && pnpm check:colors"
+    "check:repo": "pnpm check:agents && pnpm check:docs && pnpm check:colors",
+    "check": "pnpm check:repo && pnpm lint && pnpm typecheck && pnpm boundaries && pnpm test"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",

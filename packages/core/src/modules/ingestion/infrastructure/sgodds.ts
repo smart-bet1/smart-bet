@@ -45,6 +45,33 @@ function archiveDate(label: string): string {
   );
 }
 
+function readFixtureRow(row: string, date: string): FixtureObservation {
+  const link =
+    /<a href="(https:\/\/sgodds\.com\/football\/results-past-odds\/[a-z\d-]+-(\d+))"[^>]*>(.*?)<\/a>/is.exec(
+      row,
+    );
+  const names = /^(\S.*?) vs (\S.*)$/.exec(cellText(link?.[3] ?? ""));
+  const score =
+    /<div class="col-4 col-sm-2"><div class="row"><div class="col py-1">[^<]*<\/div><div class="col py-1">([^<]*)<\/div>/.exec(
+      row,
+    )?.[1];
+  if (!link?.[1] || !link[2] || !names?.[1] || !names[2] || score === undefined)
+    throw new Error(`Unparsed Sgodds Premier League fixture on ${date}`);
+  return {
+    externalId: link[2],
+    sourceUrl: link[1],
+    competition,
+    fixtureDate: date,
+    kickoffAt: null,
+    homeTeam: names[1],
+    awayTeam: names[2],
+    score: /^\d+-\d+$/.test(score) ? scoreSchema.parse(score) : null,
+    bookmaker: "singapore-pools",
+    quotePhase: "closing",
+    quotes: [],
+  };
+}
+
 export function readSgoddsCalendar(html: string, date: string) {
   const dates: string[] = [];
   const fixtures: FixtureObservation[] = [];
@@ -56,30 +83,7 @@ export function readSgoddsCalendar(html: string, date: string) {
     const rows = (sections[index + 1] ?? "").split('<div class="row border-bottom m-0">');
     for (const row of rows) {
       if (!row.startsWith('<div class="col-sm-2 py-1">English Premier</div>')) continue;
-      const link =
-        /<a href="(https:\/\/sgodds\.com\/football\/results-past-odds\/[a-z\d-]+-(\d+))"[^>]*>(.*?)<\/a>/is.exec(
-          row,
-        );
-      const names = /^(\S.*?) vs (\S.*)$/.exec(cellText(link?.[3] ?? ""));
-      const score =
-        /<div class="col-4 col-sm-2"><div class="row"><div class="col py-1">[^<]*<\/div><div class="col py-1">([^<]*)<\/div>/.exec(
-          row,
-        )?.[1];
-      if (!link?.[1] || !link[2] || !names?.[1] || !names[2] || score === undefined)
-        throw new Error(`Unparsed Sgodds Premier League fixture on ${date}`);
-      fixtures.push({
-        externalId: link[2],
-        sourceUrl: link[1],
-        competition,
-        fixtureDate: date,
-        kickoffAt: null,
-        homeTeam: names[1],
-        awayTeam: names[2],
-        score: /^\d+-\d+$/.test(score) ? scoreSchema.parse(score) : null,
-        bookmaker: "singapore-pools",
-        quotePhase: "closing",
-        quotes: [],
-      });
+      fixtures.push(readFixtureRow(row, date));
     }
   }
   if (dates.length === 0) throw new Error("Sgodds archive dates missing");
@@ -109,6 +113,43 @@ function selectionFor(label: string, fixture: FixtureObservation): string {
   return selection;
 }
 
+function readHandicapLine(labels: string[], homeTeam: string): string {
+  const line = labels.find((label) => label.startsWith(`${homeTeam} `))?.slice(homeTeam.length + 1);
+  if (!line || !/^[+-]\d+(?:\.\d+)?$/.test(line)) throw new Error("Invalid Sgodds handicap line");
+  return String(Number(line));
+}
+
+function matchingTotal(label: string, line: string): string {
+  if (label === `Over ${line}`) return "over";
+  if (label === `Under ${line}`) return "under";
+  throw new Error(`Unknown Sgodds total selection: ${label}`);
+}
+
+function readMarketQuotes(heading: string, section: string, fixture: FixtureObservation): Quote[] {
+  const total = /^(Halftime )?Total Goals Over\/Under (\d+(?:\.\d+)?)$/.exec(heading);
+  let market = markets.get(heading);
+  if (total) market = total[1] ? "first_half_totals" : "totals";
+  if (!market) return [];
+  const options = section.split(
+    /<div class="col-4 border-right table-active py-1 text-center">((?:(?!<\/div>)[\s\S])*)<\/div>/g,
+  );
+  const labels = options.filter((_, position) => position % 2 === 1).map(cellText);
+  if (labels.length === 0) throw new Error(`Missing Sgodds closing quotes for ${heading}`);
+  const line =
+    market === "handicap" ? readHandicapLine(labels, fixture.homeTeam) : (total?.[2] ?? "");
+  return labels.flatMap((label, index) => {
+    const row = options[index * 2 + 2] ?? "";
+    const close = /<div class="col-2 font-weight-bold py-1[^"]*">([^<]*)<\/div>/.exec(row)?.[1];
+    if (close === undefined)
+      throw new Error(`Missing Sgodds closing price for ${heading}: ${label}`);
+    const price = closingQuote(close);
+    if (!price) return [];
+    const team = market === "handicap" ? label.replace(/ [+-]\d+(?:\.\d+)?$/, "") : label;
+    const selection = total ? matchingTotal(label, line) : selectionFor(team, fixture);
+    return [{ market, line, selection, price }];
+  });
+}
+
 export function readSgoddsQuotes(html: string, fixture: FixtureObservation): Quote[] {
   const title = /<h1 class="mt-1">(.*?)<small class="text-muted">\(([^<]+)\)<\/small><\/h1>/s.exec(
     html,
@@ -124,45 +165,17 @@ export function readSgoddsQuotes(html: string, fixture: FixtureObservation): Quo
   const sections = html.split(/<div class="col border font-weight-bold py-1">(.*?)<\/div>/gs);
   for (let index = 1; index < sections.length; index += 2) {
     const heading = cellText(sections[index] ?? "").replace(/^\d+\s*\|\s*/, "");
-    const total = /^(Halftime )?Total Goals Over\/Under (\d+(?:\.\d+)?)$/.exec(heading);
-    const market = total ? (total[1] ? "first_half_totals" : "totals") : markets.get(heading);
-    if (!market) continue;
-    const options = (sections[index + 1] ?? "").split(
-      /<div class="col-4 border-right table-active py-1 text-center">((?:(?!<\/div>)[\s\S])*)<\/div>/g,
-    );
-    const labels = options.filter((_, position) => position % 2 === 1).map(cellText);
-    if (labels.length === 0) throw new Error(`Missing Sgodds closing quotes for ${heading}`);
-    const handicapLine =
-      market === "handicap"
-        ? labels
-            .find((label) => label.startsWith(`${fixture.homeTeam} `))
-            ?.slice(fixture.homeTeam.length + 1)
-        : undefined;
-    if (market === "handicap" && (!handicapLine || !/^[+-]\d+(?:\.\d+)?$/.test(handicapLine)))
-      throw new Error("Invalid Sgodds handicap line");
-    for (const [rowIndex, label] of labels.entries()) {
-      const row = options[rowIndex * 2 + 2] ?? "";
-      const close = /<div class="col-2 font-weight-bold py-1[^"]*">([^<]*)<\/div>/.exec(row)?.[1];
-      if (close === undefined)
-        throw new Error(`Missing Sgodds closing price for ${heading}: ${label}`);
-      const price = closingQuote(close);
-      if (!price) continue;
-      if (total && label !== `Over ${total[2]}` && label !== `Under ${total[2]}`)
-        throw new Error(`Unknown Sgodds total selection: ${label}`);
-      const team = handicapLine ? label.replace(/ [+-]\d+(?:\.\d+)?$/, "") : label;
-      const selection = total ? label.split(" ")[0]?.toLowerCase() : selectionFor(team, fixture);
-      if (!selection) throw new Error("Missing Sgodds selection");
-      quotes.push({
-        market,
-        line: total?.[2] ?? (handicapLine ? String(Number(handicapLine)) : ""),
-        selection,
-        price,
-      });
-    }
+    quotes.push(...readMarketQuotes(heading, sections[index + 1] ?? "", fixture));
   }
   if (!quotes.some((quote) => quote.market === "1x2"))
     throw new Error(`Sgodds closing match prices missing: ${fixture.externalId}`);
   return quotes;
+}
+
+function nextPage(page: ReturnType<typeof readSgoddsCalendar>, date: string): string | undefined {
+  if (page.oldest < date) return;
+  if (!page.next && page.oldest > date) throw new Error(`Sgodds archive does not reach ${date}`);
+  return page.next;
 }
 
 export function createSgoddsProvider(fetchPage: typeof fetch = fetch): OddsProvider {
@@ -176,8 +189,8 @@ export function createSgoddsProvider(fetchPage: typeof fetch = fetch): OddsProvi
       while (url) {
         if (pages.has(url)) throw new Error("Sgodds archive pagination loop");
         pages.add(url);
-        const { fixtures, oldest, next } = readSgoddsCalendar(await get(url, signal), date);
-        for (const fixture of fixtures) {
+        const page = readSgoddsCalendar(await get(url, signal), date);
+        for (const fixture of page.fixtures) {
           if (seen.has(fixture.externalId)) continue;
           seen.add(fixture.externalId);
           const quotes = await get(fixture.sourceUrl, signal).then((html) =>
@@ -185,9 +198,7 @@ export function createSgoddsProvider(fetchPage: typeof fetch = fetch): OddsProvi
           );
           yield { ...fixture, quotes };
         }
-        if (oldest < date) return;
-        if (!next && oldest > date) throw new Error(`Sgodds archive does not reach ${date}`);
-        url = next;
+        url = nextPage(page, date);
       }
     },
   };

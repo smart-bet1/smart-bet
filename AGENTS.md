@@ -78,18 +78,22 @@ scripts and checkers rather than in prose.
   read the docs for that version — Context7 MCP (`.mcp.json`) or the `llms.txt` links in ADR-002 —
   before using an API you are unsure of. Version bumps follow the `dependency-upgrade` skill.
 - Routine commands live in the root `package.json` and workspace `package.json` files. Pick the
-  smallest check that proves the claim; `pnpm check` is the current full gate.
+  smallest check that proves the claim. `pnpm check` is the local gate: repo checkers
+  (`check:repo`), lint, typecheck, boundaries and unit tests. CI also runs `pnpm test:integration`
+  (needs `pnpm db:up` locally), `pnpm build` and `pnpm test:e2e`; run them when the change can
+  affect them.
 
 ## Architecture
 
 `docs/adr/003-architecture-principles.md`, as amended by
 `docs/adr/004-platform-code-and-flag-delivery.md`, `docs/adr/005-accounts-and-sessions.md`,
 `docs/adr/006-access-expiry-and-entitlements.md` and `docs/adr/007-admin-app.md`, with ADR-005
-further amended by `docs/adr/008-blocked-accounts-and-last-sign-in.md` and
-`docs/adr/009-email-provider.md`, governs code structure: where modules and platform code live,
-layers, analytics correctness (`asOf`), jobs, API, AI, frontend, the admin app, feature flags,
-accounts, access expiry, blocked accounts, email. Read them all before
-adding a module, a job, an endpoint, a flag, a frontend page or analytics code.
+further amended by `docs/adr/008-blocked-accounts-and-last-sign-in.md`,
+`docs/adr/009-email-provider.md` and `docs/adr/010-session-reads-not-rate-limited.md`, governs
+code structure: where modules and platform code live, layers, analytics correctness (`asOf`),
+jobs, API, AI, frontend, the admin app, feature flags, accounts, access expiry, blocked accounts,
+email, session reads. Read them all before adding a module, a job, an endpoint, a flag, a
+frontend page or analytics code.
 
 An ADR is binding for new code unless it is Deprecated or Superseded; read an amended ADR with
 the ADRs that amend it (`docs/adr/TEMPLATE.md`, "Status and lifecycle").
@@ -128,6 +132,8 @@ upgrade makes it wrong. Until scoped files exist, rules go here:
   input (e.g. an unknown time zone) to the console and returns a fallback string.
 - next-intl `dateTime`: always pass a `timeZone`, not rely on the request config — without one it
   falls back to the server's time zone.
+- Biome 2.6 lint: run `biome ci --error-on-warnings` (`pnpm lint`), not plain `biome ci` —
+  recommended rules such as `noUnusedImports` and `noExplicitAny` are warnings, which exit 0.
 - Biome GritQL plugins: use non-capturing groups `(?:…)` in regex patterns, not `(…)` — a
   capturing group binds a Grit variable and the plugin errors on every file.
 - Prisma 7: use the `prisma-client` generator with `moduleFormat = "esm"` and
@@ -144,6 +150,9 @@ upgrade makes it wrong. Until scoped files exist, rules go here:
   `redact` paths — paths are fixed-depth and case-sensitive, so `user.Email` slips through.
 - Better Auth 1.7 `rateLimit`: set `enabled: true` and `storage: "database"` explicitly, not
   rely on the defaults — it is off outside production and kept in process memory.
+- Better Auth 1.7 `rateLimit`: turn it off for `/get-session` with `customRules` (`false`), not
+  leave it on the general rule — every page render then counts against one per-IP row, and users
+  behind one NAT hit 429.
 - Better Auth 1.7 client IP: set `advanced.ipAddress.ipAddressHeaders` to the one header web and
   admin set (`FORWARDED_CLIENT_IP_HEADER`), not the default `x-forwarded-for` — a proxy that
   appends to it leaves several entries, which resolve to no IP, and every client shares one bucket.

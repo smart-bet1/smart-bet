@@ -97,7 +97,7 @@ Present a summary table:
 If there are actionable items:
 
 1. Work in the worktree that has the PR's branch checked out — git refuses a second worktree for a branch already checked out — or, when none has it, create one under `.worktrees/`. Never switch branches in the primary checkout.
-2. Fix the actionable items. Ask the user first only when a fix would change the PR's scope or contradicts the issue.
+2. Fix the actionable items. Ask the user first only when a fix would change the PR's scope or contradicts the issue. When a review comment shows a kind of mistake that recurs or that `code-reviewer` missed, add the prevention in the same fix, as `linear-dev-flow` ("Verify") describes.
 3. Make the fixes, then stage tracked files only (no `git add -A`) and commit with a Conventional Commits message (`type(scope): subject`) — the `type` and `scope` reflect what actually changed:
 
 ```bash
