@@ -10,8 +10,9 @@ const script = join(dirname(fileURLToPath(import.meta.url)), "check-lint-infos.m
 let dir: string | undefined;
 
 function check(source: string) {
-  // Outside the repo, so Biome lints it with its defaults: the recommended rules.
+  // Outside the repo, with its own config, so Biome lints it with the recommended rules only.
   dir = mkdtempSync(join(tmpdir(), "check-lint-infos-"));
+  writeFileSync(join(dir, "biome.json"), "{}");
   writeFileSync(join(dir, "probe.ts"), source);
   const result = spawnSync(process.execPath, [script, "probe.ts"], { cwd: dir, encoding: "utf8" });
   return { status: result.status, output: result.stdout + result.stderr };
