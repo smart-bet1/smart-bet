@@ -1,6 +1,7 @@
 # ADR-002: Technology stack
 
-**Status:** Accepted, amended by [ADR-004](004-platform-code-and-flag-delivery.md);
+**Status:** Accepted, amended by [ADR-004](004-platform-code-and-flag-delivery.md),
+[ADR-011](011-odds-collector-ingestion.md);
 [ADR-009](009-email-provider.md) records the email provider that "Not Decided Here" left open
 **Date:** 2026-12-06 (proposed 2026-12-05)
 **Deciders:** Artsiom, Klim, Oleh (Smart Bet team)
