@@ -111,6 +111,16 @@ describe("toCapture", () => {
     expect(dropped).toEqual([expect.objectContaining({ captureId: 5n, reason })]);
   });
 
+  it("drops a price of a market it does not take before checking the price itself", () => {
+    const { capture, dropped } = imported(primatips, [
+      price("1x2", "", "home"),
+      price("corners", "9.5", "over", "1.0000"),
+      price("corners", "9.5", "under", "bad"),
+    ]);
+    expect(capture.prices).toHaveLength(1);
+    expect(dropped).toHaveLength(2);
+  });
+
   it.each([
     ["no kickoff", { ...row, kickoff_at: null }, odds, false, undefined],
     [

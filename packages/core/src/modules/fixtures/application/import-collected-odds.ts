@@ -49,6 +49,8 @@ export type RejectedCapture = {
   retryable: boolean;
   /** "error" when someone has to look at it. */
   level?: "error";
+  /** Groups retryable rejections in the run's log beside their reason, e.g. the competition. */
+  group?: string;
   issues?: unknown;
 };
 
@@ -142,6 +144,34 @@ function logRejected(log: Logger, rejected: RejectedCapture) {
   else log.warn(line, "collected capture rejected");
 }
 
+const SAMPLE_SIZE = 5;
+
+/**
+ * Retryable rejections come back every run, so the run logs one line per reason and group, with
+ * a count and a few capture IDs; the import log keeps a row for each capture.
+ */
+function logRetryable(log: Logger, rejected: RejectedCapture[]) {
+  const groups = new Map<string, RejectedCapture[]>();
+  for (const capture of rejected) {
+    const key = `${capture.reason}\u0000${capture.group ?? ""}`;
+    const list = groups.get(key);
+    if (list) list.push(capture);
+    else groups.set(key, [capture]);
+  }
+  for (const captures of groups.values()) {
+    const [first] = captures as [RejectedCapture, ...RejectedCapture[]];
+    const line = {
+      reason: first.reason,
+      group: first.group,
+      count: captures.length,
+      sampleCaptureIds: captures.slice(0, SAMPLE_SIZE).map((c) => String(c.captureId)),
+      issues: first.issues,
+    };
+    if (captures.some((c) => c.level === "error")) log.error(line, "collected captures held back");
+    else log.warn(line, "collected captures held back");
+  }
+}
+
 /**
  * Imports every capture not handled yet, batch by batch. Safe to run again or concurrently: the
  * store skips records it already has.
@@ -161,13 +191,16 @@ export async function importCollectedOdds(deps: ImportCollectedOddsDeps): Promis
 
   // The import log, not a high-water mark, says what is done; the cursor only moves this run past
   // captures it has read, retryable rejections included.
+  const retryable: RejectedCapture[] = [];
   let after = 0n;
   for (;;) {
     const batch = await source.read(after, batchSize);
     if (batch.lastCaptureId === null) break;
     const saved = await store.save(batch.captures.map(toRecords), batch.rejected, now());
     const rejected = [...batch.rejected, ...saved.rejected];
-    for (const capture of rejected) logRejected(log, capture);
+    for (const capture of rejected)
+      if (capture.retryable) retryable.push(capture);
+      else logRejected(log, capture);
     for (const { captureId, reason, issues } of batch.dropped)
       log.warn({ captureId: String(captureId), reason, issues }, "collected price dropped");
     for (const name of saved.created.championships) log.info({ name }, "championship created");
@@ -181,5 +214,6 @@ export async function importCollectedOdds(deps: ImportCollectedOddsDeps): Promis
     summary.teams += saved.created.teams.length;
     after = batch.lastCaptureId;
   }
+  logRetryable(log, retryable);
   return summary;
 }

@@ -57,7 +57,7 @@ describe("importCollectedOdds", () => {
     const batches: Record<string, CaptureBatch> = {
       "0": {
         captures: [capture(6n, kickoff), capture(8n, kickoff)],
-        rejected: [readerRejection],
+        rejected: [readerRejection, { captureId: 7n, reason: "no kickoff", retryable: false }],
         dropped: [{ captureId: 8n, reason: "unknown market", issues: { market: "corners" } }],
         lastCaptureId: 9n,
       },
@@ -83,6 +83,7 @@ describe("importCollectedOdds", () => {
             results: 1,
             rejected: [
               { captureId: 6n, reason: "kickoff move refused", retryable: true, level: "error" },
+              { captureId: 10n, reason: "kickoff move refused", retryable: true, level: "error" },
             ],
             created: { championships: ["league"], teams: ["Home", "Away"] },
           };
@@ -94,10 +95,10 @@ describe("importCollectedOdds", () => {
 
     expect(reads).toEqual([0n, 9n]);
     expect(saved).toHaveLength(1);
-    expect(saved[0]?.[1]).toEqual([readerRejection]);
+    expect(saved[0]?.[1]).toContainEqual(readerRejection);
     expect(summary).toEqual({
-      captures: 1,
-      rejected: 2,
+      captures: 0,
+      rejected: 4,
       fixtures: 1,
       prices: 1,
       results: 1,
@@ -105,12 +106,23 @@ describe("importCollectedOdds", () => {
       teams: 2,
     });
     const lines = records();
+    // A final rejection gets its own line; retryable ones, which recur every run, one per reason.
     expect(lines).toContainEqual(
-      expect.objectContaining({ level: "warn", captureId: "9", reason: "no kickoff" }),
+      expect.objectContaining({ level: "warn", captureId: "7", reason: "no kickoff" }),
     );
     expect(lines).toContainEqual(
-      expect.objectContaining({ level: "error", captureId: "6", reason: "kickoff move refused" }),
+      expect.objectContaining({
+        level: "error",
+        msg: "collected captures held back",
+        reason: "kickoff move refused",
+        count: 2,
+        sampleCaptureIds: ["6", "10"],
+      }),
     );
+    expect(lines).toContainEqual(
+      expect.objectContaining({ level: "warn", reason: "no kickoff", count: 1 }),
+    );
+    expect(lines.filter((line) => line.captureId === "6")).toEqual([]);
     expect(lines).toContainEqual(
       expect.objectContaining({ name: "league", msg: "championship created" }),
     );

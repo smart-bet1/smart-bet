@@ -315,9 +315,10 @@ describe("importing from the ingestion service", () => {
     expect(records()).toContainEqual(
       expect.objectContaining({
         level: "error",
-        captureId: String(moved),
+        msg: "collected captures held back",
         reason: "kickoff move refused: a result was received by the new kickoff",
-        retryable: true,
+        count: 1,
+        sampleCaptureIds: [String(moved)],
         issues: {
           fixtureId: played.id,
           kickoffAt: KICKOFF.toISOString(),
@@ -366,10 +367,11 @@ describe("importing from the ingestion service", () => {
         prices: 1,
       });
       expect(records()).toContainEqual(
-        expect.objectContaining({ captureId: String(live), reason: "unsupported quote phase" }),
-      );
-      expect(records()).toContainEqual(
-        expect.objectContaining({ level: "error", captureId: String(live), retryable: true }),
+        expect.objectContaining({
+          level: "error",
+          reason: "unsupported quote phase",
+          sampleCaptureIds: [String(live)],
+        }),
       );
       // Schema drift: read again on every run until the import is extended.
       expect(await importOdds(log)).toMatchObject({ captures: 0, rejected: 1 });
@@ -414,9 +416,9 @@ describe("importing from the ingestion service", () => {
     expect(await importOdds(log)).toMatchObject({ captures: 0, rejected: 1 });
     expect(records()).toContainEqual(
       expect.objectContaining({
-        captureId: String(closing),
+        level: "warn",
         reason: "no provider capture with a kickoff for the fixture",
-        retryable: true,
+        sampleCaptureIds: [String(closing)],
       }),
     );
 

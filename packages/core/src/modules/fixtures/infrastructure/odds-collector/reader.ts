@@ -76,9 +76,10 @@ const oddsRow = z.object({
   market: z.string().min(1),
   line: z.string(),
   selection: z.string().min(1),
-  // numeric(9,4) as text: exactly four decimals, kept exact, never a JS number.
-  price: z.string().regex(/^\d{1,5}\.\d{4}$/),
+  // numeric(9,4) as text, kept exact, never a JS number; readPrices checks its format.
+  price: z.string(),
 });
+const PRICE_FORMAT = /^\d{1,5}\.\d{4}$/;
 
 const identityRow = z.object({
   fixture_id: z.string(),
@@ -154,7 +155,9 @@ export async function readOdds(db: Db, captureIds: readonly bigint[]) {
   const byCapture = new Map<bigint, unknown[]>();
   for (const row of rows) {
     const id = (row as { capture_id: bigint }).capture_id;
-    byCapture.set(id, [...(byCapture.get(id) ?? []), row]);
+    const list = byCapture.get(id);
+    if (list) list.push(row);
+    else byCapture.set(id, [row]);
   }
   return byCapture;
 }
@@ -165,20 +168,24 @@ export async function readOdds(db: Db, captureIds: readonly bigint[]) {
  * fixture left without one gets a retryable rejection.
  */
 async function readIdentities(db: Db, fixtureIds: readonly string[]) {
+  // Only pages on the provider's own host give a fixture's identity.
+  const hosts = Object.keys(HOSTS);
+  const hostSources = hosts.map((host) => HOSTS[host]?.source);
   const rows = await db.$queryRaw<unknown[]>`
-    SELECT c.fixture_id::text AS fixture_id, f.provider, c.source_url, c.competition,
-           c.home_team, c.away_team, c.kickoff_at
+    SELECT DISTINCT ON (c.fixture_id) c.fixture_id::text AS fixture_id, f.provider,
+           c.source_url, c.competition, c.home_team, c.away_team, c.kickoff_at
     FROM odds_collector.fixture_capture c
     JOIN odds_collector.fixture f ON f.id = c.fixture_id
+    JOIN unnest(${hosts}::text[], ${hostSources}::text[]) AS h(host, source)
+      ON h.source = f.provider
+      AND substring(c.source_url from '^https?://(?:www\.)?([^/:?#]+)') = h.host
     WHERE c.kickoff_at IS NOT NULL AND c.fixture_id = ANY(${fixtureIds}::uuid[])
-    ORDER BY c.received_at DESC, c.id DESC`;
+    ORDER BY c.fixture_id, c.received_at DESC, c.id DESC`;
   const identities = new Map<string, Identity>();
   for (const value of rows) {
     const parsed = identityRow.safeParse(value);
     if (!parsed.success) continue;
     const row = parsed.data;
-    if (identities.has(row.fixture_id)) continue;
-    if (captureSource(row.source_url)?.source !== row.provider) continue;
     identities.set(row.fixture_id, {
       nameSource: row.provider,
       championship: row.competition,
@@ -261,18 +268,17 @@ function readPrices(
     const parsed = oddsRow.safeParse(value);
     if (!parsed.success)
       return schemaDrift("invalid price row", z.flattenError(parsed.error).fieldErrors);
-    if (!isAboveOne(parsed.data.price))
-      return {
-        reason: "price not above 1",
-        retryable: false,
-        issues: { price: parsed.data.price },
-      };
+    // Which prices are taken is decided first, so a bad price in a dropped market is harmless.
     const price = readPrice(parsed.data);
     if ("drop" in price) {
       const { market, line, selection } = parsed.data;
       dropped.push({ captureId, reason: price.drop, issues: { market, line, outcome: selection } });
       continue;
     }
+    if (!PRICE_FORMAT.test(price.price))
+      return schemaDrift("invalid price row", { price: price.price });
+    if (!isAboveOne(price.price))
+      return { reason: "price not above 1", retryable: false, issues: { price: price.price } };
     const key = `${price.market}\u0000${price.line}\u0000${price.outcome}`;
     if (seen.has(key))
       return {
@@ -303,6 +309,7 @@ function refusal(row: CaptureRow, host: Host, identity: Identity | undefined): R
         "competition not allow-listed; check its results are regular-time scores before adding",
       retryable: true,
       level: "error",
+      group: identity.championship,
       issues: { competition: identity.championship },
     };
   const apart = Math.abs(row.kickoff_at.getTime() - identity.kickoffAt.getTime());
@@ -342,7 +349,11 @@ export function toCapture(
 ): { capture: CollectedCapture; dropped: DroppedPrice[] } | RejectedCapture {
   const reject = (refused: Refusal): RejectedCapture => ({ captureId: row.id, ...refused });
   const host = captureSource(row.source_url);
-  if (host === null) return reject(schemaDrift("unknown source", { sourceUrl: row.source_url }));
+  if (host === null)
+    return reject({
+      ...schemaDrift("unknown source", { sourceUrl: row.source_url }),
+      group: URL.parse(row.source_url)?.hostname ?? row.source_url,
+    });
   const identity = identities.get(row.fixture_id);
   const refused = refusal(row, host, identity);
   if (refused !== null) return reject(refused);
