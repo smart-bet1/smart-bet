@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const notFound = vi.hoisted(() =>
   vi.fn(() => {
@@ -17,11 +17,6 @@ beforeEach(() => {
   notFound.mockClear();
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "info").mockImplementation(() => {});
-});
-
-afterEach(() => {
-  vi.restoreAllMocks();
-  vi.useRealTimers();
 });
 
 describe("hideUnlessOn", () => {
@@ -45,11 +40,14 @@ describe("hideUnlessOn", () => {
 
 describe("createFlagReader", () => {
   it("asks the API's GET /flags", async () => {
+    const { signal } = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(signal);
     const fetch = respond({});
     await createFlagReader({ apiUrl: api, fetch }).isOn("newBacktestEngine");
+    expect(timeout).toHaveBeenCalledExactlyOnceWith(2_000);
     expect(fetch).toHaveBeenCalledWith(
       new URL("/flags", api),
-      expect.objectContaining({ cache: "no-store", signal: expect.any(AbortSignal) }),
+      expect.objectContaining({ cache: "no-store", signal }),
     );
   });
 
@@ -95,16 +93,23 @@ describe("createFlagReader", () => {
   });
 
   it("gives up on an API that hangs and treats every flag as off", async () => {
-    vi.useFakeTimers();
+    const controller = new AbortController();
+    const timeout = vi.fn(() => controller.signal);
     const fetch = vi.fn(
       (_url: URL | RequestInfo, init?: RequestInit) =>
         new Promise<Response>((_resolve, reject) => {
-          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+          const signal = init?.signal;
+          signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
         }),
     );
-    const answer = createFlagReader({ apiUrl: api, fetch }).isOn("newBacktestEngine");
+    const answer = createFlagReader({ apiUrl: api, fetch, timeout }).isOn("newBacktestEngine");
 
-    await vi.advanceTimersByTimeAsync(2_000);
+    expect(timeout).toHaveBeenCalledWith(2_000);
+    expect(fetch).toHaveBeenCalledWith(
+      new URL("/flags", api),
+      expect.objectContaining({ signal: controller.signal }),
+    );
+    controller.abort(new DOMException("API timed out", "TimeoutError"));
     expect(await answer).toBe(false);
     expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("(TimeoutError, requestId "));
   });

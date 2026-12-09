@@ -10,9 +10,19 @@ const TIMEOUT_MS = 2_000;
 
 export type FlagReader = { isOn(name: string): Promise<boolean> };
 
-type ReaderDeps = { apiUrl: string; fetch?: typeof fetch; now?: () => number };
+type ReaderDeps = {
+  apiUrl: string;
+  fetch?: typeof fetch;
+  now?: () => number;
+  timeout?: (ms: number) => AbortSignal;
+};
 
-export function createFlagReader({ apiUrl, fetch: get = fetch, now = Date.now }: ReaderDeps) {
+export function createFlagReader({
+  apiUrl,
+  fetch: get = fetch,
+  now = Date.now,
+  timeout = AbortSignal.timeout,
+}: ReaderDeps) {
   // A failed load is cached too (values undefined): an unreachable API is asked, and logged, at
   // most once per TTL instead of on every request.
   let cached: { at: number; values: WebFlags | undefined } | undefined;
@@ -29,7 +39,7 @@ export function createFlagReader({ apiUrl, fetch: get = fetch, now = Date.now }:
       const res = await get(new URL("/flags", apiUrl), {
         cache: "no-store",
         headers: { "x-request-id": requestId },
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: timeout(TIMEOUT_MS),
       });
       const parsed = res.ok ? webFlagsSchema.safeParse(await res.json()) : undefined;
       if (parsed?.success) {

@@ -1,11 +1,7 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { postAuth } from "./auth-client.ts";
 
 const toError = (status: number, body: unknown) => ({ status, body });
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
 
 describe("postAuth", () => {
   it("posts JSON to the frontend's own /api/auth", async () => {

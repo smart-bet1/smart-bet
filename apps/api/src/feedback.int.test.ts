@@ -3,59 +3,27 @@ import {
   FEEDBACK_TEXT_MAX_LENGTH,
   FEEDBACK_URL_MAX_LENGTH,
   type FeedbackReport,
-  FORWARDED_CLIENT_IP_HEADER,
   feedbackPageSchema,
   feedbackReportSchema,
 } from "@smart-bet/contracts";
 import { loadConfigOrExit } from "@smart-bet/core/platform/config";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ACCESS_UNTIL, ADMIN_ORIGIN, createTestApp, NOW, WEB_ORIGIN } from "./test-access.ts";
+import {
+  ADMIN_ORIGIN,
+  createAccessFixtures,
+  createTestApp,
+  NOW,
+  WEB_ORIGIN,
+} from "./test-access.ts";
 
 const databaseUrl = loadConfigOrExit().databaseUrl;
-const { app, db, access } = createTestApp({ databaseUrl });
+const testApp = createTestApp({ databaseUrl });
+const { app, db } = testApp;
 afterAll(() => db.$disconnect());
+const { call, createSignedIn } = await createAccessFixtures(testApp, "feedback", WEB_ORIGIN);
 
-const PASSWORD = "correct horse battery";
-
-// Sign-in is rate-limited per client IP, so each sign-in speaks from its own address.
-const newIp = () => `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 250) + 1).join(".")}`;
-
-type Call = { cookie?: string; body?: unknown; method?: string; origin?: string; type?: string };
-
-const call = (
-  path: string,
-  { cookie, body, method = "POST", origin = WEB_ORIGIN, type = "application/json" }: Call = {},
-) =>
-  app.request(path, {
-    method,
-    headers: {
-      "content-type": type,
-      origin,
-      [FORWARDED_CLIENT_IP_HEADER]: newIp(),
-      ...(cookie ? { cookie } : {}),
-    },
-    ...(body === undefined ? {} : { body: typeof body === "string" ? body : JSON.stringify(body) }),
-  });
-
-const signedIn = async (role: "user" | "admin") => {
-  const email = `${randomUUID()}@example.com`;
-  const { id } = await access.createAccount({
-    email,
-    password: PASSWORD,
-    role,
-    ...(role === "user" ? { accessUntil: ACCESS_UNTIL } : {}),
-  });
-  const res = await call("/api/auth/sign-in/email", { body: { email, password: PASSWORD } });
-  expect(res.status).toBe(200);
-  const cookie = res.headers
-    .getSetCookie()
-    .map((line) => line.split(";")[0])
-    .join("; ");
-  return { id, email, cookie };
-};
-
-const user = await signedIn("user");
-const admin = await signedIn("admin");
+const user = await createSignedIn("user");
+const admin = await createSignedIn("admin");
 
 const feedback = (overrides: Record<string, unknown> = {}) => ({
   text: "Фильтр по лиге сбрасывается после обновления страницы",
@@ -150,7 +118,7 @@ describe("POST /api/feedback", () => {
   });
 
   it("accepts feedback from a user whose access has ended", async () => {
-    const expired = await signedIn("user");
+    const expired = await createSignedIn("user");
     // The test app's clock is fixed at NOW: access ending then has ended.
     await db.user.update({ where: { id: expired.id }, data: { accessUntil: NOW } });
     const me = await call("/api/me/entitlements", { method: "GET", cookie: expired.cookie });
@@ -176,7 +144,7 @@ describe("POST /api/feedback", () => {
   it("refuses a body that is not JSON", async () => {
     const res = await call("/api/feedback", {
       cookie: user.cookie,
-      type: "text/plain",
+      contentType: "text/plain",
       body: feedback(),
     });
     expect(res.status).toBe(415);
@@ -429,7 +397,7 @@ describe("changing a report's status", () => {
 
   it("refuses a change made from a stale page with 409, writing nothing", async () => {
     const id = await sent(user.cookie);
-    const other = await signedIn("admin");
+    const other = await createSignedIn("admin");
     // Another admin moves the report while the first still sees it as new.
     expect((await setStatus(id, "new", "in_progress", other.cookie)).status).toBe(200);
     const res = await setStatus(id, "new", "done");

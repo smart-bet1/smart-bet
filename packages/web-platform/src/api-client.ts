@@ -29,8 +29,8 @@ export async function apiReadHeaders(
 }
 
 /** Request options for a read made while rendering a page. */
-export const apiReadInit = () =>
-  ({ cache: "no-store", signal: AbortSignal.timeout(READ_TIMEOUT_MS) }) satisfies RequestInit;
+export const apiReadInit = (timeout: (ms: number) => AbortSignal = AbortSignal.timeout) =>
+  ({ cache: "no-store", signal: timeout(READ_TIMEOUT_MS) }) satisfies RequestInit;
 
 // biome-ignore lint/suspicious/noExplicitAny: hc's own constraint; any module's routes fit it.
 type AnyRoutes = Hono<any, any, any>;

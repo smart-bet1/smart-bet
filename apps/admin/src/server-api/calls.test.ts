@@ -1,5 +1,5 @@
 import type { ApiRequest } from "@smart-bet/web-platform";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiCalls } from "./calls.ts";
 
 const request: ApiRequest = {
@@ -32,9 +32,6 @@ const done = { ok: true as const };
 
 beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
-});
-afterEach(() => {
-  vi.restoreAllMocks();
 });
 
 describe("calling", () => {

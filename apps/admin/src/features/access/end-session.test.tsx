@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The server renderer runs no effects and keeps no state between renders: this runs each effect
 // at once, as the browser would after mounting, and records the state the component sets.
@@ -24,10 +24,6 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 beforeEach(() => {
   state.current = "pending";
   state.set.mockClear();
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
 });
 
 describe("EndSession", () => {

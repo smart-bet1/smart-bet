@@ -127,6 +127,8 @@ scoped file yet, and rules that apply to several areas, stay here:
   approval.
 - server-only: alias it to its empty entry in Vitest, not import it raw — it throws outside the
   `react-server` condition, which only Next's server build sets.
+- Vitest: inject an abort signal factory for timeout tests, not fake timers — they do not advance
+  Node's native `AbortSignal.timeout`.
 
 ## Domain Principles
 

@@ -1,4 +1,6 @@
-import { flags as flagList } from "@smart-bet/contracts";
+import { strictEqual } from "node:assert";
+import { randomUUID } from "node:crypto";
+import { FORWARDED_CLIENT_IP_HEADER, flags as flagList } from "@smart-bet/contracts";
 import { createAccess, createEntitlements, createFeedback } from "@smart-bet/core";
 import type { AuthConfig } from "@smart-bet/core/platform/config";
 import { createDb } from "@smart-bet/core/platform/db";
@@ -32,6 +34,104 @@ export const NOW = new Date("2026-12-07T12:00:00Z");
 
 /** An access-until date after NOW, for test users. */
 export const ACCESS_UNTIL = new Date("2027-01-01T00:00:00Z");
+
+export const PASSWORD = "correct horse battery";
+
+// The test database persists across runs, so account data still needs unique email addresses.
+export const newEmail = (prefix = "") => `${prefix}${randomUUID()}@example.com`;
+
+// Each file gets its own /16 because rate limit counters are shared across workers.
+const ipNamespaces = {
+  access: "172.16.",
+  admin: "172.17.",
+  audit: "172.18.",
+  entitlements: "172.19.",
+  feedback: "172.20.",
+  users: "172.21.",
+};
+
+type Call = {
+  ip?: string;
+  cookie?: string;
+  body?: unknown;
+  method?: string;
+  origin?: string | null;
+  contentType?: string | null;
+  /** What a proxy in front of the API might have appended; the API must ignore it. */
+  forwardedFor?: string;
+};
+
+const originFor = (path: string) => (path.startsWith("/api/admin/") ? ADMIN_ORIGIN : WEB_ORIGIN);
+
+export async function createAccessFixtures(
+  { app, db, access }: Pick<ReturnType<typeof createTestApp>, "app" | "db" | "access">,
+  suite: keyof typeof ipNamespaces,
+  defaultOrigin?: string | null,
+) {
+  const prefix = ipNamespaces[suite];
+  // Run only one integration invocation per test database. Each suite owns its prefix and
+  // clears that prefix so a quick rerun does not inherit the previous rate limit window.
+  await db.rateLimit.deleteMany({ where: { key: { startsWith: prefix } } });
+
+  let nextAddress = 1;
+  const newIp = () => {
+    if (nextAddress >= 65_535) throw new Error(`Test IPv4 range exhausted for ${suite}`);
+    const address = nextAddress++;
+    return `${prefix}${Math.floor(address / 256)}.${address % 256}`;
+  };
+
+  const call = (
+    path: string,
+    {
+      ip = newIp(),
+      cookie,
+      body,
+      method = "POST",
+      origin = defaultOrigin === undefined ? originFor(path) : defaultOrigin,
+      contentType = "application/json",
+      forwardedFor,
+    }: Call = {},
+  ) =>
+    app.request(path, {
+      method,
+      headers: {
+        ...(contentType === null ? {} : { "content-type": contentType }),
+        [FORWARDED_CLIENT_IP_HEADER]: ip,
+        ...(forwardedFor ? { "x-forwarded-for": forwardedFor } : {}),
+        ...(origin === null ? {} : { origin }),
+        ...(cookie ? { cookie } : {}),
+      },
+      // Send a string as-is so malformed JSON can reach the API.
+      ...(body === undefined
+        ? {}
+        : { body: typeof body === "string" ? body : JSON.stringify(body) }),
+    });
+
+  const signedIn = async (email: string, origin?: string) => {
+    const res = await call("/api/auth/sign-in/email", {
+      ...(origin === undefined ? {} : { origin }),
+      body: { email, password: PASSWORD },
+    });
+    strictEqual(res.status, 200, "Fixture sign-in should succeed");
+    return res.headers
+      .getSetCookie()
+      .map((line) => line.split(";")[0])
+      .join("; ");
+  };
+
+  const createSignedIn = async (role: "user" | "admin", origin?: string) => {
+    const email = newEmail();
+    const { id } = await access.createAccount({
+      email,
+      password: PASSWORD,
+      role,
+      ...(role === "user" ? { accessUntil: ACCESS_UNTIL } : {}),
+    });
+    return { id, email, cookie: await signedIn(email, origin) };
+  };
+
+  return { call, signedIn, createSignedIn, newIp };
+}
 
 type Options = { databaseUrl: string; accounts?: boolean; now?: () => Date; log?: Logger };
 
