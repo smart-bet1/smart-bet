@@ -11,3 +11,9 @@ it("connects and sees the baseline migration applied", async () => {
 
   expect(rows.map((row) => row.migration_name)).toContainEqual(expect.stringMatching(/_baseline$/));
 });
+
+it("runs its sessions in UTC", async () => {
+  const rows = await db.$queryRaw<{ TimeZone: string }[]>`SHOW TimeZone`;
+
+  expect(rows).toEqual([{ TimeZone: "UTC" }]);
+});

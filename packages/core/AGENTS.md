@@ -150,6 +150,9 @@ Format and upkeep: root `AGENTS.md`, "Library Rules".
   with the write, and a lock it takes cannot wait on the writer's own transaction.
 - Better Auth 1.7 paths: log request paths through `loggablePath` (apps/api), not `c.req.path`
   raw — `GET /reset-password/:token` carries a live token in the path.
+- @prisma/adapter-pg 7: pass `options: "-c TimeZone=UTC"` to `PrismaPg` (`platform/db`), not
+  rely on the server's TimeZone — the adapter sends Dates without an offset, so a non-UTC session
+  shifts every timestamp written and compared.
 - Prisma 7.10 partial index: write `@@index([...], where: raw("…"))` with
   `previewFeatures = ["partialIndexes"]` in the generator, not hand-edited migration SQL — the
   next `db:migrate:new` would see the hand-written index as drift and drop it.
