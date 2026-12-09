@@ -1,6 +1,7 @@
 import { Prisma } from "../../../generated/prisma/client.ts";
 import type { Db } from "../../../platform/db/index.ts";
 import type {
+  AccountCursor,
   AccountDirectory,
   AccountEntry,
   BlockStore,
@@ -16,43 +17,59 @@ type Row = Omit<AccountEntry, "kind" | "role" | "expiresAt"> & {
 
 // Accounts, and the newest unused invite of each address that has no account, as one list for
 // keyset pagination: ordered by (created_at, id) descending, both tables' IDs compared as text in
-// the "C" collation, so the order does not depend on the database's locale. A user's inviter is
-// the creator of the invite most recently marked used for their address: no invite is issued to
-// an address that has an account, and a revoked invite is marked used before its replacement
-// exists, so that is the invite the account was created with.
-const entries = Prisma.sql`
-  SELECT 'user' AS kind, u.id COLLATE "C" AS id, u.email, u.role::text AS role,
-         u.access_until AS "accessUntil", inviter.email AS "invitedBy",
-         NULL::timestamptz AS "expiresAt", u.created_at AS "createdAt",
-         u.blocked_at AS "blockedAt", u.last_sign_in_at AS "lastSignInAt"
-  FROM "user" u
-  LEFT JOIN LATERAL (
-    SELECT i.created_by_id FROM invite i
-    WHERE i.email = u.email AND i.used_at IS NOT NULL
-    ORDER BY i.used_at DESC, i.created_at DESC LIMIT 1
-  ) used ON true
-  LEFT JOIN "user" inviter ON inviter.id = used.created_by_id
+// the "C" collation, so the order does not depend on the database's locale. Each branch applies
+// the cursor and the limit itself, on its (created_at DESC, id DESC) index, so a page reads at
+// most twice the limit.
+// A user's inviter is the creator of the invite most recently marked used for their address: no
+// invite is issued to an address that has an account, and a revoked invite is marked used before
+// its replacement exists, so that is the invite the account was created with.
+const entries = (cursor: AccountCursor | undefined, limit: number) => {
+  const after = (createdAt: Prisma.Sql, id: Prisma.Sql) =>
+    cursor
+      ? Prisma.sql`AND (${createdAt}, ${id}) < (${cursor.createdAt}::timestamptz, ${cursor.id})`
+      : Prisma.empty;
+  return Prisma.sql`
+  (SELECT 'user' AS kind, u.id, u.email, u.role::text AS role,
+          u.access_until AS "accessUntil", inviter.email AS "invitedBy",
+          NULL::timestamptz AS "expiresAt", u.created_at AS "createdAt",
+          u.blocked_at AS "blockedAt", u.last_sign_in_at AS "lastSignInAt"
+   FROM (
+     SELECT * FROM "user" u
+     WHERE true ${after(Prisma.sql`u.created_at`, Prisma.sql`u.id COLLATE "C"`)}
+     ORDER BY u.created_at DESC, u.id COLLATE "C" DESC
+     LIMIT ${limit}
+   ) u
+   LEFT JOIN LATERAL (
+     SELECT i.created_by_id FROM invite i
+     WHERE i.email = u.email AND i.used_at IS NOT NULL
+     ORDER BY i.used_at DESC, i.created_at DESC LIMIT 1
+   ) used ON true
+   LEFT JOIN "user" inviter ON inviter.id = used.created_by_id)
   UNION ALL
-  SELECT 'invite', i.id::text COLLATE "C", i.email, i.role::text, i.access_until, inviter.email,
-         i.expires_at, i.created_at, NULL::timestamptz, NULL::timestamptz
-  FROM invite i
-  LEFT JOIN "user" inviter ON inviter.id = i.created_by_id
-  WHERE i.used_at IS NULL
-    AND NOT EXISTS (SELECT 1 FROM "user" u WHERE u.email = i.email)
-    AND NOT EXISTS (
-      SELECT 1 FROM invite newer
-      WHERE newer.email = i.email AND newer.used_at IS NULL
-        AND (newer.created_at, newer.id::text COLLATE "C") > (i.created_at, i.id::text COLLATE "C")
-    )`;
+  (SELECT 'invite', i.id::text, i.email, i.role::text, i.access_until, inviter.email,
+          i.expires_at, i.created_at, NULL::timestamptz, NULL::timestamptz
+   FROM invite i
+   LEFT JOIN "user" inviter ON inviter.id = i.created_by_id
+   WHERE i.used_at IS NULL
+     -- OFFSET 0 keeps this a per-row check on the index scan: as an anti join, the planner
+     -- assumes most invites have an account and reads every invite instead.
+     AND NOT EXISTS (SELECT 1 FROM "user" u WHERE u.email = i.email OFFSET 0)
+     AND NOT EXISTS (
+       SELECT 1 FROM invite newer
+       WHERE newer.email = i.email AND newer.used_at IS NULL
+         AND (newer.created_at, newer.id::text COLLATE "C") > (i.created_at, i.id::text COLLATE "C")
+     )
+     ${after(Prisma.sql`i.created_at`, Prisma.sql`i.id::text COLLATE "C"`)}
+   -- A UUID orders like its text in the "C" collation, and this order matches the index.
+   ORDER BY i.created_at DESC, i.id DESC
+   LIMIT ${limit})`;
+};
 
 export const createPrismaAccountDirectory = (db: Db): AccountDirectory => ({
   list: async ({ cursor, limit }) => {
-    const after = cursor
-      ? Prisma.sql`WHERE ("createdAt", id) < (${cursor.createdAt}::timestamptz, ${cursor.id})`
-      : Prisma.empty;
     const rows = await db.$queryRaw<Row[]>`
-      SELECT * FROM (${entries}) entries ${after}
-      ORDER BY "createdAt" DESC, id DESC
+      SELECT * FROM (${entries(cursor, limit)}) entries
+      ORDER BY "createdAt" DESC, id COLLATE "C" DESC
       LIMIT ${limit}`;
     return rows.map((row): AccountEntry => {
       // The column is the database's role enum: an unknown value means the code is behind it.

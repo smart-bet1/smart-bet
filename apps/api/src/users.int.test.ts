@@ -228,29 +228,30 @@ describe("GET /api/admin/users", () => {
         createdAt: at,
       })),
     });
-    const inviteId = randomUUID();
-    await db.invite.create({
-      data: {
-        id: inviteId,
+    // More invites than a page reads (limit + 1), so each branch's own order and limit decide.
+    const inviteIds = Array.from({ length: 5 }, () => randomUUID());
+    await db.invite.createMany({
+      data: inviteIds.map((id) => ({
+        id,
         email: newEmail(),
-        role: "user",
+        role: "user" as const,
         tokenHash: randomUUID(),
         expiresAt: at,
         createdAt: at,
-      },
+      })),
     });
     const start = usersCursor({ createdAt: new Date(at.getTime() + 1).toISOString(), id: "0" });
 
     const seen: string[] = [];
     let cursor: string | null = start;
-    while (cursor && seen.length < 5) {
+    while (cursor && seen.length < 9) {
       const next = await page(`?limit=2&cursor=${cursor}`);
       seen.push(...next.users.map((r) => r.id));
       cursor = next.nextCursor;
     }
 
     // Plain sort() compares UTF-16 code units: byte order for these ASCII IDs.
-    expect(seen.slice(0, 5)).toEqual([...userIds, inviteId].sort().reverse());
+    expect(seen.slice(0, 9)).toEqual([...userIds, ...inviteIds].sort().reverse());
   });
 
   it.each(["?cursor=nope", "?limit=0", "?limit=101", "?limit=x"])(

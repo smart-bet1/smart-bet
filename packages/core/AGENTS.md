@@ -148,6 +148,9 @@ Format and upkeep: root `AGENTS.md`, "Library Rules".
   with the write, and a lock it takes cannot wait on the writer's own transaction.
 - Better Auth 1.7 paths: log request paths through `loggablePath` (apps/api), not `c.req.path`
   raw — `GET /reset-password/:token` carries a live token in the path.
+- Prisma 7.10 partial index: write `@@index([...], where: raw("…"))` with
+  `previewFeatures = ["partialIndexes"]` in the generator, not hand-edited migration SQL — the
+  next `db:migrate:new` would see the hand-written index as drift and drop it.
 - Better Auth Prisma adapter: keep Prisma model names equal to Better Auth's (`User`,
   `RateLimit`) and rename tables with `@@map`, not the models — the adapter looks up
   `prisma.user`, `prisma.rateLimit` by Better Auth's names.

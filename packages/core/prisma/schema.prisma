@@ -6,6 +6,8 @@ generator client {
   output              = "../src/generated/prisma"
   moduleFormat        = "esm"
   importFileExtension = "ts"
+  // For the unused-invite index; Prisma 7.4+ supports partial indexes only behind this flag.
+  previewFeatures     = ["partialIndexes"]
 }
 
 datasource db {
@@ -43,6 +45,8 @@ model User {
   sessions      Session[]
   accounts      Account[]
 
+  // The admin users list pages through accounts newest first.
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
   @@map("user")
 }
 
@@ -100,6 +104,8 @@ model RateLimit {
   count       Int
   lastRequest BigInt @map("last_request")
 
+  // Better Auth prunes old windows with `last_request < cutoff` inside auth requests.
+  @@index([lastRequest])
   @@map("rate_limit")
 }
 
@@ -119,6 +125,8 @@ model Invite {
   accessUntil DateTime? @map("access_until") @db.Timestamptz(3)
 
   @@index([email])
+  // The admin users list pages through unused invites newest first.
+  @@index([createdAt(sort: Desc), id(sort: Desc)], where: raw("used_at IS NULL"))
   @@map("invite")
 }
 
@@ -181,6 +189,8 @@ model Feedback {
   updatedAt  DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@index([status, createdAt])
+  // The inbox with no status filter, newest first.
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
   @@index([authorId])
   @@map("feedback")
 }
