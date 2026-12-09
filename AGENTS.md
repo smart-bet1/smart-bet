@@ -85,15 +85,11 @@ scripts and checkers rather than in prose.
 
 ## Architecture
 
-`docs/adr/003-architecture-principles.md`, as amended by
-`docs/adr/004-platform-code-and-flag-delivery.md`, `docs/adr/005-accounts-and-sessions.md`,
-`docs/adr/006-access-expiry-and-entitlements.md` and `docs/adr/007-admin-app.md`, with ADR-005
-further amended by `docs/adr/008-blocked-accounts-and-last-sign-in.md`,
-`docs/adr/009-email-provider.md` and `docs/adr/010-session-reads-not-rate-limited.md`, governs
-code structure: where modules and platform code live, layers, analytics correctness (`asOf`),
-jobs, API, AI, frontend, the admin app, feature flags, accounts, access expiry, blocked accounts,
-email, session reads. Read them all before adding a module, a job, an endpoint, a flag, a
-frontend page or analytics code.
+`docs/adr/003-architecture-principles.md`, with every binding ADR that amends it directly or
+through another amendment, governs code structure: where modules and platform code live, layers,
+analytics correctness (`asOf`), jobs, API, AI, frontend, the admin app, feature flags, accounts
+and email. `docs/adr/README.md` is the register that lists the chain. Read them all before adding
+a module, a job, an endpoint, a flag, a frontend page or analytics code.
 
 An ADR is binding for new code unless it is Deprecated or Superseded; read an amended ADR with
 the ADRs that amend it (`docs/adr/TEMPLATE.md`, "Status and lifecycle").
@@ -119,8 +115,10 @@ scoped file yet, and rules that apply to several areas, stay here:
   specifiers — Node runs the source directly and `erasableSyntaxOnly` enforces it.
 - Zod 4 `z.url()`: pass `protocol` (e.g. `/^https?$/`), not a bare `z.url()` — it accepts any
   scheme, so `api:3001` passes.
-- Biome 2.6 lint: run `biome ci --error-on-warnings` (`pnpm lint`), not plain `biome ci` —
-  recommended rules such as `noUnusedImports` and `noExplicitAny` are warnings, which exit 0.
+- Biome 2.6 lint: run `pnpm lint` (`biome ci --error-on-warnings`, then
+  `scripts/check-lint-infos.mjs`), not plain `biome ci` — recommended rules report warnings
+  (`noUnusedImports`) and infos (`useLiteralKeys`), and both exit 0; GitHub shows infos only as
+  diff notes.
 - Biome GritQL plugins: use non-capturing groups `(?:…)` in regex patterns, not `(…)` — a
   capturing group binds a Grit variable and the plugin errors on every file.
 - pnpm 12 permissions: decide a package's pending request (e.g. the agent skills it ships) with

@@ -35,7 +35,8 @@ update every active occurrence, and search again.
 
 Delete a document in the PR that makes it obsolete; git history keeps it. No archive folders.
 An ADR is never edited after acceptance except to change its status; a new ADR supersedes or
-amends it (`docs/adr/TEMPLATE.md`, "Status and lifecycle").
+amends it, and the register `docs/adr/README.md` records both (`docs/adr/TEMPLATE.md`, "Status
+and lifecycle").
 
 ## Conventions
 
@@ -43,5 +44,6 @@ amends it (`docs/adr/TEMPLATE.md`, "Status and lifecycle").
   ADRs.
 - No hardcoded counts in cross-references; link sections, not line numbers.
 - English. User-facing product copy may be in Russian; quote it as such.
-- `pnpm check:docs` checks relative links and ADR naming. For semantic review use the
+- `pnpm check:docs` checks relative links, ADR naming and the ADR register
+  (`docs/adr/README.md`). For semantic review use the
   `doc-reviewer` subagent.
