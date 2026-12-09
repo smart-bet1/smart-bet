@@ -1,7 +1,6 @@
 # packages/web-platform
 
-Code both frontends need (ADR-007, "Shape"): the API client and request headers, client-IP
-resolution, the `/api/auth/*` proxy, the session reader and the flag reader.
+Code both frontends need (ADR-007, "Shape"); `src/index.ts` and `src/server.ts` show what exists.
 
 - When web and admin both need a helper, it lives here (server plumbing) or in `packages/ui`
   (components), never as a copy in each app. What only one app needs stays in that app.
@@ -10,4 +9,8 @@ resolution, the `/api/auth/*` proxy, the session reader and the flag reader.
 - `src/index.ts` runs anywhere, the browser included; `src/server.ts` is server-only (it imports
   `server-only`). Put anything that reads the request or sends the browser's cookies in
   `server.ts`.
-- Next.js, next-intl and Playwright rules are in `apps/web/AGENTS.md`.
+
+## Library Rules
+
+Rules for Next.js and the other frontend libraries live in `apps/web/AGENTS.md`, "Library
+Rules"; repo-wide ones in the root `AGENTS.md`.

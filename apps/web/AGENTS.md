@@ -1,7 +1,8 @@
 # apps/web
 
 The user-facing Next.js app. Read this with the root `AGENTS.md`; ADR-003 section 10, ADR-004
-section 3 (flags), ADR-005 (sessions) and ADR-007 (what web and admin share) govern it. The
+section 3 (flags), ADR-005 with its amendments (sessions), ADR-006 (access expiry) and ADR-007
+(what web and admin share) govern it. The
 Next.js, next-intl and Playwright rules below apply to `apps/admin` too.
 
 ## Commands
@@ -14,7 +15,7 @@ Next.js, next-intl and Playwright rules below apply to `apps/admin` too.
 
 ## Layout
 
-- `src/app/` — routes only. A page composes features: it reads the session and flags, calls the
+- `src/app/` — routes. A page composes features: it reads the session and flags, calls the
   feature's server functions and renders its components. No business logic in a page.
 - `src/features/<feature>/` — one product area. A feature never imports another feature
   (dependency-cruiser). Follow admin's file names for the same roles:
@@ -24,43 +25,54 @@ Next.js, next-intl and Playwright rules below apply to `apps/admin` too.
   - `actions.ts`: `"use server"` actions the browser calls;
   - `errors.ts`: API error codes to message keys;
   - `<name>-screen.tsx` and smaller components.
-- `src/lib/` — the shared layer of this app: code several features use (decided 2026-12-09; the
-  current `src/components/` moves there in
-  [SMA-114](https://linear.app/smart-bet/issue/SMA-114)). It never imports `features/`.
+- `src/lib/` — the shared layer of this app: code several features use. It never imports
+  `features/`. New shared code goes there now; the existing `src/components/` moves there in
+  [SMA-114](https://linear.app/smart-bet/issue/SMA-114).
 - Code admin needs too goes to `packages/web-platform` (server plumbing) or `packages/ui`
   (components), never copied (ADR-007).
-- `src/config.ts` is the only file that reads `process.env` (ADR-004 section 2). `src/flags.ts`
+- `src/config.ts` is the only app file that reads `process.env`, apart from the `NEXT_RUNTIME`
+  check in `instrumentation.ts` and tool config files (ADR-004 section 2, ADR-007). `src/flags.ts`
   reads flags; `src/i18n/` holds the request config and the formatters.
 - `messages/ru.json` — every user-facing string, one top-level namespace per page or feature.
   A Biome plugin refuses hard-coded UI text.
-- `e2e/*.spec.ts` — Playwright; the only place Playwright may be imported.
+- `e2e/` (specs are `*.spec.ts`) and `playwright.config.ts` — the only places Playwright may be
+  imported.
 
 ## Recipes
 
 ### Add a page or a feature
 
 1. Put the route in `src/app/<route>/page.tsx` and type its props with the generated
-   `PageProps<"/<route>">`.
+   `PageProps<"/<route>">` (a route group such as `(access)` is not part of the route).
 2. Run the page's checks at the top of the page itself, not in a layout: Next renders a layout in
-   parallel with its page, so a layout cannot stop the page. A signed-in page calls
-   `requireActiveAccount()` first. (Web's `(access)` layout still gates the flag; it moves to the
-   pages in [SMA-114](https://linear.app/smart-bet/issue/SMA-114).)
-3. A page behind a flag calls `requireWebFlag(name)`, which renders "not found" while it is off,
-   and its navigation link is shown only when `isWebFlagOn(name)` is true (ADR-004 section 3).
-   The flag must be visible to web in the contracts flag list; the API still enforces it.
+   parallel with its page, so a layout cannot stop the page. First the flag: a page behind one
+   calls `requireWebFlag(name)`, which renders "not found" while it is off. Then a signed-in page
+   calls `requireActiveAccount()`; the account routes it reads answer 404 while their flag is
+   off. (Web's `(access)` layout still gates the flag; it moves to the pages in
+   [SMA-114](https://linear.app/smart-bet/issue/SMA-114).)
+3. A flagged page's navigation link is shown only when `isWebFlagOn(name)` is true (ADR-004
+   section 3). The flag must be visible to web in the contracts flag list; the API still
+   enforces it.
 4. Keep the page a server component. Put `"use client"` on the smallest interactive leaf (a
    form, a button, the grid), not on the page or a whole screen. A `DataGrid` needs a client
    wrapper that defines its columns, because columns hold functions that cannot cross from server
-   to client.
-5. Call the API through the feature's `api.ts` with `apiRequest`/`apiClient` from
-   `@smart-bet/web-platform/server`; a write from the browser goes through a server action in
-   `actions.ts`.
+   to client. Admin's screens are still whole client components
+   ([SMA-113](https://linear.app/smart-bet/issue/SMA-113)): do not copy that.
+5. Call the API from the feature's `api.ts` with `apiClient`; the page or action builds the
+   request with `apiRequest` (both from `@smart-bet/web-platform/server`). The call plumbing and
+   error mapping exist only in admin (`apiCalls`, `errorKeyByCode`): a web feature that needs
+   them moves them to `packages/web-platform` first
+   ([SMA-114](https://linear.app/smart-bet/issue/SMA-114)), never writes a copy. A write from the
+   browser goes through a server action in `actions.ts`, except `/api/auth/*`, which the browser
+   posts through the auth proxy (ADR-005).
 6. Show what the API allows (for example a list of permitted actions), never derive it from role
-   names in the UI. Admin's users screen still does
+   names in the UI (ADR-003 section 9). Admin's users screen still does
    ([SMA-116](https://linear.app/smart-bet/issue/SMA-116)).
 7. Add the strings to `messages/ru.json` under the page's namespace, and format numbers and dates
    with the formatters in `src/i18n/format.ts`. A rate is shown with its sample size and `asOf`
-   (ADR-003 section 10).
+   (ADR-003 section 10), and a small sample is flagged with `SmallSampleFlag` from
+   `packages/ui`. The threshold is the server's `SMALL_SAMPLE_THRESHOLD`, never a number set in
+   the UI ([SMA-87](https://linear.app/smart-bet/issue/SMA-87) wires it to web).
 8. Test: `view.ts` and `api.ts` with unit tests; a critical user path with one Playwright spec in
    `e2e/`.
 

@@ -108,7 +108,8 @@ the fix. Format: `- <library>: <do this>, not <that> — <short reason>`. Remove
 upgrade makes it wrong. Rules for backend code (`packages/core`, `apps/api`, `apps/worker`) live
 in `packages/core/AGENTS.md`; rules for Next.js, next-intl and Playwright (web and admin) in
 `apps/web/AGENTS.md`; rules for Tailwind, shadcn and TanStack Table in `packages/ui/AGENTS.md`.
-Rules that apply to the whole repo stay here:
+These library homes win over "nearest" wherever the library is used. Rules for code that has no
+scoped file yet, and rules that apply to several areas, stay here:
 
 - TypeScript 7: use `tsc` for type checking only; tools that need the TypeScript JavaScript API
   (dependency-cruiser) get TypeScript 6 through `packageExtensions` in `pnpm-workspace.yaml`, not

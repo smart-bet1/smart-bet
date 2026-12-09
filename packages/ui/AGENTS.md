@@ -6,9 +6,10 @@ and Tailwind CSS 4.
 - `src/styles/globals.css` holds the design tokens: the only place with colour values.
   Components use token utilities (`bg-background`, `text-muted-foreground`, …), never raw colours
   or Tailwind palette classes; `pnpm check:colors` enforces it, and
-  `scripts/design-tokens.test.ts` checks the contrast of every text pair.
-- `src/index.ts` exports what the apps use; the rest is reached through `./components/*` and
-  `./lib/*`. A component holds no feature logic and no app strings: labels come in as props.
+  the root `scripts/design-tokens.test.ts` checks the contrast of every text pair.
+- `src/index.ts` exports the components; `package.json` "exports" lists the deep paths the apps
+  may also import (such as `./components/*`). A component holds no feature logic and no app
+  strings: labels come in as props.
 
 ## Add a component
 
@@ -17,7 +18,7 @@ and Tailwind CSS 4.
    rules below say; otherwise write it by hand under `src/components/`.
 3. Style it with tokens only. Every text the user sees comes in as a prop, so each app passes its
    own translated strings.
-4. Export it from `src/index.ts` if the apps import it from the package root.
+4. Export it from `src/index.ts`.
 5. Test behaviour that is not plain markup (`*.test.tsx`), and run `pnpm check`.
 
 ## Library Rules
