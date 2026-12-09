@@ -5,13 +5,15 @@ import { createDb } from "../../../../platform/db/index.ts";
 import { captureLogs } from "../../../../platform/logger/index.ts";
 import { priceAvailableAt, resultAvailableAt } from "../../domain/availability.ts";
 import { createFixtures } from "../../index.ts";
+import { createOddsCollectorReader } from "./reader.ts";
 
 const db = createDb(loadConfigOrExit().databaseUrl);
 afterAll(() => db.$disconnect());
 const importOdds = createFixtures({ db }).collectedOdds.run;
 
 // Names no other test uses: the canonical tables are shared with other test files.
-const LEAGUE = "test-oc-premier-league";
+// An allow-listed competition; no other test file uses it.
+const LEAGUE = "premier-league-england";
 const TEAMS: [string, string, string, string] = [
   "Test OC Newcastle Utd",
   "Test OC Arsenal",
@@ -166,7 +168,7 @@ describe("importing from the ingestion service", () => {
       rejected: 1,
       fixtures: 2,
       prices: 7,
-      results: 2,
+      results: 1,
       championships: 1,
       teams: 3,
     });
@@ -215,20 +217,10 @@ describe("importing from the ingestion service", () => {
     // Received long after the match: known once it could have ended.
     const final = resultAvailableAt(new Date("2026-12-01T10:00:00Z"), KICKOFF);
     expect(final).toEqual(new Date("2025-01-04T18:00:00Z"));
+    // Only the provider's own page gives the result; Odds History's score is not taken.
     expect(
-      results.map((r) => [r.source, r.homeGoals, r.awayGoals, r.availableAt, r.sourceUrl]).sort(),
-    ).toEqual(
-      [
-        [
-          "odds_history",
-          2,
-          1,
-          final,
-          "https://www.oddshistory.io/football/england/newcastle-arsenal",
-        ],
-        ["primatips", 2, 1, final, "https://primatips.com/tip/newcastle-arsenal-9001"],
-      ].sort(),
-    );
+      results.map((r) => [r.source, r.homeGoals, r.awayGoals, r.availableAt, r.sourceUrl]),
+    ).toEqual([["primatips", 2, 1, final, "https://primatips.com/tip/newcastle-arsenal-9001"]]);
 
     // A price received before kickoff is known from when it was received.
     const upcoming = await db.oddsPrice.findMany({
@@ -255,10 +247,10 @@ describe("importing from the ingestion service", () => {
     ];
     const first = await counts();
 
-    // Only the retryable rejection (no kickoff) is read again.
+    // The rejection for no kickoff is final, so nothing is read again.
     expect(await run(log)).toEqual({
       captures: 0,
-      rejected: 1,
+      rejected: 0,
       fixtures: 0,
       prices: 0,
       results: 0,
@@ -309,7 +301,7 @@ describe("importing from the ingestion service", () => {
       odds: [["btts", "", "no", "2.05"]],
     });
 
-    expect(await run(log)).toMatchObject({ captures: 1, rejected: 2, prices: 1 });
+    expect(await run(log)).toMatchObject({ captures: 1, rejected: 1, prices: 1 });
     const played = await db.fixture.findFirstOrThrow({
       where: { refs: { some: { externalId: ids.played } } },
     });
@@ -337,7 +329,11 @@ describe("importing from the ingestion service", () => {
     expect(await run(log)).toMatchObject({ captures: 0, prices: 0 });
     expect(
       await db.collectedCaptureImport.findUniqueOrThrow({ where: { captureId: moved } }),
-    ).toMatchObject({ outcome: "rejected", retryable: true });
+    ).toMatchObject({
+      outcome: "rejected",
+      retryable: true,
+      issues: { fixtureId: played.id, newKickoffAt: "2026-12-02T15:00:00.000Z" },
+    });
   });
 
   it("rejects a capture in any phase other than pre-match closing", async () => {
@@ -372,8 +368,11 @@ describe("importing from the ingestion service", () => {
       expect(records()).toContainEqual(
         expect.objectContaining({ captureId: String(live), reason: "unsupported quote phase" }),
       );
-      // A final rejection is not read again.
-      expect(await importOdds(log)).toMatchObject({ captures: 0, rejected: 0 });
+      expect(records()).toContainEqual(
+        expect.objectContaining({ level: "error", captureId: String(live), retryable: true }),
+      );
+      // Schema drift: read again on every run until the import is extended.
+      expect(await importOdds(log)).toMatchObject({ captures: 0, rejected: 1 });
     } finally {
       await db.$executeRawUnsafe("TRUNCATE odds_collector.fixture_capture CASCADE");
       await db.$executeRawUnsafe(
@@ -477,5 +476,38 @@ describe("importing from the ingestion service", () => {
       }),
     );
     expect(await importOdds(log)).toMatchObject({ captures: 0, rejected: 0 });
+  });
+
+  it("reads only the odds of the batch's own captures", async () => {
+    const ids = await seed();
+    const { log } = captureLogs("worker", "silent");
+    await importOdds(log);
+    const added = await capture({
+      fixture: ids.upcoming,
+      url: "https://primatips.com/tip/fulham-arsenal-9002",
+      kickoff: UPCOMING,
+      received: new Date("2026-12-06T08:00:00Z"),
+      home: TEAMS[3],
+      odds: [
+        ["btts", "", "yes", "1.75"],
+        ["btts", "", "no", "2.0"],
+      ],
+    });
+    // Counts the rows each odds query returns, through the reader's own database calls.
+    let oddsRowsRead = 0;
+    const counting = new Proxy(db, {
+      get(target, property, receiver) {
+        if (property !== "$queryRaw") return Reflect.get(target, property, receiver);
+        return async (query: TemplateStringsArray, ...values: unknown[]) => {
+          const rows = (await target.$queryRaw(query, ...values)) as unknown[];
+          if (query.join("").includes("FROM odds_collector.odds")) oddsRowsRead += rows.length;
+          return rows;
+        };
+      },
+    });
+
+    const batch = await createOddsCollectorReader(counting).read(0n, 500);
+    expect(batch.captures.map((c) => c.captureId)).toEqual([added]);
+    expect(oddsRowsRead).toBe(2);
   });
 });

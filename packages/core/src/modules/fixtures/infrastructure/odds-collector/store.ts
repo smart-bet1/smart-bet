@@ -133,20 +133,37 @@ async function logCaptures(
   const rows = [
     ...batch
       .filter((records) => !refused.has(records.captureId))
-      .map((records) => ({ captureId: records.captureId, reason: null, retryable: false })),
-    ...rejected.map(({ captureId, reason, retryable }) => ({ captureId, reason, retryable })),
+      .map((records) => ({
+        captureId: records.captureId,
+        reason: null,
+        retryable: false,
+        issues: null,
+      })),
+    ...rejected.map(({ captureId, reason, retryable, issues }) => ({
+      captureId,
+      reason,
+      retryable,
+      issues: issues === undefined ? null : toJson(issues),
+    })),
   ];
   if (rows.length === 0) return;
   await tx.$executeRaw`
-    INSERT INTO collected_capture_import (capture_id, outcome, reason, retryable, imported_at)
+    INSERT INTO collected_capture_import
+      (capture_id, outcome, reason, retryable, issues, imported_at)
     SELECT id, CASE WHEN reason IS NULL THEN 'imported' ELSE 'rejected' END, reason, retryable,
-           ${importedAt}
+           issues::jsonb, ${importedAt}
     FROM unnest(${rows.map((row) => String(row.captureId))}::bigint[],
                 ${rows.map((row) => row.reason)}::text[],
-                ${rows.map((row) => row.retryable)}::boolean[]) AS log(id, reason, retryable)
+                ${rows.map((row) => row.retryable)}::boolean[],
+                ${rows.map((row) => row.issues)}::text[]) AS log(id, reason, retryable, issues)
     ON CONFLICT (capture_id) DO UPDATE SET outcome = EXCLUDED.outcome, reason = EXCLUDED.reason,
-      retryable = EXCLUDED.retryable, imported_at = EXCLUDED.imported_at`;
+      retryable = EXCLUDED.retryable, issues = EXCLUDED.issues,
+      imported_at = EXCLUDED.imported_at`;
 }
+
+/** JSON text for the log; IDs are bigints, which JSON.stringify refuses. */
+const toJson = (value: unknown) =>
+  JSON.stringify(value, (_key, item) => (typeof item === "bigint" ? String(item) : item));
 
 /**
  * Why the fixture's kickoff cannot move, or null. The database refuses a move that leaves a result

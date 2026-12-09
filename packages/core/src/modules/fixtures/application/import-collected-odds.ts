@@ -52,9 +52,13 @@ export type RejectedCapture = {
   issues?: unknown;
 };
 
+/** A price left out of an imported capture: a market, outcome or line the import does not take. */
+export type DroppedPrice = { captureId: bigint; reason: string; issues?: unknown };
+
 export type CaptureBatch = {
   captures: CollectedCapture[];
   rejected: RejectedCapture[];
+  dropped: DroppedPrice[];
   /** The highest capture ID read, valid or not; null when nothing was left to read. */
   lastCaptureId: bigint | null;
 };
@@ -164,6 +168,8 @@ export async function importCollectedOdds(deps: ImportCollectedOddsDeps): Promis
     const saved = await store.save(batch.captures.map(toRecords), batch.rejected, now());
     const rejected = [...batch.rejected, ...saved.rejected];
     for (const capture of rejected) logRejected(log, capture);
+    for (const { captureId, reason, issues } of batch.dropped)
+      log.warn({ captureId: String(captureId), reason, issues }, "collected price dropped");
     for (const name of saved.created.championships) log.info({ name }, "championship created");
     for (const name of saved.created.teams) log.info({ name }, "team created");
     summary.captures += batch.captures.length - saved.rejected.length;

@@ -58,9 +58,10 @@ describe("importCollectedOdds", () => {
       "0": {
         captures: [capture(6n, kickoff), capture(8n, kickoff)],
         rejected: [readerRejection],
+        dropped: [{ captureId: 8n, reason: "unknown market", issues: { market: "corners" } }],
         lastCaptureId: 9n,
       },
-      "9": { captures: [], rejected: [], lastCaptureId: null },
+      "9": { captures: [], rejected: [], dropped: [], lastCaptureId: null },
     };
     const reads: bigint[] = [];
     const saved: [CaptureRecords[], RejectedCapture[]][] = [];
@@ -114,5 +115,13 @@ describe("importCollectedOdds", () => {
       expect.objectContaining({ name: "league", msg: "championship created" }),
     );
     expect(lines.filter((line) => line.msg === "team created")).toHaveLength(2);
+    expect(lines).toContainEqual(
+      expect.objectContaining({
+        level: "warn",
+        captureId: "8",
+        reason: "unknown market",
+        msg: "collected price dropped",
+      }),
+    );
   });
 });

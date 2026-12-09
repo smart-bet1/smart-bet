@@ -32,7 +32,7 @@ try {
     collectedOddsImportHandler({ flags, run: fixtures.collectedOdds.run }),
   );
 } catch (err) {
-  log.fatal({ err }, "worker could not connect to PostgreSQL (is `pnpm db:up` running?)");
+  log.fatal({ err }, "worker could not start");
   process.exit(1);
 }
 

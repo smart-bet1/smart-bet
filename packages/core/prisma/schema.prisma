@@ -340,6 +340,8 @@ model CollectedCaptureImport {
   reason     String?
   // A rejection whose cause can go away (e.g. the provider's capture arrives later).
   retryable  Boolean  @default(false)
+  // What failed, for a rejection: validation issues or the values that did not fit.
+  issues     Json?
   importedAt DateTime @default(now()) @map("imported_at") @db.Timestamptz(3)
 
   @@map("collected_capture_import")
