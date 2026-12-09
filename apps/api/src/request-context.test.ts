@@ -7,7 +7,7 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.ts";
-import { errorHandler } from "./request-context.ts";
+import { errorHandler, loggablePath } from "./request-context.ts";
 
 const noAccess = { routes: createOpenApiRoutes() };
 
@@ -177,5 +177,34 @@ describe("request ID propagation to jobs", () => {
       ["pinged", requestId, "job-42"],
       ["job completed", requestId, "job-42"],
     ]);
+  });
+});
+
+describe("token paths", () => {
+  it("never logs a reset token from Better Auth's link path", async () => {
+    const { app, records } = setup();
+    app.get("/api/auth/reset-password/:token", () => {
+      throw new Error("kaboom");
+    });
+
+    await app.request("/api/auth/reset-password/abc123secret?callbackURL=x");
+
+    expect(JSON.stringify(records())).not.toContain("abc123secret");
+    expect(records().map((r) => r.path)).toEqual([
+      "/api/auth/reset-password/[Redacted]",
+      "/api/auth/reset-password/[Redacted]",
+    ]);
+  });
+
+  it.each([
+    ["/api/auth/reset-password/tok", "/api/auth/reset-password/[Redacted]"],
+    ["/api/auth/Reset-Password/tok/more", "/api/auth/Reset-Password/[Redacted]/more"],
+    ["//api/auth/reset-password/tok", "//api/auth/reset-password/[Redacted]"],
+    ["/api/auth/reset-password%2Ftok", "/api/auth/reset-password%2F[Redacted]"],
+    ["/api/auth/reset-password//tok", "/api/auth/reset-password//[Redacted]"],
+    ["/api/auth/reset-password", "/api/auth/reset-password"],
+    ["/api/admin/users/42/block", "/api/admin/users/42/block"],
+  ])("logs %s as %s", (path, logged) => {
+    expect(loggablePath(path)).toBe(logged);
   });
 });

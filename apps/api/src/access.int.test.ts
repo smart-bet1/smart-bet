@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { FORWARDED_CLIENT_IP_HEADER } from "@smart-bet/contracts";
 import { hasPermission, INVITE_INVALID, routePolicy } from "@smart-bet/core";
 import { loadConfigOrExit } from "@smart-bet/core/platform/config";
+import { captureLogs } from "@smart-bet/core/platform/logger";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ACCESS_UNTIL, ADMIN_ORIGIN, createTestApp, NOW, WEB_ORIGIN } from "./test-access.ts";
 
@@ -520,6 +521,28 @@ describe("password reset", () => {
     expect(await old.json()).toBeNull();
     expect((await signIn(email, PASSWORD)).status).toBe(401);
     expect((await signIn(email, newPassword)).status).toBe(200);
+  });
+
+  it("keeps the token out of the logs when Better Auth's own link path is opened", async () => {
+    const logs = captureLogs("api");
+    const logged = createTestApp({ databaseUrl, log: logs.log });
+    try {
+      const token = `tok${randomUUID().replaceAll("-", "")}`;
+      const res = await logged.app.request(
+        `/api/auth/reset-password/${token}?callbackURL=${WEB_ORIGIN}/x`,
+      );
+
+      // Better Auth handled it: an unknown token redirects with an error.
+      expect(res.status).toBe(302);
+      expect(res.headers.get("location")).toContain("error=INVALID_TOKEN");
+
+      expect(logs.records()).toContainEqual(
+        expect.objectContaining({ path: "/api/auth/reset-password/[Redacted]" }),
+      );
+      expect(logs.lines().join("")).not.toContain(token);
+    } finally {
+      await logged.db.$disconnect();
+    }
   });
 });
 
