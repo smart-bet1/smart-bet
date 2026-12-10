@@ -8,6 +8,8 @@ import { BazaScreen } from "../../features/baza/baza-screen.tsx";
 import { BazaSummary } from "../../features/baza/baza-summary.tsx";
 import { bazaSearchFrom, summarySearchOf } from "../../features/baza/view.ts";
 import { requireWebFlag } from "../../flags.ts";
+import { requestTimeZone } from "../../lib/request-time-zone.ts";
+import { TimeZoneCookie } from "../../lib/time-zone-cookie.tsx";
 
 // База: settled matches with their odds as of a moment. Filters and the page's cursor are in the
 // URL, so a reload or a shared link shows the same view. Above the grid, the summary of every match
@@ -20,7 +22,10 @@ export default async function BazaPage({ searchParams }: PageProps<"/baza">) {
   await requireActiveAccount();
   const search = bazaSearchFrom(await searchParams);
   const { apiUrl, clientIp } = webConfig();
-  const deps = { apiUrl, request: await apiRequest(clientIp) };
+  // Kickoffs are shown, and the date filter's days read, in the browser's zone; UTC until the
+  // browser has told it (TimeZoneCookie), or without JS.
+  const timeZone = await requestTimeZone();
+  const deps = { apiUrl, request: await apiRequest(clientIp), timeZone };
   const [result, t] = await Promise.all([searchMatches(search, deps), getTranslations("Baza")]);
   // After the page, not beside it: read as of the page's moment, the summary covers the same
   // matches. A moment picked here could be ahead of the API's clock, which refuses a future asOf.
@@ -32,8 +37,9 @@ export default async function BazaPage({ searchParams }: PageProps<"/baza">) {
   return (
     <main className="flex flex-col gap-4 p-6">
       <h1 className="font-semibold text-2xl">{t("title")}</h1>
-      <BazaSummary result={summary} search={search} />
-      <BazaScreen result={result} search={search} />
+      <BazaSummary result={summary} search={search} timeZone={timeZone} />
+      <BazaScreen result={result} search={search} timeZone={timeZone} />
+      <TimeZoneCookie />
     </main>
   );
 }

@@ -11,6 +11,9 @@ import { ru } from "./support.ts";
 
 const { championship, teams, user } = bazaSeed;
 const API_URL = `http://127.0.0.1:${E2E_API_PORT}`;
+// Every seeded match of the championship; one kicks off at 22:30 UTC on 10 March 2025.
+const MATCH_COUNT = 9;
+const kickoffHeader = (timeZone: string) => ru.Baza.columns.kickoff.replace("{timeZone}", timeZone);
 
 async function signIn(page: Page) {
   await page.goto("/sign-in");
@@ -68,11 +71,11 @@ async function shownRows(page: Page): Promise<string[]> {
 }
 
 /** The API's rows for the page's query, read as of the moment the page shows. */
-async function apiRows(page: Page): Promise<string[]> {
+async function apiRows(page: Page, timeZone: string): Promise<string[]> {
   const asOf = await page.locator("time[datetime]").first().getAttribute("datetime");
   // The page's URL read as the page reads it, e.g. its last kickoff day sent as the next day.
   const search = bazaSearchFrom(Object.fromEntries(new URL(page.url()).searchParams));
-  const query = new URLSearchParams({ ...apiQueryOf(search), asOf: asOf ?? "" });
+  const query = new URLSearchParams({ ...apiQueryOf(search, timeZone), asOf: asOf ?? "" });
   const res = await page.request.get(`${API_URL}/api/matches?${query}`);
   expect(res.status()).toBe(200);
   const body = (await res.json()) as {
@@ -87,11 +90,18 @@ async function apiRows(page: Page): Promise<string[]> {
   );
 }
 
+// The browser's zone: the page learns it from the browser and shows kickoffs, and reads the date
+// filter's days, in it.
+const ZONE = "Europe/Moscow";
+test.use({ timezoneId: ZONE });
+
 test.beforeEach(async ({ page }) => {
   await signIn(page);
   await page.goto(`/baza?championshipId=${championship.id}`);
+  // The first render is in UTC; the page then refreshes itself in the zone its cookie names.
+  await expect(grid(page).getByRole("columnheader", { name: kickoffHeader(ZONE) })).toBeVisible();
   await waitForGrid(page);
-  await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(8);
+  await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(MATCH_COUNT);
 });
 
 test("odds and team filters show the API's rows and survive a reload", async ({ page }) => {
@@ -108,7 +118,7 @@ test("odds and team filters show the API's rows and survive a reload", async ({ 
 
   const expected = ["Alpha FC – Beta FC 2:1", "Gamma FC – Alpha FC 0:0", "Beta FC – Alpha FC 0:2"];
   await expect.poll(() => shownRows(page)).toEqual(expected);
-  expect(await apiRows(page)).toEqual(expected);
+  expect(await apiRows(page, ZONE)).toEqual(expected);
 
   await page.reload();
   await waitForGrid(page);
@@ -128,7 +138,7 @@ test("an odds value the API refuses is shown under its column", async ({ page })
   await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(0);
 
   await field.fill("");
-  await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(8);
+  await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(MATCH_COUNT);
   await expect(field).not.toHaveAttribute("aria-invalid", "true");
 });
 
@@ -154,7 +164,7 @@ async function shownSummary(page: Page): Promise<string[]> {
 async function apiSummary(page: Page): Promise<string[]> {
   const asOf = await page.locator("time[datetime]").first().getAttribute("datetime");
   const search = bazaSearchFrom(Object.fromEntries(new URL(page.url()).searchParams));
-  const query = new URLSearchParams({ ...summaryQueryOf(search), asOf: asOf ?? "" });
+  const query = new URLSearchParams({ ...summaryQueryOf(search, ZONE), asOf: asOf ?? "" });
   const res = await page.request.get(`${API_URL}/api/matches/summary?${query}`);
   expect(res.status()).toBe(200);
   const body = (await res.json()) as MatchSummary;
@@ -215,4 +225,35 @@ test("the summary is the API's for the grid's filters, flags a small sample and 
   await expect(page.getByRole("heading", { name: chartTitle("draw") })).toBeVisible();
   await expect(page.locator(".recharts-line-curve")).toHaveCount(1);
   expect(await shownSummary(page)).toEqual(small);
+});
+
+test("kickoffs and the date filter are in the browser's zone", async ({ page }) => {
+  // 22:30 UTC on 10 March is 01:30 on 11 March in Moscow.
+  const late = grid(page).locator("tbody tr[data-row]", { hasText: "11.03.2025, 01:30" });
+  await expect(late).toHaveCount(1);
+  await expect(late).toContainText("Gamma FC");
+  await expect(late).toContainText("Delta FC");
+
+  const header = kickoffHeader(ZONE);
+  const from = grid(page).getByLabel(`${header}: ${ru.DataGrid.dateFrom}`, { exact: true });
+  const to = grid(page).getByLabel(`${header}: ${ru.DataGrid.dateTo}`, { exact: true });
+  await typeUntil(from, "2025-03-11", () =>
+    expect(page).toHaveURL(/[?&]from=2025-03-11(?:&|$)/, { timeout: 3_000 }),
+  );
+  await typeUntil(to, "2025-03-11", () =>
+    expect(page).toHaveURL(/[?&]to=2025-03-11(?:&|$)/, { timeout: 3_000 }),
+  );
+  const expected = ["Gamma FC – Delta FC 1:0"];
+  await expect.poll(() => shownRows(page)).toEqual(expected);
+  expect(await apiRows(page, ZONE)).toEqual(expected);
+});
+
+test("without a known zone the page shows UTC and says so", async ({ page }) => {
+  // As on a first visit, or without JS: no cookie names the browser's zone.
+  await page.context().clearCookies({ name: "tz" });
+  const res = await page.request.get(`/baza?championshipId=${championship.id}`);
+  expect(res.status()).toBe(200);
+  const html = await res.text();
+  expect(html).toContain(kickoffHeader("UTC"));
+  expect(html).toContain("10.03.2025, 22:30");
 });

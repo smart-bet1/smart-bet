@@ -15,9 +15,6 @@ import { CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis } from "rec
 import { formatDateTime, formatProfit, formatSignedProfit } from "../../i18n/format.ts";
 import { type BazaSearch, bazaHref, CHART_KEY, type EquityPoint } from "./view.ts";
 
-// Kickoffs in UTC, as the grid shows them.
-const DATE_ZONE = { locale: "ru", timeZone: "UTC" } as const;
-
 /** Picks the outcome whose equity curve is drawn; the choice is the page's URL. */
 export function ChartOutcomeSelect({
   value,
@@ -59,7 +56,16 @@ export function ChartOutcomeSelect({
 type Drawn = EquityPoint & { y: number };
 
 /** The running flat-stake profit after each bet, oldest kickoff first. */
-export function EquityChart({ points, label }: { points: readonly EquityPoint[]; label: string }) {
+export function EquityChart({
+  points,
+  label,
+  timeZone,
+}: {
+  points: readonly EquityPoint[];
+  label: string;
+  /** IANA zone the kickoffs are shown in, as the grid shows them. */
+  timeZone: string;
+}) {
   const t = useTranslations("Baza.summary");
   const tRate = useTranslations("Rate");
   const config = useMemo(
@@ -93,7 +99,7 @@ export function EquityChart({ points, label }: { points: readonly EquityPoint[];
                 labelFormatter={(_, payload) => {
                   const point = payload[0]?.payload as Drawn | undefined;
                   if (point === undefined) return null;
-                  return `${t("bet", { bet: point.bet })} · ${formatDateTime(point.kickoffAt, DATE_ZONE)}`;
+                  return `${t("bet", { bet: point.bet })} · ${formatDateTime(point.kickoffAt, { locale: "ru", timeZone })}`;
                 }}
                 formatter={(_, item) => {
                   const point = item.payload as Drawn;

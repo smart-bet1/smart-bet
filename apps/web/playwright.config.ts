@@ -62,7 +62,7 @@ export default defineConfig({
         AUTH_RATE_LIMIT_SIGN_IN_MAX: "1000",
         FLAG_ACCOUNTS: "true",
         FLAG_MATCH_GRID: "true",
-        // Below the seeded championship's eight matches and above a team's three, so the База
+        // Below the seeded championship's nine matches and above a team's three, so the База
         // summary tests see both a sample that is small and one that is not.
         SMALL_SAMPLE_THRESHOLD: "5",
       },

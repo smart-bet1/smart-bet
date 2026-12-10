@@ -227,7 +227,7 @@
     "filterByTeam": "Показать только матчи команды «{name}»",
     "columns": {
       "championship": "Чемпионат",
-      "kickoff": "Начало, UTC",
+      "kickoff": "Начало, {timeZone}",
       "homeTeam": "Хозяева",
       "awayTeam": "Гости",
       "result": "Счёт",

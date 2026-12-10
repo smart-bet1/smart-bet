@@ -33,14 +33,12 @@ import {
 // The grid and the filters above it. Every change becomes the page's URL, which the server reads
 // to ask the API, so a reload or a shared link shows the same view.
 
-// Kickoffs are shown and filtered by day in UTC, the zone the API reads a date in.
-const DATE_ZONE = { locale: "ru", timeZone: "UTC" } as const;
 // Typing in an odds field waits this long after the last key before the page is asked again.
 const TYPING_DELAY_MS = 500;
 
 type Filter = (change: Parameters<typeof withFilters>[1]) => void;
 
-function useColumns(filter: Filter): readonly DataGridColumn<MatchGridRow>[] {
+function useColumns(filter: Filter, timeZone: string): readonly DataGridColumn<MatchGridRow>[] {
   const t = useTranslations("Baza");
   return useMemo(() => {
     const filterButton = (label: string, title: string, onClick: () => void) => (
@@ -78,9 +76,9 @@ function useColumns(filter: Filter): readonly DataGridColumn<MatchGridRow>[] {
       },
       {
         id: KICKOFF_COLUMN,
-        header: t("columns.kickoff"),
+        header: t("columns.kickoff", { timeZone }),
         value: (row) => row.kickoffAt,
-        render: (row) => formatDateTime(row.kickoffAt, DATE_ZONE),
+        render: (row) => formatDateTime(row.kickoffAt, { locale: "ru", timeZone }),
         filter: { type: "dateRange" },
         width: 232,
       },
@@ -109,7 +107,7 @@ function useColumns(filter: Filter): readonly DataGridColumn<MatchGridRow>[] {
         }),
       ),
     ];
-  }, [t, filter]);
+  }, [t, filter, timeZone]);
 }
 
 const isSide = (value: string): value is TeamSide =>
@@ -172,10 +170,13 @@ const rowKey = (row: MatchGridRow) => row.id;
 export function BazaGrid({
   rows,
   search,
+  timeZone,
   columnErrors,
 }: {
   rows: readonly MatchGridRow[];
   search: BazaSearch;
+  /** The user's IANA zone: kickoffs are shown in it and the date filter's days are its days. */
+  timeZone: string;
   /** Message keys under "Baza.errors" by grid column, for the filters the API refused. */
   columnErrors: Readonly<Record<string, "odds" | "kickoff">>;
 }) {
@@ -219,7 +220,7 @@ export function BazaGrid({
     },
     [go],
   );
-  const columns = useColumns(send);
+  const columns = useColumns(send, timeZone);
   const labels = useDataGridLabels();
 
   const onFiltersChange = useCallback(

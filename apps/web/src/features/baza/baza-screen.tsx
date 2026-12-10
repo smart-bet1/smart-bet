@@ -31,7 +31,16 @@ function Pager({ search, nextCursor }: { search: BazaSearch; nextCursor: string 
   );
 }
 
-export function BazaScreen({ result, search }: { result: SearchResult; search: BazaSearch }) {
+export function BazaScreen({
+  result,
+  search,
+  timeZone,
+}: {
+  result: SearchResult;
+  search: BazaSearch;
+  /** The user's IANA zone, in which times are shown. */
+  timeZone: string;
+}) {
   const t = useTranslations("Baza");
   const refused = !result.ok && result.error === "invalid" ? refusalsOf(result.fields) : null;
   const page = result.ok ? result.page : null;
@@ -41,7 +50,7 @@ export function BazaScreen({ result, search }: { result: SearchResult; search: B
         <p className="text-muted-foreground text-sm">
           <time dateTime={page.asOf}>
             {t("asOf", {
-              dateTime: formatDateTimeWithZone(page.asOf, { locale: "ru", timeZone: "UTC" }),
+              dateTime: formatDateTimeWithZone(page.asOf, { locale: "ru", timeZone }),
             })}
           </time>
         </p>
@@ -57,6 +66,7 @@ export function BazaScreen({ result, search }: { result: SearchResult; search: B
       <BazaGrid
         rows={page?.rows ?? []}
         search={search}
+        timeZone={timeZone}
         columnErrors={refused?.columns ?? NO_COLUMN_ERRORS}
       />
       <Pager search={search} nextCursor={page?.nextCursor ?? null} />

@@ -20,10 +20,10 @@ function answering(status: number, body: unknown) {
 }
 
 const search = (fetch: typeof globalThis.fetch, query = {}) =>
-  searchMatches(query, { apiUrl: "http://api.test", request, fetch });
+  searchMatches(query, { apiUrl: "http://api.test", request, fetch, timeZone: "Europe/Moscow" });
 
 describe("searchMatches", () => {
-  it("sends the query as the API reads it, with the browser's cookie and address", async () => {
+  it("sends the query as the API reads it, days in the user's zone, with the browser's cookie and address", async () => {
     const fetch = answering(200, PAGE);
     expect(await search(fetch, { home: "2,1", to: "2025-03-31" })).toEqual({
       ok: true,
@@ -32,7 +32,10 @@ describe("searchMatches", () => {
     const [url, init] = fetch.mock.calls[0] ?? [];
     const sent = new URL(String(url));
     expect(sent.pathname).toBe("/api/matches");
-    expect(Object.fromEntries(sent.searchParams)).toEqual({ home: "2,1", to: "2025-04-01" });
+    expect(Object.fromEntries(sent.searchParams)).toEqual({
+      home: "2,1",
+      to: "2025-03-31T21:00:00.000Z",
+    });
     const headers = new Headers(init?.headers);
     expect(headers.get("cookie")).toBe("session=s");
     expect(headers.get("x-smart-bet-client-ip")).toBe("203.0.113.7");
@@ -74,7 +77,7 @@ describe("searchMatches", () => {
     const fetch = answering(200, PAGE);
     const result = await searchMatches(
       {},
-      { apiUrl: "http://api.test", request: { ...request, cookie: "" }, fetch },
+      { apiUrl: "http://api.test", request: { ...request, cookie: "" }, fetch, timeZone: "UTC" },
     );
     expect(result).toEqual({ ok: false, error: "signedOut" });
     expect(fetch).not.toHaveBeenCalled();
@@ -115,7 +118,7 @@ const SUMMARY = {
 };
 
 const summarize = (fetch: typeof globalThis.fetch, query = {}) =>
-  summarizeMatches(query, { apiUrl: "http://api.test", request, fetch });
+  summarizeMatches(query, { apiUrl: "http://api.test", request, fetch, timeZone: "UTC" });
 
 describe("summarizeMatches", () => {
   it("sends the grid's filters without its page or chart choice", async () => {
@@ -127,7 +130,10 @@ describe("summarizeMatches", () => {
     const [url, init] = fetch.mock.calls[0] ?? [];
     const sent = new URL(String(url));
     expect(sent.pathname).toBe("/api/matches/summary");
-    expect(Object.fromEntries(sent.searchParams)).toEqual({ home: "2,1", to: "2025-04-01" });
+    expect(Object.fromEntries(sent.searchParams)).toEqual({
+      home: "2,1",
+      to: "2025-04-01T00:00:00.000Z",
+    });
     expect(new Headers(init?.headers).get("cookie")).toBe("session=s");
   });
 

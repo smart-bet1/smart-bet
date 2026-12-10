@@ -35,7 +35,7 @@ function summaryWith(outcomes: Partial<MatchSummary["outcomes"]>): MatchSummary 
 const render = (result: SummaryResult, search = {}) =>
   renderToStaticMarkup(
     <NextIntlClientProvider locale="ru" messages={messages} timeZone="UTC">
-      <BazaSummary result={result} search={search} />
+      <BazaSummary result={result} search={search} timeZone="Europe/Moscow" />
     </NextIntlClientProvider>,
   );
 
@@ -82,5 +82,7 @@ describe("BazaSummary", () => {
     expect(html).toContain(messages.Baza.summary.chartTitle.replace("{outcome}", "X"));
     expect(html).toContain('data-slot="chart"');
     expect(html).not.toContain(messages.Baza.summary.noBets);
+    // asOf 10:00 UTC, shown in the page's zone.
+    expect(html).toContain("10.12.2026, 13:00");
   });
 });

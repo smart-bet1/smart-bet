@@ -31,17 +31,19 @@ if (seed === null || seed.teams.length < 4) {
   process.exit(2);
 }
 
-// [home team, away team, kickoff day in March 2025, home goals, away goals, home price]. The
-// home prices sit on both sides of the 2.1 odds filter's window, 2.099–2.101.
+// [home team, away team, kickoff, home goals, away goals, home price]. The home prices sit on
+// both sides of the 2.1 odds filter's window, 2.099–2.101. The last match kicks off late in the
+// UTC evening, already the next day in Moscow, for the time-zone test.
 const MATCHES = [
-  [0, 1, 8, 2, 1, "2.1000"],
-  [2, 0, 7, 0, 0, "2.1005"],
-  [1, 2, 6, 1, 2, "2.1009"],
-  [3, 0, 5, 3, 1, "2.1020"],
-  [0, 3, 4, 1, 1, "1.8500"],
-  [1, 0, 3, 0, 2, "2.0990"],
-  [2, 3, 2, 2, 2, "2.5000"],
-  [3, 1, 1, 1, 0, "2.1000"],
+  [0, 1, "2025-03-08T18:00:00Z", 2, 1, "2.1000"],
+  [2, 0, "2025-03-07T18:00:00Z", 0, 0, "2.1005"],
+  [1, 2, "2025-03-06T18:00:00Z", 1, 2, "2.1009"],
+  [3, 0, "2025-03-05T18:00:00Z", 3, 1, "2.1020"],
+  [0, 3, "2025-03-04T18:00:00Z", 1, 1, "1.8500"],
+  [1, 0, "2025-03-03T18:00:00Z", 0, 2, "2.0990"],
+  [2, 3, "2025-03-02T18:00:00Z", 2, 2, "2.5000"],
+  [3, 1, "2025-03-01T18:00:00Z", 1, 0, "2.1000"],
+  [2, 3, "2025-03-10T22:30:00Z", 1, 0, "1.5000"],
 ] as const;
 
 /** A made-up price for the other columns, fixed per match and column. */
@@ -86,9 +88,12 @@ try {
     });
     for (const team of teams)
       await tx.team.upsert({ where: { id: team.id }, create: team, update: { name: team.name } });
-    for (const [index, [home, away, day, homeGoals, awayGoals, homePrice]] of MATCHES.entries()) {
+    for (const [
+      index,
+      [home, away, kickoff, homeGoals, awayGoals, homePrice],
+    ] of MATCHES.entries()) {
       const id = fixtureIds[index] ?? "";
-      const kickoffAt = new Date(Date.UTC(2025, 2, day, 18));
+      const kickoffAt = new Date(kickoff);
       const homeTeamId = teams[home]?.id ?? "";
       const awayTeamId = teams[away]?.id ?? "";
       await tx.fixture.create({

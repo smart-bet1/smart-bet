@@ -6,6 +6,7 @@ const requireActiveAccount = vi.hoisted(() => vi.fn());
 const searchMatches = vi.hoisted(() => vi.fn());
 const summarizeMatches = vi.hoisted(() => vi.fn());
 const BazaSummary = vi.hoisted(() => vi.fn(() => "summary"));
+const requestTimeZone = vi.hoisted(() => vi.fn());
 const BazaScreen = vi.hoisted(() =>
   vi.fn(({ search }: { search: Record<string, string> }) => JSON.stringify(search)),
 );
@@ -20,6 +21,8 @@ vi.mock("../../features/access/session.ts", () => ({ requireActiveAccount }));
 vi.mock("../../features/baza/api.ts", () => ({ searchMatches, summarizeMatches }));
 vi.mock("../../features/baza/baza-summary.tsx", () => ({ BazaSummary }));
 vi.mock("../../features/baza/baza-screen.tsx", () => ({ BazaScreen }));
+vi.mock("../../lib/request-time-zone.ts", () => ({ requestTimeZone }));
+vi.mock("../../lib/time-zone-cookie.tsx", () => ({ TimeZoneCookie: () => null }));
 
 const { default: BazaPage } = await import("./page.tsx");
 
@@ -35,6 +38,8 @@ beforeEach(() => {
   requireActiveAccount.mockReset().mockResolvedValue({ user: { email: "u@example.com" } });
   searchMatches.mockReset().mockResolvedValue({ ok: true, page: { rows: [] } });
   summarizeMatches.mockReset().mockResolvedValue({ ok: false, error: "unavailable" });
+  requestTimeZone.mockReset().mockResolvedValue("Europe/Moscow");
+  BazaScreen.mockClear();
 });
 
 describe("the База page", () => {
@@ -64,9 +69,15 @@ describe("the База page", () => {
 
   it("asks the API with the URL's search and shows it", async () => {
     const html = await render({ home: "2,1", unknown: "x" });
-    expect(searchMatches).toHaveBeenCalledWith({ home: "2,1" }, expect.anything());
+    expect(searchMatches).toHaveBeenCalledWith(
+      { home: "2,1" },
+      expect.objectContaining({ timeZone: "Europe/Moscow" }),
+    );
     expect(html).toContain("title");
-    expect(BazaScreen).toHaveBeenCalled();
+    expect(BazaScreen).toHaveBeenCalledWith(
+      expect.objectContaining({ timeZone: "Europe/Moscow" }),
+      undefined,
+    );
   });
 
   it("asks for the summary as of the page's moment and still shows the grid when it fails", async () => {
@@ -75,10 +86,13 @@ describe("the База page", () => {
     const html = await render({ home: "2,1", chart: "draw" });
     expect(summarizeMatches).toHaveBeenCalledWith(
       { home: "2,1", chart: "draw", asOf },
-      expect.anything(),
+      expect.objectContaining({ timeZone: "Europe/Moscow" }),
     );
     expect(BazaSummary).toHaveBeenCalledWith(
-      expect.objectContaining({ result: { ok: false, error: "unavailable" } }),
+      expect.objectContaining({
+        result: { ok: false, error: "unavailable" },
+        timeZone: "Europe/Moscow",
+      }),
       undefined,
     );
     expect(html).toContain("summary");

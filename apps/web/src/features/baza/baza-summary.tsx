@@ -7,14 +7,20 @@ import type { SummaryResult } from "./api.ts";
 import { ChartOutcomeSelect, EquityChart } from "./equity-chart.tsx";
 import { type BazaSearch, chartOutcomeOf, equityPointsOf, summaryCardsOf } from "./view.ts";
 
-// The summary's moment is shown in UTC, as the grid's is.
-const TIME_ZONE = "UTC";
-
 /**
  * The corridor summary above the grid: every match the grid's filters match, not one page, with
  * the equity curve of the outcome the URL names. Its failure is its own: the grid still shows.
  */
-export function BazaSummary({ result, search }: { result: SummaryResult; search: BazaSearch }) {
+export function BazaSummary({
+  result,
+  search,
+  timeZone,
+}: {
+  result: SummaryResult;
+  search: BazaSearch;
+  /** IANA zone the user sees, as the grid shows kickoffs in. */
+  timeZone: string;
+}) {
   const t = useTranslations("Baza");
   if (!result.ok)
     return <FormMessage tone="error">{t(`summary.errors.${result.error}`)}</FormMessage>;
@@ -22,7 +28,7 @@ export function BazaSummary({ result, search }: { result: SummaryResult; search:
   const common = {
     smallSampleThreshold: summary.smallSampleThreshold,
     asOf: summary.asOf,
-    timeZone: TIME_ZONE,
+    timeZone,
   };
   const cards = summaryCardsOf(summary);
   const outcome = chartOutcomeOf(search);
@@ -75,7 +81,11 @@ export function BazaSummary({ result, search }: { result: SummaryResult; search:
           <p className="text-muted-foreground text-sm">{t("summary.noBets")}</p>
         )}
         {points && points.length > 0 && (
-          <EquityChart points={points} label={t("summary.chartLabel", { outcome: outcomeName })} />
+          <EquityChart
+            points={points}
+            timeZone={timeZone}
+            label={t("summary.chartLabel", { outcome: outcomeName })}
+          />
         )}
         <HistoryNote />
       </section>

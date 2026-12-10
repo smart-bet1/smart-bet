@@ -12,7 +12,10 @@ import { apiQueryOf, type BazaSearch, summaryQueryOf } from "./view.ts";
 // Server side: the База page's calls, GET /api/matches and its summary, with the browser's cookie
 // and address.
 
-export type Deps = ApiCallDeps;
+export type Deps = ApiCallDeps & {
+  /** The user's IANA zone, in which the search's days are read. */
+  timeZone: string;
+};
 
 export type SearchResult =
   | { ok: true; page: MatchGridPage }
@@ -38,7 +41,7 @@ export async function searchMatches(search: BazaSearch, deps: Deps): Promise<Sea
   const { requestId } = deps.request;
   const result = await calling(call, deps.request, "read", async (options) => {
     const res = await apiClient<MatchGridClient>(deps.apiUrl, deps.fetch).api.matches.$get(
-      { query: apiQueryOf(search) },
+      { query: apiQueryOf(search, deps.timeZone) },
       options,
     );
     // Values are sent as typed: a 400 names the fields the API refused, shown by their filters.
@@ -67,7 +70,7 @@ export async function summarizeMatches(search: BazaSearch, deps: Deps): Promise<
   const { requestId } = deps.request;
   const result = await calling(call, deps.request, "read", async (options) => {
     const res = await apiClient<MatchGridClient>(deps.apiUrl, deps.fetch).api.matches.summary.$get(
-      { query: summaryQueryOf(search) },
+      { query: summaryQueryOf(search, deps.timeZone) },
       options,
     );
     // Refused filters are the grid's to show, by its own call; the summary only stays empty.
