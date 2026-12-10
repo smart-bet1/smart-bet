@@ -286,7 +286,7 @@ describe("POST /api/saved-filters refusals", () => {
         save(user.cookie, { name: `Сразу ${n}`, mode: "corridor", state: corridor({}) }),
       ),
     );
-    const statuses = answers.map((res) => res.status).sort();
+    const statuses = answers.map((res) => res.status);
     expect(statuses.filter((status) => status === 201)).toHaveLength(SAVED_FILTER_LIMIT);
     expect(statuses.filter((status) => status === 409)).toHaveLength(3);
   });

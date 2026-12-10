@@ -1,6 +1,17 @@
 import { matchGridColumns } from "@smart-bet/contracts";
 import { describe, expect, it, vi } from "vitest";
+import { saveBazaFilter } from "./actions.ts";
 import { saveFilter, searchMatches, summarizeMatches } from "./api.ts";
+
+// The server action's own dependencies; any call to them would mean the API was asked.
+const webConfig = vi.hoisted(() => vi.fn());
+const apiRequest = vi.hoisted(() => vi.fn());
+vi.mock("../../config.ts", () => ({ webConfig }));
+vi.mock("../../lib/request-time-zone.ts", () => ({ requestTimeZone: vi.fn() }));
+vi.mock("@smart-bet/web-platform/server", async (original) => ({
+  ...(await original<typeof import("@smart-bet/web-platform/server")>()),
+  apiRequest,
+}));
 
 const request = {
   cookie: "session=s",
@@ -212,5 +223,17 @@ describe("saveFilter", () => {
   ])("maps %i %s to %s", async (status, code, error) => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await save(answering(status, { code, message: "m" }))).toEqual({ ok: false, error });
+  });
+});
+
+describe("saveBazaFilter", () => {
+  it.each([
+    ["a name that is not a string", 42, { home: "2,1" }],
+    ["no search", "Дома 2.1", null],
+    ["a search that is a string", "Дома 2.1", "home=2,1"],
+  ])("refuses %s without asking the API", async (_, name, search) => {
+    expect(await saveBazaFilter(name, search)).toEqual({ ok: false, error: "invalid" });
+    expect(webConfig).not.toHaveBeenCalled();
+    expect(apiRequest).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { createdAtCursor, createdAtCursorSchema } from "./cursor.ts";
+import { createdAtCursorSchema } from "./cursor.ts";
 import { type MatchGridColumn, matchGridColumns, matchSummaryQuerySchema } from "./matches.ts";
 
 // Saved filters: a user's named views of the База grid. Only the search filters are kept, never
@@ -84,16 +84,12 @@ export const savedFilterSchema = z.object({
 });
 export type SavedFilter = z.infer<typeof savedFilterSchema>;
 
-/** `<createdAt ISO instant>_<filter id>` of the last filter of a page: the next starts after it. */
-export const savedFilterCursorSchema = createdAtCursorSchema;
-export const savedFilterCursor = createdAtCursor;
-
 const SAVED_FILTER_PAGE_MAX = 100;
 export const SAVED_FILTER_PAGE_DEFAULT = 50;
 
 /** Query of GET /api/saved-filters. */
 export const savedFilterQuerySchema = z.object({
-  cursor: savedFilterCursorSchema.optional(),
+  cursor: createdAtCursorSchema.optional(),
   limit: z.coerce.number().int().min(1).max(SAVED_FILTER_PAGE_MAX).optional(),
 });
 

@@ -1,11 +1,11 @@
 import { createRoute } from "@hono/zod-openapi";
 import {
   type ApiError,
+  createdAtCursor,
   type Feature,
   SAVED_FILTER_PAGE_DEFAULT,
   type SavedFilter,
   savedFilterCreateSchema,
-  savedFilterCursor,
   savedFilterPageSchema,
   savedFilterQuerySchema,
   savedFilterRenameSchema,
@@ -181,7 +181,7 @@ export const createSavedFilterRoutes = (deps: SavedFilterRoutesDeps) => {
       const rows = filters.map(filterBody);
       const last = rows.at(-1);
       return c.json(
-        { filters: rows, nextCursor: more && last ? savedFilterCursor(last) : null },
+        { filters: rows, nextCursor: more && last ? createdAtCursor(last) : null },
         200,
       );
     })
