@@ -5,7 +5,7 @@ import { type Flags, requireFlag } from "../../platform/flags/index.ts";
 import type { Logger } from "../../platform/logger/index.ts";
 import type { Permission } from "../access/index.ts";
 import { importCollectedOdds } from "./application/import-collected-odds.ts";
-import { searchMatches } from "./application/match-grid.ts";
+import { searchMatches, summarizeMatches } from "./application/match-grid.ts";
 import { createMatchRoutes } from "./http/routes.ts";
 import { createOddsCollectorReader } from "./infrastructure/odds-collector/reader.ts";
 import { createCollectedOddsStore } from "./infrastructure/odds-collector/store.ts";
@@ -90,6 +90,7 @@ export function createMatchGrid({
     requirePermission,
     requireEntitlement,
     search: (search) => searchMatches({ reader }, search),
+    summarize: (filters) => summarizeMatches({ reader, smallSampleThreshold }, filters),
     now,
     smallSampleThreshold,
   });

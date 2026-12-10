@@ -1,6 +1,12 @@
-import type { Score, Settlement } from "@smart-bet/analytics";
+import {
+  type CorridorSummary,
+  type Score,
+  type Settlement,
+  summarizeCorridor,
+} from "@smart-bet/analytics";
 import type { TeamSide } from "@smart-bet/contracts";
 import {
+  GRID_COLUMNS,
   type GridColumn,
   type GridCursor,
   type GridRow,
@@ -24,17 +30,26 @@ export type GridFilter = {
   prices?: { column: GridColumn; window: PriceWindow }[] | undefined;
 };
 
-export type GridPage = {
+/** Which fixtures, and as of when. */
+export type GridScope = {
   /** Only prices and results whose availableAt is before it are shown. */
   asOf: Date;
   filter: GridFilter;
+};
+
+export type GridPage = GridScope & {
   cursor?: GridCursor | undefined;
   limit: number;
 };
 
-/** Reads grid rows newest kickoff first, then by ID descending. */
+/** A grid row without names: what a summary over many fixtures needs. */
+export type GridRecord = Pick<GridRow, "id" | "kickoffAt" | "result" | "odds">;
+
 export interface MatchGridReader {
+  /** Grid rows newest kickoff first, then by ID descending. */
   list(page: GridPage): Promise<GridRow[]>;
+  /** Every fixture the filter matches, in no set order, with what the grid would show. */
+  listAll(scope: GridScope): Promise<GridRecord[]>;
 }
 
 /** One page of the grid and whether more follow; asks for one row more than the page holds. */
@@ -52,11 +67,27 @@ export type SettledGridRow = Omit<GridRow, "result"> & {
   outcomes: Record<GridColumn, Settlement>;
 };
 
-export type MatchSearch = Omit<GridPage, "filter"> & {
+/** The search filters as the API takes them, without paging. */
+export type MatchFilters = {
+  asOf: Date;
   filter: Omit<GridFilter, "prices" | "settledOnly">;
   /** The value typed into each filtered odds column. */
   odds: Partial<Record<GridColumn, string>>;
 };
+
+export type MatchSearch = MatchFilters & Pick<GridPage, "cursor" | "limit">;
+
+/** The grid scope of settled matches the filters select. */
+const settledScope = ({ asOf, filter, odds }: MatchFilters): GridScope => ({
+  asOf,
+  filter: { ...filter, prices: oddsFilters(odds), settledOnly: true },
+});
+
+// The reader returns only fixtures with a result as of asOf, read in the same statement.
+function knownResult(row: { id: string; result: Score | null }): Score {
+  if (!row.result) throw new Error(`Fixture ${row.id} has no result as of the read's moment`);
+  return row.result;
+}
 
 /**
  * One page of settled matches, those whose result is known as of `asOf`, with how each outcome
@@ -67,15 +98,40 @@ export async function searchMatches(
   search: MatchSearch,
 ): Promise<{ rows: SettledGridRow[]; more: boolean }> {
   const { rows, more } = await listMatchGrid(deps, {
-    ...search,
-    filter: { ...search.filter, prices: oddsFilters(search.odds), settledOnly: true },
+    ...settledScope(search),
+    cursor: search.cursor,
+    limit: search.limit,
   });
   return {
     more,
-    rows: rows.map(({ result, ...row }) => {
-      // The reader returns only fixtures with a result as of asOf, read in the same statement.
-      if (!result) throw new Error(`Fixture ${row.id} has no result as of the page's moment`);
+    rows: rows.map((row) => {
+      const result = knownResult(row);
       return { ...row, result, outcomes: gridOutcomes(result) };
     }),
   };
+}
+
+/**
+ * Flat-stake results per grid column over every settled match the filters select as of `asOf`
+ * (not one page), each column's outcome staked wherever the match shows a price for it. The
+ * shown price of a settled match is its last pre-match price, since every price's availableAt is
+ * at most the kickoff (docs/adr/011-odds-collector-ingestion.md, "When a record counts as known");
+ * importing in-play odds must revisit this.
+ */
+export async function summarizeMatches(
+  deps: { reader: MatchGridReader; smallSampleThreshold: number },
+  filters: MatchFilters,
+): Promise<CorridorSummary<GridColumn>> {
+  const rows = await deps.reader.listAll(settledScope(filters));
+  return summarizeCorridor({
+    asOf: filters.asOf,
+    outcomes: GRID_COLUMNS,
+    matches: rows.map((row) => ({
+      id: row.id,
+      kickoffAt: row.kickoffAt,
+      score: knownResult(row),
+      prices: row.odds,
+    })),
+    smallSampleThreshold: deps.smallSampleThreshold,
+  });
 }

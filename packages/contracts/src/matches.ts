@@ -94,6 +94,46 @@ const momentSchema = (description: string) =>
     .transform((value) => new Date(value.length === 10 ? `${value}T00:00:00.000Z` : value))
     .meta({ description: `${description}; a date means the start of that day in UTC` });
 
+/** The filters GET /api/matches and its summary share; every filter given must match. */
+const matchFilterShape = {
+  asOf: z.iso
+    .datetime({ offset: true })
+    .transform((value) => new Date(value))
+    .optional()
+    .meta({
+      description:
+        "The moment the search is read as of; defaults to now and may not be later than now.",
+    }),
+  championshipId: z.uuid().optional(),
+  teamId: z.uuid().optional(),
+  side: z.enum(teamSides).optional(),
+  from: momentSchema("Kickoff at or after this instant").optional(),
+  to: momentSchema("Kickoff before this instant, which is excluded").optional(),
+  ...oddsFilters,
+};
+
+type MatchFilterFields = {
+  teamId?: string | undefined;
+  side?: TeamSide | undefined;
+  from?: Date | undefined;
+  to?: Date | undefined;
+};
+
+type FilterRule = [
+  check: (query: MatchFilterFields) => boolean,
+  params: { message: string; path: string[] },
+];
+
+// The rules between filters, as `refine` arguments, so both queries check them the same way.
+const sideNeedsTeam: FilterRule = [
+  (query) => query.side === undefined || query.teamId !== undefined,
+  { message: "side needs teamId", path: ["side"] },
+];
+const fromBeforeTo: FilterRule = [
+  (query) => !query.from || !query.to || query.from < query.to,
+  { message: "from must be before to", path: ["to"] },
+];
+
 /**
  * Query of GET /api/matches: every filter given must match. `from` is included and `to` is not.
  * `asOf` defaults to now and may not be later than now. A next page is asked for with the cursor
@@ -103,33 +143,14 @@ export const matchGridQuerySchema = z
   .object({
     cursor: matchGridCursorSchema.optional(),
     limit: z.coerce.number().int().min(1).max(MATCH_GRID_PAGE_MAX).optional(),
-    asOf: z.iso
-      .datetime({ offset: true })
-      .transform((value) => new Date(value))
-      .optional()
-      .meta({
-        description:
-          "The moment the search is read as of; defaults to now and may not be later than now.",
-      }),
-    championshipId: z.uuid().optional(),
-    teamId: z.uuid().optional(),
-    side: z.enum(teamSides).optional(),
-    from: momentSchema("Kickoff at or after this instant").optional(),
-    to: momentSchema("Kickoff before this instant, which is excluded").optional(),
-    ...oddsFilters,
+    ...matchFilterShape,
   })
-  .refine((query) => query.side === undefined || query.teamId !== undefined, {
-    message: "side needs teamId",
-    path: ["side"],
-  })
+  .refine(...sideNeedsTeam)
   .refine(({ cursor, asOf }) => !cursor || !asOf || cursor.asOf.getTime() === asOf.getTime(), {
     message: "asOf differs from the cursor's",
     path: ["asOf"],
   })
-  .refine((query) => !query.from || !query.to || query.from < query.to, {
-    message: "from must be before to",
-    path: ["to"],
-  });
+  .refine(...fromBeforeTo);
 export type MatchGridQuery = z.output<typeof matchGridQuerySchema>;
 
 const named = z.object({ id: z.uuid(), name: z.string() });
@@ -159,3 +180,53 @@ export const matchGridPageSchema = z.object({
   nextCursor: z.string().nullable(),
 });
 export type MatchGridPage = z.infer<typeof matchGridPageSchema>;
+
+/** Query of GET /api/matches/summary: the filters of GET /api/matches, without paging. */
+export const matchSummaryQuerySchema = z
+  .object(matchFilterShape)
+  .refine(...sideNeedsTeam)
+  .refine(...fromBeforeTo);
+export type MatchSummaryQuery = z.output<typeof matchSummaryQuerySchema>;
+
+const profitSchema = z.string().meta({ description: "Exact decimal in stake units, e.g. -1.25" });
+
+/** One grid column's flat-stake bets: one stake unit on its outcome in every match with a price. */
+export const outcomeSummarySchema = z.object({
+  /** Matches with a price for the outcome; a match without one is not a bet. */
+  bets: z.number().int().nonnegative(),
+  wins: z.number().int().nonnegative(),
+  losses: z.number().int().nonnegative(),
+  /** Bets whose stake came back (GLOSSARY, "Settlement"). */
+  voids: z.number().int().nonnegative(),
+  /** Odds − 1 per win, −1 per loss, 0 per void (GLOSSARY, "Profit"). */
+  profit: profitSchema,
+  /**
+   * Whether the profit's sample, `bets` (voids included), is below smallSampleThreshold
+   * (GLOSSARY, "Small sample"). A hit rate, should one be added, needs its own sample and flag.
+   */
+  smallSample: z.boolean(),
+  /**
+   * The equity curve (GLOSSARY, "Equity curve"), oldest kickoff first: `profit[k]` is the total after the bet on
+   * `matches[match[k]]`.
+   */
+  equityCurve: z.object({
+    match: z.array(z.number().int().nonnegative()),
+    profit: z.array(profitSchema),
+  }),
+});
+
+/**
+ * Response of GET /api/matches/summary: flat-stake results of every settled match the filters
+ * match as of asOf, not one page of them.
+ */
+export const matchSummarySchema = z.object({
+  /** The moment the summary is read as of: only prices and results known before it. */
+  asOf: z.iso.datetime(),
+  /** Samples below it are small (GLOSSARY, "Small sample"). */
+  smallSampleThreshold: z.number().int().positive(),
+  matchCount: z.number().int().nonnegative(),
+  /** Every match summed, oldest kickoff first, then by ID; equity curve points refer to it. */
+  matches: z.array(z.object({ id: z.uuid(), kickoffAt: z.iso.datetime() })),
+  outcomes: z.record(z.enum(matchGridColumns), outcomeSummarySchema),
+});
+export type MatchSummary = z.infer<typeof matchSummarySchema>;

@@ -1,5 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { type MatchGridPage, matchGridCursor, matchGridPageSchema } from "@smart-bet/contracts";
+import {
+  type MatchGridColumn,
+  type MatchGridPage,
+  type MatchSummary,
+  matchGridColumns,
+  matchGridCursor,
+  matchGridPageSchema,
+  matchSummarySchema,
+} from "@smart-bet/contracts";
 import { ACCESS_EXPIRED, GRID_COLUMNS, type GridColumn } from "@smart-bet/core";
 import { loadConfigOrExit } from "@smart-bet/core/platform/config";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -21,6 +29,7 @@ const user = await createSignedIn("user");
 const championshipId = randomUUID();
 const otherChampionshipId = randomUUID();
 const pagingChampionship = randomUUID();
+const summaryChampionship = randomUUID();
 const [teamA, teamB, teamC] = [randomUUID(), randomUUID(), randomUUID()];
 const fixtureIds: string[] = [];
 
@@ -85,6 +94,7 @@ beforeAll(async () => {
       { id: championshipId, name: "Matches League" },
       { id: otherChampionshipId, name: "Other League" },
       { id: pagingChampionship, name: "Paging League" },
+      { id: summaryChampionship, name: "Summary League" },
     ],
   });
   await db.team.createMany({
@@ -149,7 +159,9 @@ afterAll(async () => {
   await db.fixture.deleteMany({ where: { id: { in: fixtureIds } } });
   await db.team.deleteMany({ where: { id: { in: [teamA, teamB, teamC] } } });
   await db.championship.deleteMany({
-    where: { id: { in: [championshipId, otherChampionshipId, pagingChampionship] } },
+    where: {
+      id: { in: [championshipId, otherChampionshipId, pagingChampionship, summaryChampionship] },
+    },
   });
   await db.$disconnect();
 });
@@ -397,15 +409,210 @@ describe("GET /api/matches", () => {
   });
 });
 
+/** A decimal string as an exact count of ten-thousandths, the precision of stored odds. */
+function units(value: string): bigint {
+  const [whole = "", fraction = ""] = value.replace("-", "").split(".");
+  const magnitude = BigInt(whole) * 10_000n + BigInt(fraction.padEnd(4, "0"));
+  return value.startsWith("-") ? -magnitude : magnitude;
+}
+
+/** A stake unit's profit in ten-thousandths, and which count the bet adds to. */
+const betOf = {
+  win: (price: string) => ({ profit: units(price) - 10_000n, count: "wins" as const }),
+  loss: () => ({ profit: -10_000n, count: "losses" as const }),
+  void: () => ({ profit: 0n, count: "voids" as const }),
+};
+
+/** One column's bets over rows given oldest first. */
+function columnFromRows(rows: MatchGridPage["rows"], column: MatchGridColumn) {
+  let total = 0n;
+  const counts = { bets: 0, wins: 0, losses: 0, voids: 0 };
+  const curve: { match: number[]; profit: bigint[] } = { match: [], profit: [] };
+  rows.forEach((row, index) => {
+    const price = row.odds[column];
+    if (price === null || price === undefined) return;
+    const bet = betOf[row.outcomes[column]](price);
+    total += bet.profit;
+    counts.bets += 1;
+    counts[bet.count] += 1;
+    curve.match.push(index);
+    curve.profit.push(total);
+  });
+  return { ...counts, profit: total, equityCurve: curve };
+}
+
+/**
+ * The summary worked out here from every page of GET /api/matches, with its own arithmetic:
+ * profit in exact ten-thousandths, oldest kickoff first.
+ */
+async function summaryFromPages(query: Record<string, string>) {
+  const rows: MatchGridPage["rows"] = [];
+  let cursor: string | null = null;
+  do {
+    const result: MatchGridPage = await page({
+      ...query,
+      limit: "2",
+      ...(cursor ? { cursor } : {}),
+    });
+    rows.push(...result.rows);
+    cursor = result.nextCursor;
+  } while (cursor);
+  rows.reverse();
+  const outcomes = Object.fromEntries(
+    matchGridColumns.map((column) => [column, columnFromRows(rows, column)]),
+  );
+  return { matches: rows.map(({ id, kickoffAt }) => ({ id, kickoffAt })), outcomes };
+}
+
+const getSummary = (query: Record<string, string>, cookie: string | null = user.cookie) =>
+  call(`/api/matches/summary?${new URLSearchParams({ championshipId, ...query })}`, {
+    method: "GET",
+    ...(cookie === null ? {} : { cookie }),
+  });
+
+async function summary(query: Record<string, string> = {}): Promise<MatchSummary> {
+  const res = await getSummary(query);
+  expect(res.status).toBe(200);
+  return matchSummarySchema.parse(await res.json());
+}
+
+/** The summary with its profit in ten-thousandths, to compare with summaryFromPages. */
+const inUnits = (result: MatchSummary) => ({
+  matches: result.matches,
+  outcomes: Object.fromEntries(
+    Object.entries(result.outcomes).map(([column, { smallSample, ...outcome }]) => [
+      column,
+      {
+        ...outcome,
+        profit: units(outcome.profit),
+        equityCurve: {
+          match: outcome.equityCurve.match,
+          profit: outcome.equityCurve.profit.map(units),
+        },
+      },
+    ]),
+  ),
+});
+
+describe("GET /api/matches/summary", () => {
+  const kickoff = (day: number, hour = 18) =>
+    `2025-04-${String(day).padStart(2, "0")}T${hour}:00:00.000Z`;
+  const summaryIds: Record<string, string> = {};
+
+  beforeAll(async () => {
+    const championship = summaryChampionship;
+    // Asian handicap 0 at home: a win, a void on a draw, a loss, and a match with no price.
+    summaryIds.win = await fixture(kickoff(1), {
+      championship,
+      prices: [
+        { column: "asianHome0", price: "1.8500" },
+        { column: "home", price: "2.10" },
+      ],
+      result: [2, 0, 120],
+    });
+    summaryIds.void = await fixture(kickoff(2), {
+      championship,
+      prices: [
+        { column: "asianHome0", price: "1.9" },
+        { column: "home", price: "2.6" },
+      ],
+      result: [1, 1, 120],
+    });
+    summaryIds.loss = await fixture(kickoff(3), {
+      championship,
+      home: teamC,
+      prices: [
+        { column: "asianHome0", price: "2.05" },
+        { column: "home", price: "2.1" },
+      ],
+      result: [0, 1, 120],
+    });
+    summaryIds.noPrice = await fixture(kickoff(3), {
+      championship,
+      prices: [{ column: "home", price: "1.4" }],
+      result: [3, 0, 120],
+    });
+  });
+
+  it("sums flat-stake profit per column over every match, with asOf and the threshold", async () => {
+    const result = await summary({ championshipId: summaryChampionship });
+
+    expect(result.asOf).toBe(NOW.toISOString());
+    expect(result.smallSampleThreshold).toBe(SMALL_SAMPLE_THRESHOLD);
+    expect(result.matchCount).toBe(4);
+    const sameKickoff = [summaryIds.loss, summaryIds.noPrice].sort();
+    expect(result.matches.map((m) => m.id)).toEqual([
+      summaryIds.win,
+      summaryIds.void,
+      ...sameKickoff,
+    ]);
+    const lossAt = result.matches.findIndex((m) => m.id === summaryIds.loss);
+    // 1.85 − 1 = 0.85; the draw voids, 0; the loss, −1: −0.15.
+    expect(result.outcomes.asianHome0).toEqual({
+      bets: 3,
+      wins: 1,
+      losses: 1,
+      voids: 1,
+      profit: "-0.15",
+      smallSample: 3 < SMALL_SAMPLE_THRESHOLD,
+      equityCurve: { match: [0, 1, lossAt], profit: ["0.85", "0.85", "-0.15"] },
+    });
+    expect(result.outcomes.away).toMatchObject({ bets: 0, profit: "0", smallSample: true });
+  });
+
+  it.each([
+    ["every match", {}],
+    ["an odds filter", { home: "2.1" }],
+    ["two odds filters", { home: "2.1", draw: "3,4" }],
+    ["a team on a side", { teamId: teamC, side: "home" }],
+    ["a kickoff range", { from: day(2), to: day(5) }],
+    ["an earlier asOf", { asOf: minute(day(5), 121).toISOString() }],
+    ["another championship", { championshipId: summaryChampionship }],
+    [
+      "an odds filter in another championship",
+      { championshipId: summaryChampionship, home: "2.1" },
+    ],
+  ])("equals the summary of every page of GET /api/matches, for %s", async (_, query) => {
+    const expected = await summaryFromPages(query);
+    const result = await summary(query);
+
+    expect(inUnits(result)).toEqual(expected);
+    expect(result.matchCount).toBe(expected.matches.length);
+  });
+
+  it("answers 400 for an asOf later than now, and for a side without a team", async () => {
+    const later = new Date(NOW.getTime() + 1).toISOString();
+    expect((await getSummary({ asOf: later })).status).toBe(400);
+    expect((await getSummary({ side: "home" })).status).toBe(400);
+    expect((await getSummary({ home: "1" })).status).toBe(400);
+  });
+
+  it("answers 401 without a session", async () => {
+    expect((await getSummary({}, null)).status).toBe(401);
+  });
+
+  it("answers 403 ACCESS_EXPIRED once the user's access has ended", async () => {
+    const expired = await createSignedIn("user");
+    await db.user.update({ where: { id: expired.id }, data: { accessUntil: NOW } });
+
+    const res = await getSummary({}, expired.cookie);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual(ACCESS_EXPIRED);
+  });
+});
+
 describe("while the matchGrid flag is off", () => {
   const off = createTestApp({ databaseUrl, matchGridOn: false });
   afterAll(() => off.db.$disconnect());
 
-  it("answers 404, even to a signed-in user", async () => {
-    const res = await off.app.request("/api/matches", {
-      headers: { cookie: user.cookie, origin: WEB_ORIGIN },
-    });
-    expect(res.status).toBe(404);
-    expect(await res.json()).toEqual({ code: "NOT_FOUND", message: "Not found" });
-  });
+  it.each(["/api/matches", "/api/matches/summary"])(
+    "answers 404 at %s, even to a signed-in user",
+    async (path) => {
+      const res = await off.app.request(path, {
+        headers: { cookie: user.cookie, origin: WEB_ORIGIN },
+      });
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ code: "NOT_FOUND", message: "Not found" });
+    },
+  );
 });

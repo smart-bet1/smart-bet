@@ -1,6 +1,6 @@
 import { Prisma } from "../../../generated/prisma/client.ts";
 import type { Db } from "../../../platform/db/index.ts";
-import type { GridPage, MatchGridReader } from "../application/match-grid.ts";
+import type { GridPage, GridScope, MatchGridReader } from "../application/match-grid.ts";
 import { GRID_COLUMNS, type GridColumn, type GridRow, gridColumns } from "../domain/match-grid.ts";
 import { chooseShownPrices, chooseShownResults, SOURCE_ORDER } from "../domain/record-choice.ts";
 
@@ -9,17 +9,20 @@ type Visible = { source: string; receivedAt: string; availableAt: string };
 type VisiblePrice = Visible & { market: string; line: string; outcome: string; price: string };
 type VisibleResult = Visible & { homeGoals: number; awayGoals: number };
 
-type PageRow = {
+type RecordsRow = {
   id: string;
   kickoffAt: Date;
+  prices: VisiblePrice[];
+  results: VisibleResult[];
+};
+
+type PageRow = RecordsRow & {
   championshipId: string;
   championshipName: string;
   homeId: string;
   homeName: string;
   awayId: string;
   awayName: string;
-  prices: VisiblePrice[];
-  results: VisibleResult[];
 };
 
 const keyOf = (market: string, line: string, outcome: string) =>
@@ -41,7 +44,7 @@ const gridMarkets = gridColumns.map((column) => GRID_COLUMNS[column]);
  * source CHECK constraint keeps every stored source ranked.
  */
 function priceFilter(
-  page: GridPage,
+  page: GridScope,
   filter: NonNullable<GridPage["filter"]["prices"]>[number],
   index: number,
 ) {
@@ -72,10 +75,14 @@ function teamFilter(teamId: string, side: GridPage["filter"]["side"]): Prisma.Sq
   return Prisma.sql`(f.home_team_id = ${team} OR f.away_team_id = ${team})`;
 }
 
-/** The page's fixtures with every grid price and result visible as of asOf, in one statement. */
-function readPage(db: Db, page: GridPage): Promise<PageRow[]> {
-  const { filter, cursor, asOf } = page;
-  const prices = (filter.prices ?? []).map((price, index) => priceFilter(page, price, index));
+/**
+ * The fixtures the filter matches, as a SELECT of their IDs, kickoff, championship and teams for
+ * the CTE `matching`. With a cut, only one page of them: in grid order, after the cursor, up to
+ * the limit.
+ */
+function matchingFixtures(scope: GridScope, cut?: Pick<GridPage, "cursor" | "limit">) {
+  const { filter, asOf } = scope;
+  const prices = (filter.prices ?? []).map((price, index) => priceFilter(scope, price, index));
   const conditions: Prisma.Sql[] = prices.map((price) => price.where);
   if (filter.championshipId)
     conditions.push(Prisma.sql`f.championship_id = ${filter.championshipId}::uuid`);
@@ -89,9 +96,9 @@ function readPage(db: Db, page: GridPage): Promise<PageRow[]> {
     conditions.push(Prisma.sql`EXISTS (
       SELECT 1 FROM fixture_result r
       WHERE r.fixture_id = f.id AND r.available_at < ${asOf}::timestamptz)`);
-  if (cursor)
+  if (cut?.cursor)
     conditions.push(
-      Prisma.sql`(f.kickoff_at, f.id) < (${cursor.kickoffAt}::timestamptz, ${cursor.id}::uuid)`,
+      Prisma.sql`(f.kickoff_at, f.id) < (${cut.cursor.kickoffAt}::timestamptz, ${cut.cursor.id}::uuid)`,
     );
   const joins =
     prices.length > 0
@@ -102,27 +109,29 @@ function readPage(db: Db, page: GridPage): Promise<PageRow[]> {
       : Prisma.empty;
   const where =
     conditions.length > 0 ? Prisma.sql`WHERE ${Prisma.join(conditions, " AND ")}` : Prisma.empty;
-
-  // The page is cut first, so names and records are read for its rows only. Records are ordered
-  // by id, so a full tie in the choice rule resolves the same way on every read.
-  return db.$queryRaw<PageRow[]>`
-    WITH page AS (
+  const order = cut
+    ? Prisma.sql`ORDER BY f.kickoff_at DESC, f.id DESC LIMIT ${cut.limit}`
+    : Prisma.empty;
+  return Prisma.sql`
       SELECT f.id, f.kickoff_at, f.championship_id, f.home_team_id, f.away_team_id
       FROM fixture f ${joins}
       ${where}
-      ORDER BY f.kickoff_at DESC, f.id DESC
-      LIMIT ${page.limit}
-    )
-    SELECT page.id::text AS id, page.kickoff_at AS "kickoffAt",
-      c.id::text AS "championshipId", c.name AS "championshipName",
-      home.id::text AS "homeId", home.name AS "homeName",
-      away.id::text AS "awayId", away.name AS "awayName",
+      ${order}`;
+}
+
+/**
+ * The `prices` and `results` columns: every grid price and result of `matching.id`
+ * visible as of asOf, for the choice rule to pick from. Records are ordered by id, so a full tie
+ * in the choice rule resolves the same way on every read.
+ */
+function visibleRecords(asOf: Date): Prisma.Sql {
+  return Prisma.sql`
       COALESCE((
         SELECT json_agg(json_build_object('market', p.market, 'line', p.line,
           'outcome', p.outcome, 'price', p.price::text, 'source', p.source,
           'receivedAt', p.received_at, 'availableAt', p.available_at) ORDER BY p.id)
         FROM odds_price p
-        WHERE p.fixture_id = page.id AND p.available_at < ${asOf}::timestamptz
+        WHERE p.fixture_id = matching.id AND p.available_at < ${asOf}::timestamptz
           AND (p.market, p.line, p.outcome) IN (
             SELECT * FROM unnest(${gridMarkets.map((m) => m.market)}::text[],
               ${gridMarkets.map((m) => m.line)}::text[],
@@ -133,13 +142,34 @@ function readPage(db: Db, page: GridPage): Promise<PageRow[]> {
           'source', r.source, 'receivedAt', r.received_at, 'availableAt', r.available_at)
           ORDER BY r.id)
         FROM fixture_result r
-        WHERE r.fixture_id = page.id AND r.available_at < ${asOf}::timestamptz
-      ), '[]'::json) AS results
-    FROM page
-    JOIN championship c ON c.id = page.championship_id
-    JOIN team home ON home.id = page.home_team_id
-    JOIN team away ON away.id = page.away_team_id
-    ORDER BY page.kickoff_at DESC, page.id DESC`;
+        WHERE r.fixture_id = matching.id AND r.available_at < ${asOf}::timestamptz
+      ), '[]'::json) AS results`;
+}
+
+/** The page's fixtures with every grid price and result visible as of asOf, in one statement. */
+function readPage(db: Db, page: GridPage): Promise<PageRow[]> {
+  // The page is cut first, so names and records are read for its rows only.
+  return db.$queryRaw<PageRow[]>`
+    WITH matching AS (${matchingFixtures(page, { cursor: page.cursor, limit: page.limit })})
+    SELECT matching.id::text AS id, matching.kickoff_at AS "kickoffAt",
+      c.id::text AS "championshipId", c.name AS "championshipName",
+      home.id::text AS "homeId", home.name AS "homeName",
+      away.id::text AS "awayId", away.name AS "awayName",
+      ${visibleRecords(page.asOf)}
+    FROM matching
+    JOIN championship c ON c.id = matching.championship_id
+    JOIN team home ON home.id = matching.home_team_id
+    JOIN team away ON away.id = matching.away_team_id
+    ORDER BY matching.kickoff_at DESC, matching.id DESC`;
+}
+
+/** Every fixture the filter matches, with its visible grid prices and results, in one statement. */
+function readAll(db: Db, scope: GridScope): Promise<RecordsRow[]> {
+  return db.$queryRaw<RecordsRow[]>`
+    WITH matching AS (${matchingFixtures(scope)})
+    SELECT matching.id::text AS id, matching.kickoff_at AS "kickoffAt",
+      ${visibleRecords(scope.asOf)}
+    FROM matching`;
 }
 
 // The choice groups by fixture; each row's records belong to its fixture.
@@ -168,6 +198,13 @@ function resultOf(fixtureId: string, results: VisibleResult[]): GridRow["result"
 }
 
 export const createPrismaMatchGrid = (db: Db): MatchGridReader => ({
+  listAll: async (scope) =>
+    (await readAll(db, scope)).map((row) => ({
+      id: row.id,
+      kickoffAt: row.kickoffAt,
+      result: resultOf(row.id, row.results),
+      odds: oddsOf(row.id, row.prices),
+    })),
   list: async (page) =>
     (await readPage(db, page)).map((row) => ({
       id: row.id,
