@@ -20,6 +20,8 @@ export const permissions = [
   "users.manageAccess",
   /** Block a user, so they cannot sign in, and unblock them. */
   "users.block",
+  /** Read the product's data: matches, odds and their statistics; entitlements decide until when. */
+  "data.read",
   "feedback.create",
   /** Read beta testers' feedback reports (admin feedback inbox). */
   "feedback.read",
@@ -33,7 +35,7 @@ export const permissions = [
 export type Permission = (typeof permissions)[number];
 
 const granted: Readonly<Record<Role, readonly Permission[]>> = {
-  user: ["account.read", "feedback.create"],
+  user: ["account.read", "data.read", "feedback.create"],
   admin: [
     "account.read",
     "access.permanent",
@@ -41,6 +43,7 @@ const granted: Readonly<Record<Role, readonly Permission[]>> = {
     "users.read",
     "users.manageAccess",
     "users.block",
+    "data.read",
     "feedback.create",
     "feedback.read",
     "feedback.manage",

@@ -1,3 +1,5 @@
+import { type Score, type Settlement, settle } from "@smart-bet/analytics";
+import type { MatchGridColumn } from "@smart-bet/contracts";
 import { Decimal } from "decimal.js";
 
 // The historical match grid: one row per fixture, one price per odds column, as of a moment
@@ -20,7 +22,7 @@ export const GRID_COLUMNS = {
   under3_5: { market: "totals", line: "3.5", outcome: "under" },
   homeOrDraw: { market: "double_chance", line: "", outcome: "home_or_draw" },
   awayOrDraw: { market: "double_chance", line: "", outcome: "away_or_draw" },
-} as const satisfies Record<string, { market: string; line: string; outcome: string }>;
+} as const satisfies Record<MatchGridColumn, { market: string; line: string; outcome: string }>;
 
 export type GridColumn = keyof typeof GRID_COLUMNS;
 
@@ -64,3 +66,28 @@ export function oddsFilterWindow(value: string): PriceWindow | null {
     max: typed.plus(ODDS_FILTER_TOLERANCE).toFixed(),
   };
 }
+
+/** A price window per filtered column, or the columns whose value is not valid odds. */
+export type OddsFilters =
+  | { ok: true; prices: { column: GridColumn; window: PriceWindow }[] }
+  | { ok: false; invalid: GridColumn[] };
+
+/** The windows of the odds column filters given; a column without a value is not filtered. */
+export function oddsFilters(values: Partial<Record<GridColumn, string>>): OddsFilters {
+  const prices: { column: GridColumn; window: PriceWindow }[] = [];
+  const invalid: GridColumn[] = [];
+  for (const column of gridColumns) {
+    const value = values[column];
+    if (value === undefined) continue;
+    const window = oddsFilterWindow(value);
+    if (window) prices.push({ column, window });
+    else invalid.push(column);
+  }
+  return invalid.length > 0 ? { ok: false, invalid } : { ok: true, prices };
+}
+
+/** How each column's outcome settled on the regular-time score. */
+export const gridOutcomes = (score: Score): Record<GridColumn, Settlement> =>
+  Object.fromEntries(
+    gridColumns.map((column) => [column, settle(GRID_COLUMNS[column], score)]),
+  ) as Record<GridColumn, Settlement>;

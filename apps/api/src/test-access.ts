@@ -1,7 +1,7 @@
 import { strictEqual } from "node:assert";
 import { randomUUID } from "node:crypto";
 import { FORWARDED_CLIENT_IP_HEADER, flags as flagList } from "@smart-bet/contracts";
-import { createAccess, createEntitlements, createFeedback } from "@smart-bet/core";
+import { createAccess, createEntitlements, createFeedback, createMatchGrid } from "@smart-bet/core";
 import type { AuthConfig } from "@smart-bet/core/platform/config";
 import { createDb } from "@smart-bet/core/platform/db";
 import { createFlags } from "@smart-bet/core/platform/flags";
@@ -48,6 +48,7 @@ const ipNamespaces = {
   entitlements: "172.19.",
   feedback: "172.20.",
   users: "172.21.",
+  matches: "172.22.",
 };
 
 type Call = {
@@ -133,16 +134,26 @@ export async function createAccessFixtures(
   return { call, signedIn, createSignedIn, newIp };
 }
 
-type Options = { databaseUrl: string; accounts?: boolean; now?: () => Date; log?: Logger };
+type Options = {
+  databaseUrl: string;
+  accounts?: boolean;
+  matchGridOn?: boolean;
+  now?: () => Date;
+  log?: Logger;
+};
+
+/** The small-sample threshold the test app returns with every page. */
+export const SMALL_SAMPLE_THRESHOLD = 10;
 
 export function createTestApp({
   databaseUrl,
   accounts = true,
+  matchGridOn = true,
   now = () => NOW,
   log = createLogger({ service: "api", level: "silent" }),
 }: Options) {
   const db = createDb(databaseUrl);
-  const flags = createFlags(flagList, { accounts });
+  const flags = createFlags(flagList, { accounts, matchGrid: matchGridOn });
   const mails: Mail[] = [];
   const access = createAccess({
     db,
@@ -168,7 +179,15 @@ export function createTestApp({
     adminOrigin: ADMIN_ORIGIN,
     requirePermission: access.requirePermission,
   });
+  const matchGrid = createMatchGrid({
+    db,
+    flags,
+    requirePermission: access.requirePermission,
+    requireEntitlement: entitlements.requireEntitlement,
+    smallSampleThreshold: SMALL_SAMPLE_THRESHOLD,
+    now,
+  });
   const isReady = createReadinessProbe(async () => db.$queryRaw`SELECT 1`);
-  const app = createApp({ flags, log, isReady, access, entitlements, feedback });
+  const app = createApp({ flags, log, isReady, access, entitlements, feedback, matchGrid });
   return { app, db, access, entitlements, mails };
 }

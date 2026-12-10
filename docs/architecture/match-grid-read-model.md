@@ -45,7 +45,12 @@ flowchart LR
   [GLOSSARY.md](../GLOSSARY.md), "Odds filter", defines. The window applies to the price the cell
   shows as of `asOf`, not to any price ever stored: a fixture whose earlier price was in the window
   but whose later one is not does not match. Several column filters must all match.
-- **Championship and team filters.** A team filter matches the team at home or away.
+- **Championship and team filters.** A team filter matches the team at home, away, or either.
+- **Kickoff range.** From an instant, included, to an instant, not included, in UTC.
+- **Settled only.** The API (`GET /api/matches`) shows a fixture only once its result is known
+  as of `asOf`, checked in the same statement that cuts the page, so a page is never short.
+- **Outcomes.** Each column's outcome is settled on the shown regular-time result as a win, a
+  loss or a refund, by the one settlement function in `packages/analytics`.
 - **Pages.** Rows come newest kickoff first, then by fixture ID, and pages continue from a cursor
   holding the last row's kickoff and ID (ADR-003, "API Conventions").
 

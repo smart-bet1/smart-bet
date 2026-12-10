@@ -8,3 +8,4 @@ export * from "./feedback.ts";
 export * from "./flags.ts";
 export * from "./health.ts";
 export * from "./invites.ts";
+export * from "./matches.ts";

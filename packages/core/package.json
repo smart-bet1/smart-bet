@@ -17,6 +17,7 @@
     "@hono/zod-openapi": "1.6.3",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
+    "@smart-bet/analytics": "workspace:*",
     "@smart-bet/contracts": "workspace:*",
     "better-auth": "1.7.29",
     "decimal.js": "10.6.0",

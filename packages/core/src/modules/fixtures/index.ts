@@ -1,6 +1,12 @@
+import type { Feature } from "@smart-bet/contracts";
+import type { MiddlewareHandler } from "hono";
 import type { Db } from "../../platform/db/index.ts";
+import { type Flags, requireFlag } from "../../platform/flags/index.ts";
 import type { Logger } from "../../platform/logger/index.ts";
+import type { Permission } from "../access/index.ts";
 import { importCollectedOdds } from "./application/import-collected-odds.ts";
+import { searchMatches } from "./application/match-grid.ts";
+import { createMatchRoutes } from "./http/routes.ts";
 import { createOddsCollectorReader } from "./infrastructure/odds-collector/reader.ts";
 import { createCollectedOddsStore } from "./infrastructure/odds-collector/store.ts";
 import { createPrismaFixtureRecords } from "./infrastructure/prisma-fixture-records.ts";
@@ -16,6 +22,10 @@ export {
   type GridPage,
   listMatchGrid,
   type MatchGridReader,
+  type MatchSearch,
+  type MatchSearchResult,
+  type SettledGridRow,
+  searchMatches,
 } from "./application/match-grid.ts";
 export type {
   FixtureRecords,
@@ -30,6 +40,8 @@ export {
   type GridColumn,
   type GridCursor,
   type GridRow,
+  gridOutcomes,
+  oddsFilters,
   oddsFilterWindow,
   type PriceWindow,
 } from "./domain/match-grid.ts";
@@ -55,3 +67,42 @@ export function createFixtures({ db }: FixturesDeps) {
 }
 
 export type Fixtures = ReturnType<typeof createFixtures>;
+
+export type MatchGridDeps = {
+  db: Db;
+  flags: Flags;
+  /** From the access module. */
+  requirePermission: (permission: Permission) => MiddlewareHandler;
+  /** From the entitlements module. */
+  requireEntitlement: (feature: Feature) => MiddlewareHandler;
+  /** From configuration, returned with every page. */
+  smallSampleThreshold: number;
+  /** The default asOf of a search. */
+  now?: () => Date;
+};
+
+/** The match grid's API, behind the `matchGrid` flag (ADR-011, "Delivery"). */
+export function createMatchGrid({
+  db,
+  flags,
+  requirePermission,
+  requireEntitlement,
+  smallSampleThreshold,
+  now = () => new Date(),
+}: MatchGridDeps) {
+  const reader = createPrismaMatchGrid(db);
+  const routes = createMatchRoutes({
+    flagGate: requireFlag(flags, "matchGrid"),
+    requirePermission,
+    requireEntitlement,
+    search: (search) => searchMatches({ reader }, search),
+    now,
+    smallSampleThreshold,
+  });
+  return { routes };
+}
+
+export type MatchGrid = ReturnType<typeof createMatchGrid>;
+
+/** The match grid routes' type, for the typed Hono client in web: `hc<MatchGridClient>()`. */
+export type MatchGridClient = MatchGrid["routes"];

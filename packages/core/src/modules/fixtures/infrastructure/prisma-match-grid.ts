@@ -64,6 +64,14 @@ function priceFilter(
   return { join, where };
 }
 
+/** The team on the side asked for; either side when none is. */
+function teamFilter(teamId: string, side: GridPage["filter"]["side"]): Prisma.Sql {
+  const team = Prisma.sql`${teamId}::uuid`;
+  if (side === "home") return Prisma.sql`f.home_team_id = ${team}`;
+  if (side === "away") return Prisma.sql`f.away_team_id = ${team}`;
+  return Prisma.sql`(f.home_team_id = ${team} OR f.away_team_id = ${team})`;
+}
+
 /** The page's fixtures with every grid price and result visible as of asOf, in one statement. */
 function readPage(db: Db, page: GridPage): Promise<PageRow[]> {
   const { filter, cursor, asOf } = page;
@@ -71,10 +79,16 @@ function readPage(db: Db, page: GridPage): Promise<PageRow[]> {
   const conditions: Prisma.Sql[] = prices.map((price) => price.where);
   if (filter.championshipId)
     conditions.push(Prisma.sql`f.championship_id = ${filter.championshipId}::uuid`);
-  if (filter.teamId)
-    conditions.push(
-      Prisma.sql`(f.home_team_id = ${filter.teamId}::uuid OR f.away_team_id = ${filter.teamId}::uuid)`,
-    );
+  if (filter.teamId) conditions.push(teamFilter(filter.teamId, filter.side));
+  if (filter.kickoffFrom)
+    conditions.push(Prisma.sql`f.kickoff_at >= ${filter.kickoffFrom}::timestamptz`);
+  if (filter.kickoffBefore)
+    conditions.push(Prisma.sql`f.kickoff_at < ${filter.kickoffBefore}::timestamptz`);
+  // The same visibility as the results read below, so every row kept has a result to show.
+  if (filter.settledOnly)
+    conditions.push(Prisma.sql`EXISTS (
+      SELECT 1 FROM fixture_result r
+      WHERE r.fixture_id = f.id AND r.available_at < ${asOf}::timestamptz)`);
   if (cursor)
     conditions.push(
       Prisma.sql`(f.kickoff_at, f.id) < (${cursor.kickoffAt}::timestamptz, ${cursor.id}::uuid)`,
