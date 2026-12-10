@@ -45,6 +45,6 @@ export async function searchMatches(search: BazaSearch, deps: Deps): Promise<Sea
     return body.ok ? ({ ok: true, page: body.data } satisfies Answered) : body;
   });
   if (!result.ok) return result;
-  if (result.page !== undefined) return { ok: true, page: result.page };
-  return { ok: false, error: "invalid", fields: result.refused ?? ["link"] };
+  if ("page" in result) return { ok: true, page: result.page };
+  return { ok: false, error: "invalid", fields: result.refused };
 }

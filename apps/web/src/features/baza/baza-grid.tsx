@@ -212,7 +212,10 @@ export function BazaGrid({
       clearTimeout(timer.current);
       timer.current = undefined;
       const { search: current, filters: row } = latest.current;
-      go(withFilters(withGridFilters(current, row), change));
+      const next = withFilters(withGridFilters(current, row), change);
+      // The URL renders later; a send before then must build on this one, not the old search.
+      latest.current.search = next;
+      go(next);
     },
     [go],
   );
