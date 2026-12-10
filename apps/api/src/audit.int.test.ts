@@ -5,7 +5,12 @@ import {
   auditActions,
   auditPageSchema,
 } from "@smart-bet/contracts";
-import type { AccessAuditEntry, AuditEntry, FeedbackAuditEntry } from "@smart-bet/core";
+import {
+  type AccessAuditEntry,
+  type AuditEntry,
+  type FeedbackAuditEntry,
+  isMiddleware,
+} from "@smart-bet/core";
 import { loadConfigOrExit } from "@smart-bet/core/platform/config";
 import { afterAll, describe, expect, it } from "vitest";
 import {
@@ -296,7 +301,10 @@ describe("GET /api/admin/audit", () => {
 
 describe("the audit log stays append-only", () => {
   it("has no route that writes to it", () => {
-    const routes = app.routes.filter((route) => route.path.includes("audit"));
+    const routes = app.routes.filter(
+      ({ path, method, handler }) =>
+        path.includes("audit") && !(method === "ALL" && isMiddleware(handler)),
+    );
     expect(routes.length).toBeGreaterThan(0);
     expect(routes.every((route) => route.method === "GET")).toBe(true);
   });

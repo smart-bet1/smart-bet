@@ -22,7 +22,6 @@ import {
   jsonContent,
   onRefusal,
   refusalResponse,
-  sameOriginJson,
 } from "../../../platform/http/index.ts";
 import type { AuditSearch } from "../application/audit.ts";
 import { type BlockProblem, BlockRefused } from "../application/blocks.ts";
@@ -35,8 +34,6 @@ import { asMiddleware, publicRoute } from "./policy.ts";
 export type AccessRoutesDeps = {
   /** Hides every route of the module while the `accounts` flag is off. */
   flagGate: MiddlewareHandler;
-  /** The only origin allowed to send cookie-authenticated writes to /api/admin/*. */
-  adminOrigin: string;
   requirePermission: (permission: Permission) => MiddlewareHandler;
   /** Better Auth's request handler. */
   handleAuth: (request: Request) => Promise<Response>;
@@ -221,7 +218,6 @@ const adminMeRoute = (requirePermission: AccessRoutesDeps["requirePermission"]) 
 
 export function createAccessRoutes({
   flagGate,
-  adminOrigin,
   requirePermission,
   handleAuth,
   inviteUser,
@@ -232,9 +228,6 @@ export function createAccessRoutes({
 }: AccessRoutesDeps) {
   const app = createOpenApiRoutes();
   app.use("/api/auth/*", asMiddleware(flagGate));
-  // Admin writes come only from the admin origin, so a page on the web origin cannot make an
-  // admin's browser send them (docs/adr/007-admin-app.md, "Sessions").
-  app.use("/api/admin/*", asMiddleware(flagGate), asMiddleware(sameOriginJson(adminOrigin)));
 
   // Sign-in, sign-up with an invite, sign-out, sessions and password reset. Better Auth's own
   // routes, validation and error shape, so not part of the OpenAPI document (ADR-005).
@@ -254,19 +247,29 @@ export function createAccessRoutes({
   const block = blocking(blockUser);
   const unblock = blocking(unblockUser);
 
-  return app
-    .openapi(adminMeRoute(requirePermission), (c) => {
+  const me = adminMeRoute(requirePermission);
+  const audit = auditRoute(requirePermission);
+  const invite = inviteRoute(requirePermission);
+  const resend = resendRoute(requirePermission);
+  const blockAccount = blockRoute(requirePermission, "block");
+  const unblockAccount = blockRoute(requirePermission, "unblock");
+  const adminGates = createOpenApiRoutes();
+  for (const route of [me, audit, invite, resend, blockAccount, unblockAccount])
+    adminGates.use(route.getRoutingPath(), asMiddleware(flagGate));
+
+  const routes = app
+    .openapi(me, (c) => {
       const { id, role } = c.get("user");
       return c.json({ id, role }, 200);
     })
-    .openapi(auditRoute(requirePermission), async (c) => {
+    .openapi(audit, async (c) => {
       const { cursor, limit = AUDIT_PAGE_DEFAULT, ...search } = c.req.valid("query");
       const { records, more } = await listAudit({ search, cursor, limit });
       const rows = records.map(auditRow);
       const last = rows.at(-1);
       return c.json({ records: rows, nextCursor: more && last ? auditCursor(last) : null }, 200);
     })
-    .openapi(inviteRoute(requirePermission), async (c) => {
+    .openapi(invite, async (c) => {
       try {
         const invite = await inviteUser({ ...c.req.valid("json"), actorId: c.get("user").id });
         return c.json(inviteBody(invite), 201);
@@ -274,7 +277,7 @@ export function createAccessRoutes({
         return refusalResponse(c, error, inviteAccountExists, accessUntilRefusal);
       }
     })
-    .openapi(resendRoute(requirePermission), async (c) => {
+    .openapi(resend, async (c) => {
       try {
         const invite = await resendInvite({
           inviteId: c.req.valid("param").id,
@@ -286,10 +289,7 @@ export function createAccessRoutes({
         return refusalResponse(c, error, accessUntilRefusal, resendRefusal);
       }
     })
-    .openapi(blockRoute(requirePermission, "block"), (c) =>
-      block(c, c.req.valid("param").id, c.get("user").id),
-    )
-    .openapi(blockRoute(requirePermission, "unblock"), (c) =>
-      unblock(c, c.req.valid("param").id, c.get("user").id),
-    );
+    .openapi(blockAccount, (c) => block(c, c.req.valid("param").id, c.get("user").id))
+    .openapi(unblockAccount, (c) => unblock(c, c.req.valid("param").id, c.get("user").id));
+  return { routes, adminGates };
 }

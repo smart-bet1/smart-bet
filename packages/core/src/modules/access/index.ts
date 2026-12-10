@@ -95,9 +95,8 @@ export function createAccess({
   const blockDeps = { store: createPrismaBlockStore(db), now };
   const auditDeps = { log: createPrismaAuditLog(db) };
 
-  const routes = createAccessRoutes({
+  const { routes, adminGates } = createAccessRoutes({
     flagGate: requireFlag(flags, "accounts"),
-    adminOrigin: config.adminOrigin,
     requirePermission,
     handleAuth: (request) => auth.handler(request),
     inviteUser: (input) => sendInvite(sendInviteDeps, { ...input, role: "user" }),
@@ -153,7 +152,14 @@ export function createAccess({
     return { id: created.user.id, email: created.user.email };
   };
 
-  return { routes, requirePermission, createAccount, inviteUser, listAccounts: listAccountPage };
+  return {
+    routes,
+    adminGates,
+    requirePermission,
+    createAccount,
+    inviteUser,
+    listAccounts: listAccountPage,
+  };
 }
 
 export type Access = ReturnType<typeof createAccess>;

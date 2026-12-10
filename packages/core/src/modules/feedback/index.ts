@@ -18,32 +18,23 @@ export type FeedbackDeps = {
   flags: Flags;
   /** The only origin allowed to send feedback; reported pages are linked on it too. */
   webOrigin: string;
-  /** The only origin allowed to send cookie-authenticated writes to /api/admin/*. */
-  adminOrigin: string;
   /** From the access module. */
   requirePermission: (permission: Permission) => MiddlewareHandler;
 };
 
-export function createFeedback({
-  db,
-  flags,
-  webOrigin,
-  adminOrigin,
-  requirePermission,
-}: FeedbackDeps) {
+export function createFeedback({ db, flags, webOrigin, requirePermission }: FeedbackDeps) {
   const store = createPrismaFeedbackStore(db);
   const inbox = { store, webOrigin };
-  const routes = createFeedbackRoutes({
+  const { routes, adminGates } = createFeedbackRoutes({
     flagGate: requireFlag(flags, "accounts"),
     sameOriginJson: sameOriginJson(webOrigin),
-    adminSameOriginJson: sameOriginJson(adminOrigin),
     requirePermission,
     submit: (input) => submitFeedback(store, input),
     list: (page) => listFeedback(inbox, page),
     get: (id) => getFeedback(inbox, id),
     changeStatus: (input) => changeFeedbackStatus(inbox, input),
   });
-  return { routes };
+  return { routes, adminGates };
 }
 
 export type Feedback = ReturnType<typeof createFeedback>;
