@@ -30,21 +30,28 @@ export type TeamSide = (typeof teamSides)[number];
 /** How an outcome settled on the regular-time score; a refund returns the stake. */
 export const outcomeSettlements = ["win", "lose", "refund"] as const;
 
-/** `<kickoffAt ISO instant>_<fixture id>` of the last row of a page: the next starts after it. */
+const INSTANT = String.raw`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z`;
+const UUID = "[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
+
+/**
+ * `<asOf ISO instant>_<kickoffAt ISO instant>_<fixture id>`: the moment of the first page and the
+ * last row of this one. The next page starts after that row, as of the same moment, so a result
+ * that becomes known meanwhile cannot shift it.
+ */
 export const matchGridCursorSchema = z
   .string()
-  .regex(
-    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z_[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/,
-    "expected a cursor",
-  )
+  .regex(new RegExp(`^${INSTANT}_${INSTANT}_${UUID}$`), "expected a cursor")
   .transform((cursor) => {
-    const split = cursor.indexOf("_");
-    return { kickoffAt: new Date(cursor.slice(0, split)), id: cursor.slice(split + 1) };
+    const [asOf = "", kickoffAt = "", id = ""] = cursor.split("_");
+    return { asOf: new Date(asOf), kickoffAt: new Date(kickoffAt), id };
   })
-  .refine(({ kickoffAt }) => !Number.isNaN(kickoffAt.getTime()), "expected a cursor");
+  .refine(
+    ({ asOf, kickoffAt }) => !Number.isNaN(asOf.getTime()) && !Number.isNaN(kickoffAt.getTime()),
+    "expected a cursor",
+  );
 
-export const matchGridCursor = (row: { kickoffAt: string; id: string }): string =>
-  `${row.kickoffAt}_${row.id}`;
+export const matchGridCursor = (asOf: string, row: { kickoffAt: string; id: string }): string =>
+  `${asOf}_${row.kickoffAt}_${row.id}`;
 
 const MATCH_GRID_PAGE_MAX = 100;
 export const MATCH_GRID_PAGE_DEFAULT = 50;
@@ -71,7 +78,8 @@ const momentSchema = z
 
 /**
  * Query of GET /api/matches: every filter given must match. `from` is included and `to` is not.
- * `asOf` defaults to now; pass the asOf of the first page to the next ones.
+ * `asOf` defaults to now. A next page is asked for with the cursor alone: it carries the first
+ * page's asOf, and an asOf given with it must be the same moment.
  */
 export const matchGridQuerySchema = z
   .object({
@@ -91,6 +99,10 @@ export const matchGridQuerySchema = z
   .refine((query) => query.side === undefined || query.teamId !== undefined, {
     message: "side needs teamId",
     path: ["side"],
+  })
+  .refine(({ cursor, asOf }) => !cursor || !asOf || cursor.asOf.getTime() === asOf.getTime(), {
+    message: "asOf differs from the cursor's",
+    path: ["asOf"],
   })
   .refine((query) => !query.from || !query.to || query.from < query.to, {
     message: "from must be before to",

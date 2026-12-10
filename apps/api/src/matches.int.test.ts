@@ -285,6 +285,41 @@ describe("GET /api/matches", () => {
     expect(seen).toEqual(settledInOrder());
   });
 
+  it("reads every page as of the first page's moment", async () => {
+    // Its own championship: newest first are `settled`, `late` and `old`. As of `asOf`, `late`'s
+    // result is not yet known; by the test clock's now, it is.
+    const pagingChampionship = randomUUID();
+    await db.championship.create({ data: { id: pagingChampionship, name: "Paging League" } });
+    const kickoff = "2025-02-20T18:00:00.000Z";
+    const late = await fixture(kickoff, { championship: pagingChampionship, result: [1, 0, 150] });
+    const settled = await fixture(minute(kickoff, 10).toISOString(), {
+      championship: pagingChampionship,
+      result: [2, 0, 30],
+    });
+    const old = await fixture("2025-02-19T18:00:00.000Z", {
+      championship: pagingChampionship,
+      result: [0, 0, 120],
+    });
+    const asOf = minute(kickoff, 121).toISOString();
+    const scope = { championshipId: pagingChampionship, limit: "1" };
+
+    const first = await page({ ...scope, asOf });
+    expect(idsOf(first)).toEqual([settled]);
+    const cursor = first.nextCursor ?? "";
+    const second = await page({ ...scope, cursor });
+    expect(second.asOf).toBe(asOf);
+    expect(idsOf(second)).toEqual([old]);
+    expect(second.nextCursor).toBeNull();
+
+    expect(idsOf(await page({ championshipId: pagingChampionship }))).toEqual([settled, late, old]);
+    expect((await get({ ...scope, cursor, asOf: NOW.toISOString() })).status).toBe(400);
+    expect((await get({ ...scope, cursor, asOf })).status).toBe(200);
+
+    await db.fixtureResult.deleteMany({ where: { fixtureId: { in: [late, settled, old] } } });
+    await db.fixture.deleteMany({ where: { id: { in: [late, settled, old] } } });
+    await db.championship.delete({ where: { id: pagingChampionship } });
+  });
+
   it("returns the rows a hand-written SQL query finds", async () => {
     const reference = await db.$queryRaw<
       { id: string; price: string; home: number; away: number }[]

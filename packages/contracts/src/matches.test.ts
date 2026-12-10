@@ -46,11 +46,32 @@ describe("matchGridQuerySchema", () => {
 });
 
 describe("matchGridCursor", () => {
-  it("round-trips the last row's kickoff and ID", () => {
-    const cursor = matchGridCursor({ kickoffAt: "2025-03-01T18:00:00.000Z", id });
+  const asOf = "2025-04-01T00:00:00.000Z";
+  const cursor = matchGridCursor(asOf, { kickoffAt: "2025-03-01T18:00:00.000Z", id });
+
+  it("round-trips the first page's asOf and the last row's kickoff and ID", () => {
     expect(matchGridCursorSchema.parse(cursor)).toEqual({
+      asOf: new Date(asOf),
       kickoffAt: new Date("2025-03-01T18:00:00.000Z"),
       id,
     });
+  });
+
+  it.each([
+    `2025-03-01T18:00:00.000Z_${id}`,
+    `${asOf}_2025-03-01T18:00:00Z_${id}`,
+    `${asOf}_2025-13-01T18:00:00.000Z_${id}`,
+    `${cursor}_x`,
+  ])("refuses %j", (value) => {
+    expect(matchGridCursorSchema.safeParse(value).success).toBe(false);
+  });
+
+  it("takes an asOf given with the cursor only when it is the same moment", () => {
+    expect(matchGridQuerySchema.safeParse({ cursor, asOf }).success).toBe(true);
+    expect(
+      matchGridQuerySchema.safeParse({ cursor, asOf: "2025-04-01T03:00:00+03:00" }).success,
+    ).toBe(true);
+    const other = matchGridQuerySchema.safeParse({ cursor, asOf: "2025-04-01T00:00:01Z" });
+    expect(other.error?.issues.map((issue) => issue.path[0])).toEqual(["asOf"]);
   });
 });

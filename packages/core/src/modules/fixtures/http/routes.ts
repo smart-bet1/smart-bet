@@ -39,7 +39,9 @@ const searchRoute = (deps: MatchRoutesDeps) =>
     request: { query: matchGridQuerySchema },
     responses: {
       200: { description: "One page of matches", content: jsonContent(matchGridPageSchema) },
-      400: errorResponse("Invalid cursor, limit, filter or odds value"),
+      400: errorResponse(
+        "Invalid cursor, limit, filter or odds value, or an asOf other than the cursor's",
+      ),
       401: errorResponse("No session"),
       403: errorResponse("Access has ended (ACCESS_EXPIRED)"),
       404: errorResponse("The match grid is off"),
@@ -70,7 +72,9 @@ export const createMatchRoutes = (deps: MatchRoutesDeps) => {
   app.use(PATH, asMiddleware(deps.flagGate));
   return app.openapi(searchRoute(deps), async (c) => {
     const query = c.req.valid("query");
-    const { cursor, limit = MATCH_GRID_PAGE_DEFAULT, asOf = deps.now() } = query;
+    const { cursor, limit = MATCH_GRID_PAGE_DEFAULT } = query;
+    // A next page is read as of its first page's moment, whatever the clock says now.
+    const asOf = cursor?.asOf ?? query.asOf ?? deps.now();
     const odds: Partial<Record<MatchGridColumn, string>> = {};
     for (const column of matchGridColumns) {
       const value = query[column];
@@ -78,7 +82,7 @@ export const createMatchRoutes = (deps: MatchRoutesDeps) => {
     }
     const found = await deps.search({
       asOf,
-      cursor,
+      cursor: cursor && { kickoffAt: cursor.kickoffAt, id: cursor.id },
       limit,
       odds,
       filter: {
@@ -97,7 +101,7 @@ export const createMatchRoutes = (deps: MatchRoutesDeps) => {
         asOf: asOf.toISOString(),
         smallSampleThreshold: deps.smallSampleThreshold,
         rows,
-        nextCursor: found.more && last ? matchGridCursor(last) : null,
+        nextCursor: found.more && last ? matchGridCursor(asOf.toISOString(), last) : null,
       },
       200,
     );
