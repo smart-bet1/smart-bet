@@ -1,6 +1,8 @@
 import { createRoute } from "@hono/zod-openapi";
 import {
+  API_ERROR_CODES,
   type ApiError,
+  type ApiErrorCode,
   AUDIT_PAGE_DEFAULT,
   type AuditPage,
   adminMeSchema,
@@ -107,12 +109,12 @@ const resendRoute = (requirePermission: AccessRoutesDeps["requirePermission"]) =
     },
   });
 
-const inviteRefusals: Record<InviteProblem, { status: 404 | 409; code: string }> = {
-  notFound: { status: 404, code: "INVITE_NOT_FOUND" },
-  used: { status: 409, code: "INVITE_USED" },
-  replaced: { status: 409, code: "INVITE_REPLACED" },
-  otherRole: { status: 409, code: "INVITE_ROLE_NOT_ALLOWED" },
-  accountExists: { status: 409, code: "ACCOUNT_EXISTS" },
+const inviteRefusals: Record<InviteProblem, { status: 404 | 409; code: ApiErrorCode }> = {
+  notFound: { status: 404, code: API_ERROR_CODES.INVITE_NOT_FOUND },
+  used: { status: 409, code: API_ERROR_CODES.INVITE_USED },
+  replaced: { status: 409, code: API_ERROR_CODES.INVITE_REPLACED },
+  otherRole: { status: 409, code: API_ERROR_CODES.INVITE_ROLE_NOT_ALLOWED },
+  accountExists: { status: 409, code: API_ERROR_CODES.ACCOUNT_EXISTS },
 };
 
 const inviteBody = (invite: Pick<Invite, "id" | "email" | "expiresAt" | "accessUntil">) => ({
@@ -154,12 +156,12 @@ const blockRoute = (
     },
   });
 
-const blockRefusals: Record<BlockProblem, { status: 404 | 409; code: string }> = {
-  noAccount: { status: 404, code: "USER_NOT_FOUND" },
-  self: { status: 409, code: "BLOCK_SELF" },
-  admin: { status: 409, code: "BLOCK_ADMIN" },
-  alreadyBlocked: { status: 409, code: "USER_ALREADY_BLOCKED" },
-  notBlocked: { status: 409, code: "USER_NOT_BLOCKED" },
+const blockRefusals: Record<BlockProblem, { status: 404 | 409; code: ApiErrorCode }> = {
+  noAccount: { status: 404, code: API_ERROR_CODES.USER_NOT_FOUND },
+  self: { status: 409, code: API_ERROR_CODES.BLOCK_SELF },
+  admin: { status: 409, code: API_ERROR_CODES.BLOCK_ADMIN },
+  alreadyBlocked: { status: 409, code: API_ERROR_CODES.USER_ALREADY_BLOCKED },
+  notBlocked: { status: 409, code: API_ERROR_CODES.USER_NOT_BLOCKED },
 };
 
 // Read-only on purpose: the audit table is append-only (ADR-003, "Users, Access and Billing"), so
@@ -259,11 +261,17 @@ export function createAccessRoutes({
         return c.json(inviteBody(invite), 201);
       } catch (error) {
         if (error instanceof InviteRefused && error.problem === "accountExists") {
-          const refused: ApiError = { code: "ACCOUNT_EXISTS", message: error.message };
+          const refused: ApiError = {
+            code: API_ERROR_CODES.ACCOUNT_EXISTS,
+            message: error.message,
+          };
           return c.json(refused, 409);
         }
         if (!(error instanceof AccessUntilInvalid)) throw error;
-        const refused: ApiError = { code: "ACCESS_UNTIL_INVALID", message: error.message };
+        const refused: ApiError = {
+          code: API_ERROR_CODES.ACCESS_UNTIL_INVALID,
+          message: error.message,
+        };
         return c.json(refused, 400);
       }
     })
@@ -277,7 +285,10 @@ export function createAccessRoutes({
         return c.json(inviteBody(invite), 200);
       } catch (error) {
         if (error instanceof AccessUntilInvalid) {
-          const refused: ApiError = { code: "ACCESS_UNTIL_INVALID", message: error.message };
+          const refused: ApiError = {
+            code: API_ERROR_CODES.ACCESS_UNTIL_INVALID,
+            message: error.message,
+          };
           return c.json(refused, 400);
         }
         if (!(error instanceof InviteRefused)) throw error;

@@ -1,4 +1,6 @@
 import {
+  API_ERROR_CODES,
+  type FeedbackErrorCode,
   type FeedbackPage,
   type FeedbackReport,
   type FeedbackStatus,
@@ -37,11 +39,11 @@ export type ListResult = { ok: true; page: FeedbackPage } | Failed;
 export type ReportResult = { ok: true; report: FeedbackReport } | Failed;
 export type StatusResult = { ok: true; status: FeedbackStatus } | Failed;
 
-const byCode: Readonly<Record<string, FeedbackErrorKey>> = {
-  BAD_REQUEST: "invalid",
-  FEEDBACK_NOT_FOUND: "notFound",
-  FEEDBACK_STATUS_UNCHANGED: "statusUnchanged",
-  FEEDBACK_STATUS_CONFLICT: "statusConflict",
+const byCode: Readonly<Record<FeedbackErrorCode, FeedbackErrorKey>> = {
+  [API_ERROR_CODES.BAD_REQUEST]: "invalid",
+  [API_ERROR_CODES.FEEDBACK_NOT_FOUND]: "notFound",
+  [API_ERROR_CODES.FEEDBACK_STATUS_UNCHANGED]: "statusUnchanged",
+  [API_ERROR_CODES.FEEDBACK_STATUS_CONFLICT]: "statusConflict",
 };
 
 /** A non-success answer as a message key. Status 0 means no answer arrived. */

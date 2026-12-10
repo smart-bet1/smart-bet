@@ -1,6 +1,7 @@
 import { createRoute } from "@hono/zod-openapi";
 import type { CorridorSummary } from "@smart-bet/analytics";
 import {
+  API_ERROR_CODES,
   type ApiError,
   type Feature,
   MATCH_GRID_PAGE_DEFAULT,
@@ -93,7 +94,7 @@ const rowBody = (row: SettledGridRow): MatchGridRow => ({
 
 // The future is not known yet: a later asOf would read records that may still change.
 const futureAsOf = (field: "asOf" | "cursor"): ApiError => ({
-  code: "BAD_REQUEST",
+  code: API_ERROR_CODES.BAD_REQUEST,
   message: "Invalid request query",
   details: { [field]: ["expected a moment no later than now"] },
 });
