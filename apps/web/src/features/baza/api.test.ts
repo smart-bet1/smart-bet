@@ -209,6 +209,14 @@ describe("saveFilter", () => {
     expect(new Headers(init?.headers).get("origin")).toBe("http://localhost:3000");
   });
 
+  it("refuses a twins search without asking the API: saved filters keep corridors only", async () => {
+    const fetch = answering(201, SAVED);
+    expect(
+      await save(fetch, "Близнецы", { mode: "twins", home: "2.1", draw: "3.4", away: "3.2" }),
+    ).toEqual({ ok: false, error: "invalid" });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("refuses an empty name without asking the API", async () => {
     const fetch = answering(201, SAVED);
     expect(await save(fetch, "  ")).toEqual({ ok: false, error: "invalid" });

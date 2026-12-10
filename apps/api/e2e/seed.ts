@@ -50,6 +50,11 @@ const MATCHES = [
 const otherPrice = (match: number, column: number) =>
   (1.3 + ((match * 7 + column * 13) % 30) / 10).toFixed(2);
 
+// Exact 1X2 twins for the База twins test: the second match takes the first's draw and away
+// prices, and both have home 2.1000. Their other columns keep their own prices.
+const TWIN_OF = new Map([[7, 0]]);
+const TWIN_COLUMNS: readonly GridColumn[] = ["draw", "away"];
+
 const log = createLogger({ service: "e2e-seed", level: config.logLevel });
 const db = createDb(config.databaseUrl);
 const access = createAccess({
@@ -101,8 +106,11 @@ try {
       await tx.fixture.create({
         data: { id, championshipId: championship.id, homeTeamId, awayTeamId, kickoffAt },
       });
+      const twinOf = TWIN_OF.get(index);
       const price = (column: GridColumn, at: number) =>
-        column === "home" ? homePrice : otherPrice(index, at);
+        column === "home"
+          ? homePrice
+          : otherPrice(twinOf !== undefined && TWIN_COLUMNS.includes(column) ? twinOf : index, at);
       await tx.oddsPrice.createMany({
         data: matchGridColumns.map((column, at) => ({
           fixtureId: id,

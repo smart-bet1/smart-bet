@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  DEFAULT_TWIN_MARKETS,
   type MatchGridRow,
   matchGridColumns,
   type TeamSide,
@@ -24,10 +25,13 @@ import {
   bazaHref,
   gridFiltersOf,
   KICKOFF_COLUMN,
+  modeOf,
   nameOf,
   resultOf,
+  twinMarketsOf,
   withFilters,
   withGridFilters,
+  withTwinsOf,
 } from "./view.ts";
 
 // The grid and the filters above it. Every change becomes the page's URL, which the server reads
@@ -38,9 +42,25 @@ const TYPING_DELAY_MS = 500;
 
 type Filter = (change: Parameters<typeof withFilters>[1]) => void;
 
-function useColumns(filter: Filter, timeZone: string): readonly DataGridColumn<MatchGridRow>[] {
+/** The column of the row action that searches a match's twins. */
+const TWINS_COLUMN = "twins";
+
+function useColumns(
+  filter: Filter,
+  findTwins: (row: MatchGridRow) => void,
+  timeZone: string,
+  /** The markets a twins search compares; null in corridor mode, where every column filters. */
+  twinMarkets: readonly string[] | null,
+  /** The markets the row action fills from a match's prices. */
+  actionMarkets: readonly string[],
+): readonly DataGridColumn<MatchGridRow>[] {
   const t = useTranslations("Baza");
+  // Stable while the markets' content is: the columns re-render the whole grid.
+  const twinKey = twinMarkets?.join(",") ?? null;
+  const actionKey = actionMarkets.join(",");
   return useMemo(() => {
+    const filtered = twinKey?.split(",") ?? null;
+    const filled = actionKey.split(",") as (typeof matchGridColumns)[number][];
     const filterButton = (label: string, title: string, onClick: () => void) => (
       <button
         type="button"
@@ -91,6 +111,28 @@ function useColumns(filter: Filter, timeZone: string): readonly DataGridColumn<M
         numeric: true,
         width: 64,
       },
+      {
+        id: TWINS_COLUMN,
+        header: t("columns.twins"),
+        value: () => "",
+        render: (row) => {
+          const priced = filled.every((market) => (row.odds[market] ?? null) !== null);
+          const match = { home: row.home.name, away: row.away.name };
+          return (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!priced}
+              aria-label={t("twins.action", match)}
+              title={priced ? t("twins.action", match) : t("twins.noPrice")}
+              onClick={() => findTwins(row)}
+            >
+              {t("twins.button")}
+            </Button>
+          );
+        },
+        width: 112,
+      },
       ...matchGridColumns.map(
         (column): DataGridColumn<MatchGridRow> => ({
           id: column,
@@ -101,13 +143,16 @@ function useColumns(filter: Filter, timeZone: string): readonly DataGridColumn<M
             return price === null || price === undefined ? t("noPrice") : formatOdds(price);
           },
           numeric: true,
-          filter: { type: "odds" },
+          // A twins search takes values on its markets only; the API refuses the others.
+          ...(filtered === null || filtered.includes(column)
+            ? { filter: { type: "odds" } as const }
+            : {}),
           tone: (row) => (row.outcomes[column] === "win" ? "win" : undefined),
           width: 76,
         }),
       ),
     ];
-  }, [t, filter, timeZone]);
+  }, [t, filter, findTwins, timeZone, twinKey, actionKey]);
 }
 
 const isSide = (value: string): value is TeamSide =>
@@ -220,7 +265,27 @@ export function BazaGrid({
     },
     [go],
   );
-  const columns = useColumns(send, timeZone);
+  /** Searches a match's twins on the chosen markets, keeping the other filters. */
+  const findTwins = useCallback(
+    (row: MatchGridRow) => {
+      const { search: current, filters: typed } = latest.current;
+      const next = withTwinsOf(withGridFilters(current, typed), row);
+      if (next === null) return;
+      clearTimeout(timer.current);
+      timer.current = undefined;
+      latest.current.search = next;
+      go(next);
+    },
+    [go],
+  );
+  const twins = modeOf(search) === "twins";
+  const columns = useColumns(
+    send,
+    findTwins,
+    timeZone,
+    twins ? twinMarketsOf(search) : null,
+    twins ? twinMarketsOf(search) : DEFAULT_TWIN_MARKETS,
+  );
   const labels = useDataGridLabels();
 
   const onFiltersChange = useCallback(

@@ -22,6 +22,8 @@ export type CorridorSummaryProps = {
   asOf: string;
   /** IANA zone the user sees. */
   timeZone: string;
+  /** The cards' accessible name when they sum another search than a corridor, e.g. twins. */
+  label?: string | undefined;
   className?: string | undefined;
 };
 
@@ -32,6 +34,7 @@ export function CorridorSummary({
   smallSampleThreshold,
   asOf,
   timeZone,
+  label,
   className,
 }: CorridorSummaryProps) {
   const t = useTranslations("CorridorSummary");
@@ -56,6 +59,10 @@ export function CorridorSummary({
     rate: toView({ ...common, kind: "matches", sampleSize: matchesCount }),
   };
   return (
-    <RateCardGrid label={t("label")} cards={[matchesCard, ...outcomeCards]} className={className} />
+    <RateCardGrid
+      label={label ?? t("label")}
+      cards={[matchesCard, ...outcomeCards]}
+      className={className}
+    />
   );
 }

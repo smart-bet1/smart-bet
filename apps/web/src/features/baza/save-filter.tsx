@@ -8,8 +8,11 @@ import { saveBazaFilter } from "./actions.ts";
 import type { SaveResult } from "./api.ts";
 import type { BazaSearch } from "./view.ts";
 
-/** Saves the page's filters under a name the user types. */
-export function SaveFilter({ search }: { search: BazaSearch }) {
+/**
+ * Saves the page's filters under a name the user types. Saved filters keep corridor searches only,
+ * so in twins mode the form is disabled and says why.
+ */
+export function SaveFilter({ search, twins = false }: { search: BazaSearch; twins?: boolean }) {
   const t = useTranslations("Baza.save");
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<{ answer: SaveResult; name: string } | null>(null);
@@ -35,11 +38,18 @@ export function SaveFilter({ search }: { search: BazaSearch }) {
           label={t("name")}
           maxLength={SAVED_FILTER_NAME_MAX_LENGTH}
           autoComplete="off"
+          disabled={twins}
+          aria-describedby={twins ? "savedFilterTwins" : undefined}
         />
-        <Button type="submit" variant="outline" disabled={pending}>
+        <Button type="submit" variant="outline" disabled={pending || twins}>
           {t("submit")}
         </Button>
       </div>
+      {twins && (
+        <p id="savedFilterTwins" className="text-muted-foreground text-sm">
+          {t("twinsHint")}
+        </p>
+      )}
       {/* Stays mounted and is filled, so screen readers announce each result. */}
       <div className="min-h-5">
         {result?.answer.ok === false ? (
