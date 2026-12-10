@@ -35,8 +35,8 @@ const columnByKey = new Map<string, GridColumn>(
 const gridMarkets = gridColumns.map((column) => GRID_COLUMNS[column]);
 
 /**
- * One price range filter. Candidates come from the (market, line, outcome, price) index; then the
- * price the column shows as of asOf must itself be in the range, since a later price wins. The
+ * One price window filter. Candidates come from the (market, line, outcome, price) index; then
+ * the price the column shows as of asOf must itself be in the window, since a later price wins. The
  * ORDER BY is chooseRecord's rule in SQL, so the filter can run before the page is cut; the
  * source CHECK constraint keeps every stored source ranked.
  */
@@ -46,7 +46,7 @@ function priceFilter(
   index: number,
 ) {
   const { market, line, outcome } = GRID_COLUMNS[filter.column];
-  const { from, to } = filter.range;
+  const { min, max } = filter.window;
   const alias = Prisma.raw(`pf${index}`);
   const join = Prisma.sql`CROSS JOIN LATERAL (
       SELECT p.price FROM odds_price p
@@ -58,9 +58,9 @@ function priceFilter(
   const where = Prisma.sql`f.id IN (
       SELECT c.fixture_id FROM odds_price c
       WHERE c.market = ${market} AND c.line = ${line} AND c.outcome = ${outcome}
-        AND c.price >= ${from}::numeric AND c.price < ${to}::numeric
+        AND c.price >= ${min}::numeric AND c.price <= ${max}::numeric
         AND c.available_at < ${page.asOf}::timestamptz)
-    AND ${alias}.price >= ${from}::numeric AND ${alias}.price < ${to}::numeric`;
+    AND ${alias}.price >= ${min}::numeric AND ${alias}.price <= ${max}::numeric`;
   return { join, where };
 }
 

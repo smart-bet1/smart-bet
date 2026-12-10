@@ -1,3 +1,5 @@
+import { Decimal } from "decimal.js";
+
 // The historical match grid: one row per fixture, one price per odds column, as of a moment
 // (docs/architecture/match-grid-read-model.md).
 
@@ -38,26 +40,25 @@ export type GridRow = {
 /** Keyset position: the last row of a page; the next page starts after it. */
 export type GridCursor = { kickoffAt: Date; id: string };
 
-/** A price range closed at `from` and open at `to`, as exact decimal strings. */
-export type PriceRange = { from: string; to: string };
+/** Prices from `min` to `max`, both included, as exact decimal strings. */
+export type PriceWindow = { min: string; max: string };
+
+/** How far a price may be from the typed value and still match (product owner, 2026-12-10). */
+const ODDS_FILTER_TOLERANCE = new Decimal("0.001");
 
 /** Odds as the column filter takes them: up to five whole digits and four decimals. */
-const PREFIX = /^(\d{1,5})(?:\.(\d{0,4}))?$/;
+const ODDS_VALUE = /^\d{1,5}(?:\.\d{1,4})?$/;
 
 /**
- * The range an odds prefix selects: every price that starts with it, so "2.1" is
- * 2.1 <= price < 2.2 and "2" or "2." is 2 <= price < 3. Null for anything else. String
- * arithmetic keeps the bounds exact (ADR-003, "Odds are exact decimals").
+ * The prices an odds column filter value matches: within the tolerance of it on either side,
+ * ends included, whatever precision it is typed with, so "2.1" is 2.099 to 2.101. Not a prefix.
+ * Null for anything but a plain decimal.
  */
-export function oddsPrefixRange(prefix: string): PriceRange | null {
-  const match = PREFIX.exec(prefix);
-  if (!match) return null;
-  const whole = match[1] ?? "";
-  const decimals = match[2] ?? "";
-  const next = (BigInt(whole + decimals) + 1n).toString().padStart(decimals.length + 1, "0");
-  const withPoint = (digits: string) =>
-    decimals.length === 0
-      ? digits
-      : `${digits.slice(0, -decimals.length)}.${digits.slice(-decimals.length)}`;
-  return { from: withPoint(whole + decimals), to: withPoint(next) };
+export function oddsFilterWindow(value: string): PriceWindow | null {
+  if (!ODDS_VALUE.test(value)) return null;
+  const typed = new Decimal(value);
+  return {
+    min: typed.minus(ODDS_FILTER_TOLERANCE).toFixed(),
+    max: typed.plus(ODDS_FILTER_TOLERANCE).toFixed(),
+  };
 }

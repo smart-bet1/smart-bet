@@ -25,8 +25,8 @@ export {
   type GridColumn,
   type GridCursor,
   type GridRow,
-  oddsPrefixRange,
-  type PriceRange,
+  oddsFilterWindow,
+  type PriceWindow,
 } from "./domain/match-grid.ts";
 
 export type FixturesDeps = { db: Db };

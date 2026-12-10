@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadConfigOrExit } from "../../../platform/config/index.ts";
 import { createDb } from "../../../platform/db/index.ts";
 import { type GridPage, listMatchGrid } from "../application/match-grid.ts";
-import { GRID_COLUMNS, type GridColumn, oddsPrefixRange } from "../domain/match-grid.ts";
+import { GRID_COLUMNS, type GridColumn, oddsFilterWindow } from "../domain/match-grid.ts";
 import { createPrismaMatchGrid } from "./prisma-match-grid.ts";
 
 const db = createDb(loadConfigOrExit().databaseUrl);
@@ -195,49 +195,57 @@ describe("prices tied on availableAt", () => {
   });
 });
 
-describe("a price range filter", () => {
+describe("an odds filter", () => {
   const kickoff = "2025-04-01T18:00:00.000Z";
   const asOf = minute(kickoff, 1);
   const ids: Record<string, string> = {};
 
   beforeAll(async () => {
     for (const [name, price] of [
-      ["low", "2.0999"],
-      ["from", "2.1"],
-      ["inside", "2.1999"],
-      ["to", "2.2"],
+      ["below", "2.0989"],
+      ["min", "2.099"],
+      ["typed", "2.1"],
+      ["max", "2.101"],
+      ["above", "2.1011"],
     ] as const) {
       const id = await fixture(kickoff, { championship: otherChampionshipId });
       ids[name] = id;
       await prices(id, [{ column: "home", price, receivedAt: minute(kickoff, -120) }]);
     }
-    // Was in the range, then moved out of it: the later price decides.
+    // Was in the window, then moved out of it: the later price decides.
     const moved = await fixture(kickoff, { championship: otherChampionshipId });
     ids.moved = moved;
     await prices(moved, [
-      { column: "home", price: "2.15", receivedAt: minute(kickoff, -120) },
+      { column: "home", price: "2.1", receivedAt: minute(kickoff, -120) },
       { column: "home", price: "3.0", receivedAt: minute(kickoff, -10) },
     ]);
   });
 
-  const matching = async (prefix: string, asOfMoment = asOf, column: GridColumn = "home") => {
-    const range = oddsPrefixRange(prefix);
-    if (!range) throw new Error(`not a prefix: ${prefix}`);
+  const windowOf = (value: string) => {
+    const window = oddsFilterWindow(value);
+    if (!window) throw new Error(`not an odds filter value: ${value}`);
+    return window;
+  };
+
+  const matching = async (value: string, asOfMoment = asOf, column: GridColumn = "home") => {
     const rows = await reader.list({
       asOf: asOfMoment,
       limit: 50,
-      filter: { championshipId: otherChampionshipId, prices: [{ column, range }] },
+      filter: {
+        championshipId: otherChampionshipId,
+        prices: [{ column, window: windowOf(value) }],
+      },
     });
     return rows.map((row) => row.id).sort();
   };
 
-  it("keeps prices from the prefix up to the next one, excluded", async () => {
-    expect(await matching("2.1")).toEqual([ids.from, ids.inside].sort());
+  it("keeps prices within 0.001 of the value, both ends included", async () => {
+    expect(await matching("2.1")).toEqual([ids.min, ids.typed, ids.max].sort());
   });
 
   it("applies to the price shown as of the moment, not to any stored price", async () => {
     expect(await matching("2.1", minute(kickoff, -60))).toEqual(
-      [ids.from, ids.inside, ids.moved].sort(),
+      [ids.min, ids.typed, ids.max, ids.moved].sort(),
     );
     expect(await matching("3")).toEqual([ids.moved]);
   });
@@ -251,23 +259,20 @@ describe("a price range filter", () => {
     ]);
     const byReceipt = await fixture(kickoff, { championship: otherChampionshipId });
     await prices(byReceipt, [
-      { column: "draw", price: "2.16", receivedAt: archived(20) },
-      { column: "draw", price: "3.06", receivedAt: archived(5) },
+      { column: "draw", price: "2.15", receivedAt: archived(20) },
+      { column: "draw", price: "3.05", receivedAt: archived(5) },
     ]);
 
-    expect(await matching("2.1", asOf, "draw")).toEqual([bySource, byReceipt].sort());
-    expect(await matching("3.0", asOf, "draw")).toEqual([]);
+    expect(await matching("2.15", asOf, "draw")).toEqual([bySource, byReceipt].sort());
+    expect(await matching("3.05", asOf, "draw")).toEqual([]);
   });
 
   it("combines several columns, all of which must match", async () => {
     const id = await fixture(kickoff, { championship: otherChampionshipId });
     await prices(id, [
-      { column: "home", price: "2.12", receivedAt: minute(kickoff, -120) },
+      { column: "home", price: "2.1", receivedAt: minute(kickoff, -120) },
       { column: "over2_5", price: "1.85", receivedAt: minute(kickoff, -120) },
     ]);
-    const home = oddsPrefixRange("2.1");
-    const over = oddsPrefixRange("1.8");
-    if (!home || !over) throw new Error("not a prefix");
 
     const rows = await reader.list({
       asOf,
@@ -275,8 +280,8 @@ describe("a price range filter", () => {
       filter: {
         championshipId: otherChampionshipId,
         prices: [
-          { column: "home", range: home },
-          { column: "over2_5", range: over },
+          { column: "home", window: windowOf("2.1") },
+          { column: "over2_5", window: windowOf("1.85") },
         ],
       },
     });

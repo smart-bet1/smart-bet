@@ -1,11 +1,11 @@
-import type { GridColumn, GridCursor, GridRow, PriceRange } from "../domain/match-grid.ts";
+import type { GridColumn, GridCursor, GridRow, PriceWindow } from "../domain/match-grid.ts";
 
-/** Every filter given must match. A price range applies to the column's price as of `asOf`. */
+/** Every filter given must match. A price window applies to the column's price as of `asOf`. */
 export type GridFilter = {
   championshipId?: string | undefined;
   /** The team at home or away. */
   teamId?: string | undefined;
-  prices?: { column: GridColumn; range: PriceRange }[] | undefined;
+  prices?: { column: GridColumn; window: PriceWindow }[] | undefined;
 };
 
 export type GridPage = {

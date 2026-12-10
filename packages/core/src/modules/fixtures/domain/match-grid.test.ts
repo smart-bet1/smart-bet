@@ -1,21 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { oddsPrefixRange } from "./match-grid.ts";
+import { oddsFilterWindow } from "./match-grid.ts";
 
-describe("oddsPrefixRange", () => {
+describe("oddsFilterWindow", () => {
   it.each([
-    ["2.1", "2.1", "2.2"],
-    ["2.15", "2.15", "2.16"],
-    ["2.", "2", "3"],
-    ["2", "2", "3"],
-    ["1.9", "1.9", "2.0"],
-    ["9.99", "9.99", "10.00"],
-    ["1.0", "1.0", "1.1"],
-    ["1.0001", "1.0001", "1.0002"],
-  ])("%s selects from %s up to %s, excluded", (prefix, from, to) => {
-    expect(oddsPrefixRange(prefix)).toEqual({ from, to });
+    ["2", "1.999", "2.001"],
+    ["2.1", "2.099", "2.101"],
+    ["2.15", "2.149", "2.151"],
+    ["2.10", "2.099", "2.101"],
+    ["1.0005", "0.9995", "1.0015"],
+    ["10", "9.999", "10.001"],
+  ])("%s matches %s to %s, both included", (value, min, max) => {
+    expect(oddsFilterWindow(value)).toEqual({ min, max });
   });
 
-  it.each(["", ".5", "-1", "2.12345", "123456", "2,1", "1e2", " 2.1"])("refuses %j", (prefix) => {
-    expect(oddsPrefixRange(prefix)).toBeNull();
-  });
+  it.each(["", "2.", ".5", "-1", "2.12345", "123456", "2,1", "1e2", " 2.1", "Infinity"])(
+    "refuses %j",
+    (value) => {
+      expect(oddsFilterWindow(value)).toBeNull();
+    },
+  );
 });
