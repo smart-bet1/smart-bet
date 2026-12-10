@@ -108,8 +108,8 @@ pre-match too.
   transferring writes, then start the collector writer. Revoke the Smart Bet role's existing
   backing table and sequence privileges at transfer, and verify that the deployed runtime uses
   the non-superuser consumer role. Move the triggers and routines with their tables and qualify
-  their storage references. Roll back by restoring ownership and the previous writer's privileges
-  on the same rows.
+  their storage references. Roll back by restoring legacy relation names, ownership and the
+  previous writer's privileges on the same rows.
 
 ### When a record counts as known
 
@@ -136,7 +136,8 @@ pre-match too.
   outcome of a fixture, the match grid and twins use its latest pre-match price available as of
   `asOf`.
 - Among prices for one market, line and outcome, the latest `availableAt` wins; on a tie, one fixed
-  source order decides, then the latest `receivedAt`. The source order is PrimaTips first, then
+  source order decides, then the latest `receivedAt`, then the smallest record ID. The source
+  order is PrimaTips first, then
   Odds History (product owner decision, 2026-12-10). Set an explicit position for each additional
   source before publishing its data.
 - A backtest decides each fixture at its kickoff, at its latest pre-match price: the fixture's own
