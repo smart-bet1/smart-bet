@@ -10,6 +10,9 @@ x-worker-env: &worker-env
   DATABASE_URL: ${APP_DATABASE_URL:-postgres://smartbet:${POSTGRES_PASSWORD:?}@postgres:5432/smartbet}
   LOG_LEVEL: info
   FLAG_ACCOUNTS: "true"
+  # Off unless .env turns them on (env.example).
+  FLAG_IMPORT_COLLECTED_ODDS: ${FLAG_IMPORT_COLLECTED_ODDS:-false}
+  FLAG_MATCH_GRID: ${FLAG_MATCH_GRID:-false}
 
 x-api-env: &api-env
   <<: *worker-env
