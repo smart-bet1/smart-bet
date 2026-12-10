@@ -93,11 +93,10 @@ const oddsFilters = Object.fromEntries(
  * (GLOSSARY, "Odds filter"); `twins` keeps the exact twins of the values on the chosen markets
  * (GLOSSARY, "Exact twins").
  */
-export const matchSearchModes = ["corridor", "twins"] as const;
-export type MatchSearchMode = (typeof matchSearchModes)[number];
+const matchSearchModes = ["corridor", "twins"] as const;
 
 /** The markets a twins search compares when it names none: 1X2. */
-export const DEFAULT_TWIN_MARKETS = ["home", "draw", "away"] as const satisfies MatchGridColumn[];
+const DEFAULT_TWIN_MARKETS = ["home", "draw", "away"] as const satisfies MatchGridColumn[];
 
 /** Odds columns as a comma-separated list, each named once, e.g. `home,draw,away`. */
 const twinMarketsSchema = z

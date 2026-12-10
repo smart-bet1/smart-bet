@@ -28,7 +28,7 @@ implements; changing it needs an ADR (`docs/adr/TEMPLATE.md`).
 
 - **Twins** (двойники) — past matches whose odds on chosen markets are within a tolerance of
   given odds, typed by the user or taken from another match; a past match is compared on its
-  pre-match price, the latest available one
+  pre-match price, the one it shows as of the moment of the search
   ([ADR-011](adr/011-odds-collector-ingestion.md), "Which price a match shows").
 - **Exact twins** (точные совпадения) — matches with a result known as of the moment of the
   search whose price on each chosen market equals the given odds to the thousandth: both are

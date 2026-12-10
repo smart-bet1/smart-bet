@@ -668,10 +668,22 @@ describe("a twins search", () => {
       prices: oneXTwo("1.7000", "3.6", "4.5"),
       result: [1, 1, 120],
     });
+    // 2.0995 truncates to 2.099: below 2.100, so not a twin of it.
+    twinIds.belowTruncated = await fixture(kickoff(8), {
+      championship,
+      prices: oneXTwo("2.0995", "3.4", "3.2"),
+      result: [2, 0, 120],
+    });
+    // Twin prices, but no result yet: neither the search nor the count takes it.
+    twinIds.unsettled = await fixture(kickoff(9), {
+      championship,
+      prices: oneXTwo("2.1000", "3.4000", "3.2000"),
+    });
   });
 
   it("finds the exact 1X2 twins, dropping the fourth decimal, on the shown prices", async () => {
     expect(idsOf(await page(twins(given)))).toEqual([twinIds.fourthDecimal, twinIds.exact]);
+    expect(idsOf(await page(twins({ ...given, home: "2.099" })))).toEqual([twinIds.belowTruncated]);
     expect(idsOf(await page(twins({ home: "2.1005", draw: "3,4", away: "3.2009" })))).toEqual([
       twinIds.fourthDecimal,
       twinIds.exact,
@@ -711,6 +723,7 @@ describe("a twins search", () => {
     ["1X2 at 1.70", { home: "1.70", draw: "3.6", away: "4.5" }],
     ["1X2 at 1.71", { home: "1.71", draw: "3.6", away: "4.5" }],
     ["home alone", { markets: "home", home: "2.1" }],
+    ["1X2 at 2.099", { home: "2.099", draw: "3.4", away: "3.2" }],
   ])(
     "returns the rows a hand-written SQL query finds, for %s",
     async (_, query: Record<string, string>) => {
@@ -747,34 +760,47 @@ describe("a twins search", () => {
     // exact (1-0) then fourthDecimal (0-0), oldest first. Home: +1.1, −1. Draw: −1, +2.4005.
     // Away: −1, −1.
     const result = await summary(twins(given));
+    expect(result.matchCount).toBe(2);
     expect(result.matches.map((m) => m.id)).toEqual([twinIds.exact, twinIds.fourthDecimal]);
     expect(result.outcomes.home).toMatchObject({ bets: 2, wins: 1, losses: 1, profit: "0.1" });
-    expect(result.outcomes.draw).toMatchObject({ bets: 2, wins: 1, profit: "1.4005" });
+    expect(result.outcomes.draw).toMatchObject({ bets: 2, wins: 1, losses: 1, profit: "1.4005" });
     expect(result.outcomes.away).toMatchObject({ bets: 2, losses: 2, profit: "-2" });
   });
 
   it.each([
-    ["1X2", ["home", "draw", "away"], given],
-    ["home alone", ["home"], { home: "2.1" }],
-    ["draw and away", ["draw", "away"], { draw: "3.6", away: "4.5" }],
-    ["no twin", ["home", "draw", "away"], { ...given, home: "9.9" }],
-  ] as const)("counts as many twins as the search finds, for %s", async (_, markets, odds) => {
-    const query = { ...(markets.length < 3 ? { markets: markets.join(",") } : {}), ...odds };
-    const found = idsOf(await page(twins(query))).length;
-    const count = await testApp.matchGrid.countTwins({
-      asOf: NOW,
-      markets,
-      odds,
-      filter: { championshipId: twinsChampionship },
-    });
-    expect(count).toBe(found);
-  });
+    // Settled only: the unsettled twin and the one below 2.100 are not counted.
+    ["1X2", ["home", "draw", "away"], given, 2],
+    ["home alone", ["home"], { home: "2.1" }, 3],
+    ["draw and away", ["draw", "away"], { draw: "3.6", away: "4.5" }, 2],
+    ["no twin", ["home", "draw", "away"], { ...given, home: "9.9" }, 0],
+  ] as const)(
+    "counts as many twins as the search finds, for %s",
+    async (_, markets, odds, expected) => {
+      const query = { ...(markets.length < 3 ? { markets: markets.join(",") } : {}), ...odds };
+      const found = idsOf(await page(twins(query))).length;
+      expect(found).toBe(expected);
+      const count = await testApp.matchGrid.countTwins({
+        asOf: NOW,
+        markets,
+        odds,
+        filter: { championshipId: twinsChampionship },
+      });
+      expect(count).toBe(found);
+    },
+  );
 
   it("refuses to count with an invalid value or a market without one", async () => {
     const count = (odds: Record<string, string>) =>
       testApp.matchGrid.countTwins({ asOf: NOW, markets: ["home", "draw"], odds });
     await expect(count({ home: "1", draw: "3.4" })).rejects.toThrow(TypeError);
     await expect(count({ home: "2.1" })).rejects.toThrow(TypeError);
+  });
+
+  it("refuses to count as of a moment later than now", async () => {
+    const later = new Date(NOW.getTime() + 1);
+    await expect(
+      testApp.matchGrid.countTwins({ asOf: later, markets: ["home"], odds: { home: "2.1" } }),
+    ).rejects.toThrow(TypeError);
   });
 
   it.each([

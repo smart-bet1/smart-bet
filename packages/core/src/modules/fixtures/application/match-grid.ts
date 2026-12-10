@@ -159,12 +159,14 @@ export type TwinCount = {
 
 /**
  * How many settled matches are exact twins of the given odds as of `asOf` (GLOSSARY, "Exact
- * twins"): the twins search's selection, counted in the database. Throws a TypeError on an
- * invalid value or market set, as twinFilters does.
+ * twins"): the twins search's selection, counted in the database. Rejects with a TypeError on an
+ * invalid value or market set, as twinFilters does, and on an asOf later than `now`: the search
+ * refuses it too, since records known later may still change.
  */
 export async function countTwinMatches(
-  deps: { reader: MatchGridReader },
+  deps: { reader: MatchGridReader; now: () => Date },
   { asOf, markets, odds, filter = {} }: TwinCount,
 ): Promise<number> {
+  if (asOf > deps.now()) throw new TypeError("A twins count cannot be read as of the future");
   return deps.reader.count(settledScope({ asOf, odds, filter, twins: markets }));
 }

@@ -5,8 +5,12 @@ import { type Flags, requireFlag } from "../../platform/flags/index.ts";
 import type { Logger } from "../../platform/logger/index.ts";
 import type { Permission } from "../access/index.ts";
 import { importCollectedOdds } from "./application/import-collected-odds.ts";
-import type { TwinCount } from "./application/match-grid.ts";
-import { countTwinMatches, searchMatches, summarizeMatches } from "./application/match-grid.ts";
+import {
+  countTwinMatches,
+  searchMatches,
+  summarizeMatches,
+  type TwinCount,
+} from "./application/match-grid.ts";
 import { createMatchRoutes } from "./http/routes.ts";
 import { createOddsCollectorReader } from "./infrastructure/odds-collector/reader.ts";
 import { createCollectedOddsStore } from "./infrastructure/odds-collector/store.ts";
@@ -100,9 +104,10 @@ export function createMatchGrid({
     routes,
     /**
      * How many settled matches are exact twins of the given odds as of `asOf`: the same read as
-     * a twins search, counted. Throws a TypeError on an invalid value or market set.
+     * a twins search, counted. Rejects with a TypeError on an invalid value or market set, or
+     * an asOf later than now.
      */
-    countTwins: (count: TwinCount) => countTwinMatches({ reader }, count),
+    countTwins: (count: TwinCount) => countTwinMatches({ reader, now }, count),
   };
 }
 

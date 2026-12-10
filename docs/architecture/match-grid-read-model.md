@@ -50,8 +50,8 @@ flowchart LR
   "Single-market twins"). Each chosen market needs a value and no other column may have one. A
   twin's window is from the truncated value, included, to the next thousandth, excluded, so it
   runs on the same index and the same shown-price check as an odds filter; pages and the summary
-  work as for any other search. Other features count twins through the fixtures module's
-  `countTwins`, the same selection counted in the database.
+  work as for any other search. Other features count twins through the `countTwins` of
+  `createMatchGrid`, the same selection counted in the database.
 - **Championship and team filters.** A team filter matches the team at home, away, or either.
 - **Kickoff range.** From an instant, included, to an instant, not included, in UTC; a date
   means the start of that day in UTC.
