@@ -39,6 +39,15 @@ export {
   oddsFilterWindow,
   type PriceWindow,
 } from "./domain/match-grid.ts";
+/** Exact twins, for any read that compares a match's prices with given odds. */
+export {
+  countTwins,
+  isTwin,
+  isTwinPrice,
+  truncateOdds,
+  twinFilters,
+  twinWindow,
+} from "./domain/twins.ts";
 export {
   collectedOddsImportHandler,
   importCollectedOddsJob,

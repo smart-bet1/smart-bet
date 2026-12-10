@@ -30,6 +30,7 @@ const championshipId = randomUUID();
 const otherChampionshipId = randomUUID();
 const pagingChampionship = randomUUID();
 const summaryChampionship = randomUUID();
+const twinsChampionship = randomUUID();
 const [teamA, teamB, teamC] = [randomUUID(), randomUUID(), randomUUID()];
 const fixtureIds: string[] = [];
 
@@ -95,6 +96,7 @@ beforeAll(async () => {
       { id: otherChampionshipId, name: "Other League" },
       { id: pagingChampionship, name: "Paging League" },
       { id: summaryChampionship, name: "Summary League" },
+      { id: twinsChampionship, name: "Twins League" },
     ],
   });
   await db.team.createMany({
@@ -160,7 +162,15 @@ afterAll(async () => {
   await db.team.deleteMany({ where: { id: { in: [teamA, teamB, teamC] } } });
   await db.championship.deleteMany({
     where: {
-      id: { in: [championshipId, otherChampionshipId, pagingChampionship, summaryChampionship] },
+      id: {
+        in: [
+          championshipId,
+          otherChampionshipId,
+          pagingChampionship,
+          summaryChampionship,
+          twinsChampionship,
+        ],
+      },
     },
   });
   await db.$disconnect();
@@ -598,6 +608,153 @@ describe("GET /api/matches/summary", () => {
     const res = await getSummary({}, expired.cookie);
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual(ACCESS_EXPIRED);
+  });
+});
+
+describe("a twins search", () => {
+  const kickoff = (day: number) => `2025-05-${String(day).padStart(2, "0")}T18:00:00.000Z`;
+  const twinIds: Record<string, string> = {};
+  const oneXTwo = (home: string, draw: string, away: string | null) =>
+    [
+      { column: "home" as const, price: home },
+      { column: "draw" as const, price: draw },
+      ...(away === null ? [] : [{ column: "away" as const, price: away }]),
+    ] satisfies { column: GridColumn; price: string }[];
+  const twins = (query: Record<string, string> = {}) => ({
+    championshipId: twinsChampionship,
+    mode: "twins",
+    ...query,
+  });
+  const given = { home: "2.100", draw: "3.40", away: "3.2" };
+
+  beforeAll(async () => {
+    const championship = twinsChampionship;
+    twinIds.exact = await fixture(kickoff(1), {
+      championship,
+      prices: oneXTwo("2.1000", "3.4000", "3.2000"),
+      result: [1, 0, 120],
+    });
+    twinIds.fourthDecimal = await fixture(kickoff(2), {
+      championship,
+      prices: oneXTwo("2.1004", "3.4005", "3.2009"),
+      result: [0, 0, 120],
+    });
+    twinIds.nextThousandth = await fixture(kickoff(3), {
+      championship,
+      prices: oneXTwo("2.1010", "3.4000", "3.2000"),
+      result: [0, 1, 120],
+    });
+    twinIds.missingAway = await fixture(kickoff(4), {
+      championship,
+      prices: oneXTwo("2.1000", "3.4000", null),
+      result: [2, 2, 120],
+    });
+    // Shown 1X2 is 2.5 / 3.4 / 3.2: the earlier 2.1 is no longer what the match shows.
+    twinIds.moved = await fixture(kickoff(5), {
+      championship,
+      prices: [
+        ...oneXTwo("2.1000", "3.4000", "3.2000"),
+        { column: "home", price: "2.5", minutesBefore: 60 },
+      ],
+      result: [3, 1, 120],
+    });
+    twinIds.nearMiss = await fixture(kickoff(6), {
+      championship,
+      prices: oneXTwo("1.7100", "3.6", "4.5"),
+      result: [1, 2, 120],
+    });
+    twinIds.lowEdge = await fixture(kickoff(7), {
+      championship,
+      prices: oneXTwo("1.7000", "3.6", "4.5"),
+      result: [1, 1, 120],
+    });
+  });
+
+  it("finds the exact 1X2 twins, dropping the fourth decimal, on the shown prices", async () => {
+    expect(idsOf(await page(twins(given)))).toEqual([twinIds.fourthDecimal, twinIds.exact]);
+    expect(idsOf(await page(twins({ home: "2.1005", draw: "3,4", away: "3.2009" })))).toEqual([
+      twinIds.fourthDecimal,
+      twinIds.exact,
+    ]);
+    expect(idsOf(await page(twins({ ...given, home: "2.101" })))).toEqual([twinIds.nextThousandth]);
+  });
+
+  it("tells 1.70 from 1.71", async () => {
+    expect(idsOf(await page(twins({ home: "1.70", draw: "3.6", away: "4.5" })))).toEqual([
+      twinIds.lowEdge,
+    ]);
+    expect(idsOf(await page(twins({ home: "1.71", draw: "3.6", away: "4.5" })))).toEqual([
+      twinIds.nearMiss,
+    ]);
+  });
+
+  it("matches a single market, a match missing the others included", async () => {
+    expect(idsOf(await page(twins({ markets: "home", home: "2.1" })))).toEqual([
+      twinIds.missingAway,
+      twinIds.fourthDecimal,
+      twinIds.exact,
+    ]);
+    expect(idsOf(await page(twins({ markets: "draw,away", draw: "3.6", away: "4.5" })))).toEqual([
+      twinIds.lowEdge,
+      twinIds.nearMiss,
+    ]);
+  });
+
+  it("compares the price a match shows, not an earlier one", async () => {
+    // `moved` once showed 2.1 / 3.4 / 3.2; its later home price, 2.5, is the one it shows.
+    expect(idsOf(await page(twins({ ...given, home: "2.5" })))).toEqual([twinIds.moved]);
+    expect(idsOf(await page(twins(given)))).not.toContain(twinIds.moved);
+  });
+
+  it("returns the rows a hand-written SQL query finds", async () => {
+    const reference = await db.$queryRaw<{ id: string }[]>`
+      WITH shown AS (
+        SELECT DISTINCT ON (p.fixture_id, p.outcome) p.fixture_id, p.outcome, p.price
+        FROM odds_price p
+        WHERE p.market = '1x2' AND p.line = '' AND p.available_at < ${NOW}::timestamptz
+        ORDER BY p.fixture_id, p.outcome, p.available_at DESC,
+          CASE p.source WHEN 'primatips' THEN 0 WHEN 'odds_history' THEN 1 END,
+          p.received_at DESC, p.id
+      )
+      SELECT f.id::text AS id
+      FROM fixture f
+      JOIN shown h ON h.fixture_id = f.id AND h.outcome = 'home'
+      JOIN shown d ON d.fixture_id = f.id AND d.outcome = 'draw'
+      JOIN shown a ON a.fixture_id = f.id AND a.outcome = 'away'
+      WHERE f.championship_id = ${twinsChampionship}::uuid
+        AND EXISTS (SELECT 1 FROM fixture_result r
+          WHERE r.fixture_id = f.id AND r.available_at < ${NOW}::timestamptz)
+        AND trunc(h.price, 3) = trunc(2.1005, 3)
+        AND trunc(d.price, 3) = trunc(3.4, 3)
+        AND trunc(a.price, 3) = trunc(3.2, 3)
+      ORDER BY f.kickoff_at DESC, f.id DESC`;
+
+    expect(reference.length).toBeGreaterThan(0);
+    const rows = (await page(twins({ home: "2.1005", draw: "3.4", away: "3.2" }))).rows;
+    expect(rows.map((row) => ({ id: row.id }))).toEqual(reference);
+  });
+
+  it.each([
+    ["1X2 twins", twins(given)],
+    ["single-market twins", twins({ markets: "home", home: "2.1" })],
+    ["twins with no match", twins({ ...given, home: "9.9" })],
+  ])("summarizes %s as every page of GET /api/matches does", async (_, query) => {
+    const expected = await summaryFromPages(query);
+    const result = await summary(query);
+
+    expect(inUnits(result)).toEqual(expected);
+    expect(result.matchCount).toBe(expected.matches.length);
+  });
+
+  it.each([
+    ["a chosen market without a value", { home: "2.1", draw: "3.4" }, "away"],
+    ["a value for another column", { ...given, over2_5: "1.9" }, "over2_5"],
+    ["markets without mode=twins", { markets: "home", home: "2.1", mode: "corridor" }, "markets"],
+  ])("answers 400 for %s, on the page and the summary", async (_, query, field) => {
+    for (const res of [await get(twins(query)), await getSummary(twins(query))]) {
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ details: { [field]: [expect.any(String)] } });
+    }
   });
 });
 

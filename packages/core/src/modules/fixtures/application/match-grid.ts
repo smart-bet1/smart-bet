@@ -14,6 +14,7 @@ import {
   oddsFilters,
   type PriceWindow,
 } from "../domain/match-grid.ts";
+import { twinFilters } from "../domain/twins.ts";
 
 /** Every filter given must match. A price window applies to the column's price as of `asOf`. */
 export type GridFilter = {
@@ -73,14 +74,23 @@ export type MatchFilters = {
   filter: Omit<GridFilter, "prices" | "settledOnly">;
   /** The value typed into each filtered odds column. */
   odds: Partial<Record<GridColumn, string>>;
+  /**
+   * The markets of a twins search: the odds values then select the exact twins on them
+   * (GLOSSARY, "Exact twins"), not a corridor. Undefined for a corridor search.
+   */
+  twins?: readonly GridColumn[] | undefined;
 };
 
 export type MatchSearch = MatchFilters & Pick<GridPage, "cursor" | "limit">;
 
 /** The grid scope of settled matches the filters select. */
-const settledScope = ({ asOf, filter, odds }: MatchFilters): GridScope => ({
+const settledScope = ({ asOf, filter, odds, twins }: MatchFilters): GridScope => ({
   asOf,
-  filter: { ...filter, prices: oddsFilters(odds), settledOnly: true },
+  filter: {
+    ...filter,
+    prices: twins ? twinFilters(odds, twins) : oddsFilters(odds),
+    settledOnly: true,
+  },
 });
 
 // The reader returns only fixtures with a result as of asOf, read in the same statement.

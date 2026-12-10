@@ -29,8 +29,15 @@ implements; changing it needs an ADR (`docs/adr/TEMPLATE.md`).
 - **Twins** (двойники) — past matches whose odds for a chosen market are within a tolerance of
   the current match's odds; both sides use pre-match prices, each match's latest available one
   ([ADR-011](adr/011-odds-collector-ingestion.md), "Which price a match shows").
-- **Exact twins** (точные совпадения) — twins with zero tolerance at the hundredth: odds truncated
-  to two decimals are equal (1.735 and 1.730 are exact twins). Finer decimals are ignored.
+- **Exact twins** (точные совпадения) — matches whose price on each chosen market equals the
+  given odds to the thousandth: both are truncated to three decimals, the fourth dropped, not
+  rounded, and compared exactly. 2.1004 and 2.1005 are exact twins of 2.100, 2.101 is not, and
+  1.70 equals 1.7. The price compared is the one the match shows as of the moment of the search
+  ([ADR-011](adr/011-odds-collector-ingestion.md), "Which price a match shows"); a match without
+  one on a chosen market is not a twin. The chosen markets default to 1X2: home, draw and away
+  (product owner decision, 2026-12-10).
+- **Single-market twins** (пробивка) — exact twins on one chosen market only, e.g. Asian handicap
+  0 at home; the match's other prices are not compared.
 - **Odds corridor** (коэффициентный коридор) — a bucket of matches grouped by one or more odds
   ranges, e.g. home odds 2.10–2.19, or all three 1X2 odds truncated to tenths.
 - **Odds filter** (фильтр по коэффициенту) — a value typed into an odds column of the match grid.
