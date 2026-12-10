@@ -104,7 +104,8 @@ the ADRs that amend it (`docs/adr/TEMPLATE.md`, "Status and lifecycle").
   data with SELECT through the fixtures infrastructure adapter and the collector's versioned schema.
   Keep provider-specific rules and raw capture shapes out of new application code.
 - Changes within either service can ship independently while the read contract stays compatible.
-  Publish incompatible changes under a new contract version and switch consumers separately.
+  Use local fixtures for the active contract so Smart Bet tests can run without a collector deploy.
+  For an incompatible change, keep the old version available until consumers switch.
 - Until cutover, the existing importer is the canonical writer and current product queries can
   keep using its tables. Keep the existing paths available for rollback and retire the importer
   and raw read grant after verification.
