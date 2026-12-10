@@ -83,6 +83,14 @@ export function createPgBossDataJobs(db: Db, names: readonly string[]): DataJobS
     read: async (now) => {
       if (names.length === 0) return [];
       const list = [...names];
+      // Until the worker first starts pg-boss, its schema does not exist: no queue is registered.
+      const [{ ready }] = await db.$queryRaw<[{ ready: boolean }]>`
+        SELECT to_regclass(${`"${BOSS_SCHEMA}".job`}::text) IS NOT NULL AS ready`;
+      if (!ready) {
+        return list.map((name) =>
+          toJobState(name, { registered: false, finished: [], nextRuns: [] }),
+        );
+      }
       const [queues, schedules, finished] = await Promise.all([
         boss.getQueues(list),
         Promise.all(list.map((name) => boss.getSchedules(name))),
