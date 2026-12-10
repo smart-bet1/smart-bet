@@ -111,6 +111,21 @@ describe("the championship and team filters", () => {
     });
   });
 
+  it("start another team from either side, keeping the side of the same team", () => {
+    const other = "2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f6a";
+    expect(withFilters({ teamId: TEAM, side: "away" }, { teamId: other })).toEqual({
+      teamId: other,
+    });
+    expect(withFilters({ teamId: TEAM, side: "away" }, { teamId: TEAM })).toEqual({
+      teamId: TEAM,
+      side: "away",
+    });
+    expect(withFilters({ teamId: TEAM }, { teamId: other, side: "home" })).toEqual({
+      teamId: other,
+      side: "home",
+    });
+  });
+
   it("drop the side with the team", () => {
     expect(withFilters({ teamId: TEAM, side: "away" }, { teamId: undefined })).toEqual({});
   });

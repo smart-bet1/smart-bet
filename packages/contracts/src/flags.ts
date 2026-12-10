@@ -18,7 +18,7 @@ export const flags = {
   /** The worker's hourly import of collected fixtures, results and odds (ADR-011). */
   importCollectedOdds: {
     webVisible: false,
-    removeWith: "https://linear.app/smart-bet/issue/SMA-46",
+    removeWith: "https://linear.app/smart-bet/issue/SMA-131",
   },
   /** The historical match grid, GET /api/matches, over the imported data (ADR-011, "Delivery"). */
   matchGrid: { webVisible: true, removeWith: "https://linear.app/smart-bet/issue/SMA-131" },

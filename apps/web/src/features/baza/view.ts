@@ -102,11 +102,13 @@ export function withFilters(
   change: Partial<Record<"championshipId" | "teamId" | "side", string | undefined>>,
 ): BazaSearch {
   const next: BazaSearch = { ...filtersOf(search) };
+  // A side belongs to its team: another team, or none, starts from either side.
+  if ("teamId" in change && change.teamId !== search.teamId && !("side" in change))
+    delete next.side;
   for (const [key, value] of Object.entries(change) as [keyof typeof change, string][]) {
     if (value === undefined) delete next[key];
     else next[key] = value;
   }
-  // A side means nothing without its team.
   if (next.teamId === undefined) delete next.side;
   return next;
 }

@@ -9,9 +9,8 @@ import {
   feedbackStatusResponseSchema,
 } from "@smart-bet/contracts";
 import type { FeedbackClient } from "@smart-bet/core";
-import { apiClient } from "@smart-bet/web-platform/server";
-import { apiCalls, type Deps } from "../../server-api/calls.ts";
-import { errorKeyByCode } from "../../server-api/error-keys.ts";
+import { errorKeyByCode } from "@smart-bet/web-platform";
+import { apiCalls, apiClient, type ApiCallDeps as Deps } from "@smart-bet/web-platform/server";
 
 // Server side: the feedback inbox's calls to /api/admin/feedback.
 

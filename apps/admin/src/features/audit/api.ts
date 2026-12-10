@@ -1,8 +1,7 @@
 import { type AuditPage, auditPageSchema, auditQuerySchema } from "@smart-bet/contracts";
 import type { AccessClient } from "@smart-bet/core";
-import { apiClient } from "@smart-bet/web-platform/server";
-import { apiCalls, type Deps } from "../../server-api/calls.ts";
-import { errorKeyByCode } from "../../server-api/error-keys.ts";
+import { errorKeyByCode } from "@smart-bet/web-platform";
+import { apiCalls, apiClient, type ApiCallDeps as Deps } from "@smart-bet/web-platform/server";
 
 // Server side: the audit log's one call, GET /api/admin/audit. The log is read-only, so there is
 // nothing else to call.

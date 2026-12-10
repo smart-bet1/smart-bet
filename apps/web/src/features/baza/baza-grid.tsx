@@ -187,32 +187,46 @@ export function BazaGrid({
     [router],
   );
 
-  const filter = useCallback<Filter>((change) => go(withFilters(search, change)), [go, search]);
-  const columns = useColumns(filter);
-  const labels = useDataGridLabels();
-
   // The filter row is edited here and sent after a pause in typing; until then the URL lags.
   const fromUrl = useMemo(() => gridFiltersOf(search), [search]);
   const urlKey = JSON.stringify(fromUrl);
   const [filters, setFilters] = useState<DataGridFilterValues>(fromUrl);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // What a delayed send or a click reads: the latest search and filter row, never a render's copy.
+  const latest = useRef({ search, filters });
+  useEffect(() => {
+    latest.current.search = search;
+  }, [search]);
   // Back, forward or a link changed the URL: the filter row follows unless a change is waiting.
   // biome-ignore lint/correctness/useExhaustiveDependencies: urlKey stands for fromUrl's content.
   useEffect(() => {
-    if (timer.current === undefined) setFilters(fromUrl);
+    if (timer.current !== undefined) return;
+    latest.current.filters = fromUrl;
+    setFilters(fromUrl);
   }, [urlKey]);
   useEffect(() => () => clearTimeout(timer.current), []);
 
+  /** Sends the filter row now, with the other filters changed as asked. */
+  const send = useCallback<Filter>(
+    (change) => {
+      clearTimeout(timer.current);
+      timer.current = undefined;
+      const { search: current, filters: row } = latest.current;
+      go(withFilters(withGridFilters(current, row), change));
+    },
+    [go],
+  );
+  const columns = useColumns(send);
+  const labels = useDataGridLabels();
+
   const onFiltersChange = useCallback(
     (next: DataGridFilterValues) => {
+      latest.current.filters = next;
       setFilters(next);
       clearTimeout(timer.current);
-      timer.current = setTimeout(() => {
-        timer.current = undefined;
-        go(withGridFilters(search, next));
-      }, TYPING_DELAY_MS);
+      timer.current = setTimeout(() => send({}), TYPING_DELAY_MS);
     },
-    [go, search],
+    [send],
   );
 
   const filterErrors = useMemo(
@@ -225,7 +239,7 @@ export function BazaGrid({
 
   return (
     <div className="flex flex-col gap-3" aria-busy={pending || undefined}>
-      <OtherFilters rows={rows} search={search} filter={filter} />
+      <OtherFilters rows={rows} search={search} filter={send} />
       <DataGrid
         label={t("gridLabel")}
         columns={columns}

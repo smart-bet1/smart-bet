@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { apiQueryOf, bazaSearchFrom } from "../src/features/baza/view.ts";
 import { bazaSeed, E2E_API_PORT } from "./baza-data.ts";
 import { ru } from "./support.ts";
 
@@ -54,8 +55,9 @@ async function shownRows(page: Page): Promise<string[]> {
 /** The API's rows for the page's query, read as of the moment the page shows. */
 async function apiRows(page: Page): Promise<string[]> {
   const asOf = await page.locator("time[datetime]").first().getAttribute("datetime");
-  const query = new URL(page.url()).searchParams;
-  query.set("asOf", asOf ?? "");
+  // The page's URL read as the page reads it, e.g. its last kickoff day sent as the next day.
+  const search = bazaSearchFrom(Object.fromEntries(new URL(page.url()).searchParams));
+  const query = new URLSearchParams({ ...apiQueryOf(search), asOf: asOf ?? "" });
   const res = await page.request.get(`${API_URL}/api/matches?${query}`);
   expect(res.status()).toBe(200);
   const body = (await res.json()) as {

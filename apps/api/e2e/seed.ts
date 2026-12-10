@@ -1,7 +1,8 @@
-// Seeds the web end-to-end tests' data into the test database before their API starts: a user
-// with access and one championship of settled matches. Idempotent: a rerun writes nothing new.
-// Started by apps/web/playwright.config.ts: `node src/e2e-seed.ts --seed '<JSON>'` with the user
-// and IDs of apps/web/e2e/baza-data.ts.
+// Test tooling, not shipped (.dockerignore): seeds the web end-to-end tests' data into the test
+// database before their API starts, a user with access and one championship of settled matches.
+// The matches are replaced on every run, so a long-lived local database never serves stale ones.
+// Started by apps/web/playwright.config.ts: `node e2e/seed.ts --seed '<JSON>'` with the user and
+// IDs of apps/web/e2e/baza-data.ts.
 import { parseArgs } from "node:util";
 import { flags as flagList, matchGridColumns } from "@smart-bet/contracts";
 import { createAccess, GRID_COLUMNS, type GridColumn } from "@smart-bet/core";
@@ -65,34 +66,40 @@ try {
       role: "user",
       accessUntil: new Date("2099-12-31T00:00:00Z"),
     });
-  await db.championship.createMany({ data: [championship], skipDuplicates: true });
-  await db.team.createMany({ data: teams, skipDuplicates: true });
-  for (const [index, [home, away, day, homeGoals, awayGoals, homePrice]] of MATCHES.entries()) {
-    const id = `${championship.id.slice(0, -3)}${String(100 + index)}`;
-    const kickoffAt = new Date(Date.UTC(2025, 2, day, 18));
-    const receivedAt = new Date(kickoffAt.getTime() - 3_600_000);
-    const homeTeamId = teams[home]?.id ?? "";
-    const awayTeamId = teams[away]?.id ?? "";
-    await db.fixture.createMany({
-      data: [{ id, championshipId: championship.id, homeTeamId, awayTeamId, kickoffAt }],
-      skipDuplicates: true,
+  const fixtureIds = MATCHES.map((_, index) => `${championship.id.slice(0, -3)}${100 + index}`);
+  await db.$transaction(async (tx) => {
+    await tx.oddsPrice.deleteMany({ where: { fixtureId: { in: fixtureIds } } });
+    await tx.fixtureResult.deleteMany({ where: { fixtureId: { in: fixtureIds } } });
+    await tx.fixture.deleteMany({ where: { id: { in: fixtureIds } } });
+    await tx.championship.upsert({
+      where: { id: championship.id },
+      create: championship,
+      update: { name: championship.name },
     });
-    const price = (column: GridColumn, at: number) =>
-      column === "home" ? homePrice : otherPrice(index, at);
-    await db.oddsPrice.createMany({
-      data: matchGridColumns.map((column, at) => ({
-        fixtureId: id,
-        ...GRID_COLUMNS[column],
-        price: price(column, at),
-        source: "odds_history",
-        sourceRecord: `e2e:${id}`,
-        receivedAt,
-      })),
-      skipDuplicates: true,
-    });
-    await db.fixtureResult.createMany({
-      data: [
-        {
+    for (const team of teams)
+      await tx.team.upsert({ where: { id: team.id }, create: team, update: { name: team.name } });
+    for (const [index, [home, away, day, homeGoals, awayGoals, homePrice]] of MATCHES.entries()) {
+      const id = fixtureIds[index] ?? "";
+      const kickoffAt = new Date(Date.UTC(2025, 2, day, 18));
+      const homeTeamId = teams[home]?.id ?? "";
+      const awayTeamId = teams[away]?.id ?? "";
+      await tx.fixture.create({
+        data: { id, championshipId: championship.id, homeTeamId, awayTeamId, kickoffAt },
+      });
+      const price = (column: GridColumn, at: number) =>
+        column === "home" ? homePrice : otherPrice(index, at);
+      await tx.oddsPrice.createMany({
+        data: matchGridColumns.map((column, at) => ({
+          fixtureId: id,
+          ...GRID_COLUMNS[column],
+          price: price(column, at),
+          source: "odds_history",
+          sourceRecord: `e2e:${id}`,
+          receivedAt: new Date(kickoffAt.getTime() - 3_600_000),
+        })),
+      });
+      await tx.fixtureResult.create({
+        data: {
           fixtureId: id,
           homeGoals,
           awayGoals,
@@ -100,10 +107,9 @@ try {
           sourceRecord: `e2e:${id}`,
           receivedAt: new Date(kickoffAt.getTime() + 7_200_000),
         },
-      ],
-      skipDuplicates: true,
-    });
-  }
+      });
+    }
+  });
   log.info({ matches: MATCHES.length }, "e2e data seeded");
 } catch (error) {
   log.error({ err: error }, "e2e data not seeded");

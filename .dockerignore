@@ -5,6 +5,8 @@
 **/coverage
 **/playwright-report
 **/test-results
+# Test tooling of the web end-to-end tests; never part of an image.
+apps/api/e2e
 **/*.tsbuildinfo
 packages/core/src/generated
 .git

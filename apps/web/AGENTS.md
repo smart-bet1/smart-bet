@@ -13,7 +13,7 @@ web and admin share) govern it. The Next.js, next-intl and Playwright rules belo
 - `pnpm vitest run --project unit apps/web/src/<path>` for one area's unit tests.
 - `pnpm --filter @smart-bet/web test:e2e`, or `pnpm test:e2e` for web and admin. Web's tests
   start their own API on port 3101 over the `smartbet_test` database, which they migrate and seed
-  (`apps/api/src/e2e-seed.ts`, data in `e2e/baza-data.ts`), so they need `pnpm db:up`.
+  (`apps/api/e2e/seed.ts`, data in `e2e/baza-data.ts`), so they need `pnpm db:up`.
 
 ## Layout
 
@@ -65,10 +65,11 @@ web and admin share) govern it. The Next.js, next-intl and Playwright rules belo
    wrapper that defines its columns, because columns hold functions that cannot cross from server
    to client. Admin's audit and feedback grids show this split.
 5. Call the API from the feature's `api.ts` with `apiClient`; the page or action builds the
-   request with `apiRequest` (both from `@smart-bet/web-platform/server`). The call plumbing and
-   error mapping exist only in admin (`apiCalls`, `errorKeyByCode`): a web feature that needs
-   them moves them to `packages/web-platform` first
-   ([SMA-114](https://linear.app/smart-bet/issue/SMA-114)), never writes a copy. A write from the
+   request with `apiRequest` (both from `@smart-bet/web-platform/server`). Send the call with
+   `apiCalls` (`calling`, `refusal`, `readBody`, also from `/server`) and map answers with
+   `errorKeyByCode` (`@smart-bet/web-platform`), as admin does; `features/baza/api.ts` is web's
+   example. Web's `feedback` and `access` still call the API by hand
+   ([SMA-114](https://linear.app/smart-bet/issue/SMA-114)). A write from the
    browser goes through a server action in `actions.ts`, except `/api/auth/*`, which the browser
    posts through the auth proxy (ADR-005).
 6. Show what the API allows (for example a list of permitted actions), never derive it from role

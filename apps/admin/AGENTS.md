@@ -12,10 +12,9 @@ recipes and Library Rules — and the root `AGENTS.md`. Only what differs is her
 - Use `src/lib/admin-page.tsx` for the list and detail page shell and `src/lib/cursor-pager.tsx`
   for cursor navigation. Pages render errors as `<FormMessage tone="error">` with a key under
   the page's namespace (usually `errors.*`); see `src/app/users/page.tsx`.
-- `src/server-api/` holds the API call plumbing and error mapping all admin features share
-  (`apiCalls`, `errorKeyByCode`); a feature's `api.ts` uses them and never writes its own. It
-  becomes `src/lib/`, and moves to `packages/web-platform` where web needs it too, in
-  [SMA-114](https://linear.app/smart-bet/issue/SMA-114).
+- A feature's `api.ts` calls the API through `apiCalls` (`@smart-bet/web-platform/server`) and
+  maps answers with `errorKeyByCode` (`@smart-bet/web-platform`), shared with web; it never
+  writes its own.
 - Writes go through server actions (`actions.ts`): the browser posts to the admin app, which
   calls `/api/admin/*` with the admin's cookie and origin. Web never calls `/api/admin/*`.
 - `pnpm --filter @smart-bet/admin dev` serves on 127.0.0.1:3002.

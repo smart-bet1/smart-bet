@@ -760,6 +760,7 @@ function DateRangeFilter<TRow>({
     type: "date",
     "aria-invalid": invalid || undefined,
     "aria-describedby": invalid ? errorId : undefined,
+    "aria-errormessage": invalid ? errorId : undefined,
     onKeyDown,
     className: CONTROL,
   } as const;

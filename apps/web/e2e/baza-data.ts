@@ -1,5 +1,5 @@
 // What the База tests sign in with and find in the test database. playwright.config.ts passes it
-// to apps/api/src/e2e-seed.ts, which writes it before the API starts, so both read one source.
+// to apps/api/e2e/seed.ts, which writes it before the API starts, so both read one source.
 
 export const bazaSeed = {
   user: { email: "baza-e2e@example.com", password: "baza e2e password" },

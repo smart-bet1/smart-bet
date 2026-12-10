@@ -42,7 +42,7 @@ export default defineConfig({
   webServer: [
     {
       // The seed holds no single quote, so it passes through the shell as one argument.
-      command: `pnpm --silent --filter @smart-bet/core db:migrate && node src/e2e-seed.ts --seed '${JSON.stringify(bazaSeed)}' && node src/main.ts`,
+      command: `pnpm --silent --filter @smart-bet/core db:migrate && node e2e/seed.ts --seed '${JSON.stringify(bazaSeed)}' && node src/main.ts`,
       cwd: "../api",
       url: `${API_URL}/health`,
       // Warnings and errors only (LOG_LEVEL), so a failed seed or start says why.
