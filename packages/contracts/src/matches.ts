@@ -80,12 +80,39 @@ const oddsFilterValueSchema = z
   .meta({
     description:
       "Decimal odds above 1 with up to four decimals, e.g. 2.1 or 2,1; matches prices within " +
-      "0.001 of it, both ends included",
+      "0.001 of it, both ends included; with mode=twins, prices equal to it once both are " +
+      "truncated to three decimals",
   });
 
 const oddsFilters = Object.fromEntries(
   matchGridColumns.map((column) => [column, oddsFilterValueSchema.optional()]),
 ) as { [C in MatchGridColumn]: z.ZodOptional<typeof oddsFilterValueSchema> };
+
+/**
+ * How the odds values select matches: `corridor`, the default, keeps prices near each value
+ * (GLOSSARY, "Odds filter"); `twins` keeps the exact twins of the values on the chosen markets
+ * (GLOSSARY, "Exact twins").
+ */
+const matchSearchModes = ["corridor", "twins"] as const;
+
+/** The markets a twins search compares when it names none: 1X2. */
+const DEFAULT_TWIN_MARKETS = ["home", "draw", "away"] as const satisfies MatchGridColumn[];
+
+/** Odds columns as a comma-separated list, each named once, e.g. `home,draw,away`. */
+const twinMarketsSchema = z
+  .string()
+  .transform((value) => value.split(",").map((column) => column.trim()))
+  .pipe(
+    z
+      .array(z.enum(matchGridColumns))
+      .min(1)
+      .refine((columns) => new Set(columns).size === columns.length, "a market is named twice"),
+  )
+  .meta({
+    description:
+      "With mode=twins, the odds columns that must be twins, comma-separated; defaults to " +
+      "home,draw,away. Each needs an odds value, and no other column may have one.",
+  });
 
 /** An instant, or a date `YYYY-MM-DD` read as the start of that day in UTC. */
 const momentSchema = (description: string) =>
@@ -109,8 +136,45 @@ const matchFilterShape = {
   side: z.enum(teamSides).optional(),
   from: momentSchema("Kickoff at or after this instant").optional(),
   to: momentSchema("Kickoff before this instant, which is excluded").optional(),
+  mode: z
+    .enum(matchSearchModes)
+    .optional()
+    .meta({
+      description:
+        "corridor (the default) or twins: how the odds values select matches; a next page " +
+        "repeats it, and markets, with the cursor",
+    }),
+  markets: twinMarketsSchema.optional(),
   ...oddsFilters,
 };
+
+type TwinsFields = Partial<
+  Pick<z.output<z.ZodObject<typeof matchFilterShape>>, "mode" | "markets" | MatchGridColumn>
+>;
+
+/** The markets a twins search compares; undefined for a corridor search. */
+export const twinMarketsOf = (query: TwinsFields): readonly MatchGridColumn[] | undefined =>
+  query.mode === "twins" ? (query.markets ?? DEFAULT_TWIN_MARKETS) : undefined;
+
+/**
+ * A twins search needs a value for each chosen market and none for another column; `markets`
+ * belongs to a twins search only.
+ */
+function checkTwins(query: TwinsFields, ctx: z.RefinementCtx) {
+  const markets = twinMarketsOf(query);
+  if (!markets) {
+    if (query.markets !== undefined)
+      ctx.addIssue({ code: "custom", message: "markets needs mode=twins", path: ["markets"] });
+    return;
+  }
+  for (const column of matchGridColumns) {
+    const chosen = markets.includes(column);
+    if (chosen && query[column] === undefined)
+      ctx.addIssue({ code: "custom", message: "a twins market needs odds", path: [column] });
+    if (!chosen && query[column] !== undefined)
+      ctx.addIssue({ code: "custom", message: "not a market of the twins search", path: [column] });
+  }
+}
 
 type MatchFilterFields = {
   teamId?: string | undefined;
@@ -135,9 +199,11 @@ const fromBeforeTo: FilterRule = [
 ];
 
 /**
- * Query of GET /api/matches: every filter given must match. `from` is included and `to` is not.
- * `asOf` defaults to now and may not be later than now. A next page is asked for with the cursor
- * alone: it carries the first page's asOf, and an asOf given with it must be the same moment.
+ * Query of GET /api/matches: every filter given must match. With `mode=twins` the odds values
+ * select the exact twins on `markets` (1X2 by default) instead of a corridor. `from` is included
+ * and `to` is not. `asOf` defaults to now and may not be later than now. A next page repeats
+ * the filters, `mode` and `markets` included, with the cursor; the cursor carries the first
+ * page's asOf, and an asOf given with it must be the same moment.
  */
 export const matchGridQuerySchema = z
   .object({
@@ -150,7 +216,8 @@ export const matchGridQuerySchema = z
     message: "asOf differs from the cursor's",
     path: ["asOf"],
   })
-  .refine(...fromBeforeTo);
+  .refine(...fromBeforeTo)
+  .superRefine(checkTwins);
 export type MatchGridQuery = z.output<typeof matchGridQuerySchema>;
 
 const named = z.object({ id: z.uuid(), name: z.string() });
@@ -185,7 +252,8 @@ export type MatchGridPage = z.infer<typeof matchGridPageSchema>;
 export const matchSummaryQuerySchema = z
   .object(matchFilterShape)
   .refine(...sideNeedsTeam)
-  .refine(...fromBeforeTo);
+  .refine(...fromBeforeTo)
+  .superRefine(checkTwins);
 export type MatchSummaryQuery = z.output<typeof matchSummaryQuerySchema>;
 
 const profitSchema = z.string().meta({ description: "Exact decimal in stake units, e.g. -1.25" });

@@ -14,6 +14,7 @@ import {
   matchGridQuerySchema,
   matchSummaryQuerySchema,
   matchSummarySchema,
+  twinMarketsOf,
 } from "@smart-bet/contracts";
 import type { MiddlewareHandler } from "hono";
 import { createOpenApiRoutes, errorResponse, jsonContent } from "../../../platform/http/index.ts";
@@ -48,8 +49,9 @@ const searchRoute = (deps: MatchRoutesDeps) =>
     responses: {
       200: { description: "One page of matches", content: jsonContent(matchGridPageSchema) },
       400: errorResponse(
-        "Invalid cursor, limit, filter or odds value; an asOf other than the cursor's, or later " +
-          "than now",
+        "Invalid cursor, limit, filter or odds value; a twins search without a value for each " +
+          "chosen market or with one for another column; an asOf other than the cursor's, or " +
+          "later than now",
       ),
       401: errorResponse("No session"),
       403: errorResponse("Not permitted, or access has ended (ACCESS_EXPIRED)"),
@@ -68,7 +70,10 @@ const summaryRoute = (deps: MatchRoutesDeps) =>
     request: { query: matchSummaryQuerySchema },
     responses: {
       200: { description: "The summary", content: jsonContent(matchSummarySchema) },
-      400: errorResponse("Invalid filter or odds value, or an asOf later than now"),
+      400: errorResponse(
+        "Invalid filter or odds value, a twins search without a value for each chosen market " +
+          "or with one for another column, or an asOf later than now",
+      ),
       401: errorResponse("No session"),
       403: errorResponse("Not permitted, or access has ended (ACCESS_EXPIRED)"),
       404: errorResponse("The match grid is off"),
@@ -103,6 +108,7 @@ function filtersOf(query: MatchSummaryQuery, asOf: Date): MatchFilters {
   return {
     asOf,
     odds,
+    twins: twinMarketsOf(query),
     filter: {
       championshipId: query.championshipId,
       teamId: query.teamId,

@@ -222,5 +222,5 @@ export function createTestApp({
     matchGrid,
     savedFilters,
   });
-  return { app, db, access, entitlements, mails };
+  return { app, db, access, entitlements, matchGrid, mails };
 }
