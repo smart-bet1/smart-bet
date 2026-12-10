@@ -2,11 +2,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const requireWebFlag = vi.hoisted(() => vi.fn());
+const isWebFlagOn = vi.hoisted(() => vi.fn());
 const requireActiveAccount = vi.hoisted(() => vi.fn());
 const searchMatches = vi.hoisted(() => vi.fn());
 const summarizeMatches = vi.hoisted(() => vi.fn());
 const BazaSummary = vi.hoisted(() => vi.fn(() => "summary"));
 const requestTimeZone = vi.hoisted(() => vi.fn());
+const SaveFilter = vi.hoisted(() => vi.fn(() => "save"));
 const BazaScreen = vi.hoisted(() =>
   vi.fn(({ search }: { search: Record<string, string> }) => JSON.stringify(search)),
 );
@@ -16,11 +18,12 @@ vi.mock("@smart-bet/web-platform/server", () => ({ apiRequest: async () => ({}) 
 vi.mock("../../config.ts", () => ({
   webConfig: () => ({ apiUrl: "http://api.test", clientIp: { kind: "local" } }),
 }));
-vi.mock("../../flags.ts", () => ({ requireWebFlag }));
+vi.mock("../../flags.ts", () => ({ requireWebFlag, isWebFlagOn }));
 vi.mock("../../features/access/session.ts", () => ({ requireActiveAccount }));
 vi.mock("../../features/baza/api.ts", () => ({ searchMatches, summarizeMatches }));
 vi.mock("../../features/baza/baza-summary.tsx", () => ({ BazaSummary }));
 vi.mock("../../features/baza/baza-screen.tsx", () => ({ BazaScreen }));
+vi.mock("../../features/baza/save-filter.tsx", () => ({ SaveFilter }));
 vi.mock("../../lib/request-time-zone.ts", () => ({ requestTimeZone }));
 vi.mock("../../lib/time-zone-cookie.tsx", () => ({ TimeZoneCookie: () => null }));
 
@@ -35,12 +38,14 @@ const NOT_FOUND = "NEXT_HTTP_ERROR_FALLBACK;404";
 
 beforeEach(() => {
   requireWebFlag.mockReset().mockResolvedValue(undefined);
+  isWebFlagOn.mockReset().mockResolvedValue(true);
   requireActiveAccount.mockReset().mockResolvedValue({ user: { email: "u@example.com" } });
   searchMatches.mockReset().mockResolvedValue({ ok: true, page: { rows: [] } });
   summarizeMatches.mockReset().mockResolvedValue({ ok: false, error: "unavailable" });
   requestTimeZone.mockReset().mockResolvedValue("Europe/Moscow");
   BazaScreen.mockClear();
   BazaSummary.mockClear();
+  SaveFilter.mockClear();
 });
 
 describe("the База page", () => {
@@ -105,6 +110,20 @@ describe("the База page", () => {
     await render({ home: "2,1" });
     expect(summarizeMatches).not.toHaveBeenCalled();
     expect(BazaSummary).not.toHaveBeenCalled();
+    expect(SaveFilter).not.toHaveBeenCalled();
+    expect(BazaScreen).toHaveBeenCalled();
+  });
+
+  it("offers to save the search's filters, without its page", async () => {
+    await render({ home: "2,1", cursor: "c", chart: "draw" });
+    expect(SaveFilter).toHaveBeenCalledWith({ search: { home: "2,1", chart: "draw" } }, undefined);
+    expect(isWebFlagOn).toHaveBeenCalledWith("savedFilters");
+  });
+
+  it("offers no saving while the savedFilters flag is off", async () => {
+    isWebFlagOn.mockResolvedValue(false);
+    await render({ home: "2,1" });
+    expect(SaveFilter).not.toHaveBeenCalled();
     expect(BazaScreen).toHaveBeenCalled();
   });
 });

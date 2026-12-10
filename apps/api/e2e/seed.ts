@@ -68,6 +68,8 @@ try {
       role: "user",
       accessUntil: new Date("2099-12-31T00:00:00Z"),
     });
+  // Each run saves filters as this user; starting empty keeps it below the per-user limit.
+  await db.savedFilter.deleteMany({ where: { owner: { email: user.email } } });
   const fixtureIds = MATCHES.map((_, index) => `${championship.id.slice(0, -3)}${100 + index}`);
   await db.$transaction(async (tx) => {
     // The seed's championship is its own: a match another checkout's seed added to it goes too,

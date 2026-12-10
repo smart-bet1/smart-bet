@@ -51,6 +51,7 @@ const ipNamespaces = {
   users: "172.21.",
   matches: "172.22.",
   dataHealth: "172.23.",
+  savedFilters: "172.24.",
 };
 
 type Call = {
@@ -142,6 +143,7 @@ type Options = {
   matchGridOn?: boolean;
   /** The jobs the data health report shows; every data job the core exports by default. */
   dataJobs?: JobDefinition<object>[];
+  savedFiltersOn?: boolean;
   now?: () => Date;
   log?: Logger;
 };
@@ -152,16 +154,24 @@ export const STALE_AFTER_SECONDS = 10_800;
 /** The small-sample threshold the test app returns with every page. */
 export const SMALL_SAMPLE_THRESHOLD = 10;
 
+/** Most saved filters a test user may keep: small, so the limit test stays quick. */
+export const SAVED_FILTER_LIMIT = 3;
+
 export function createTestApp({
   databaseUrl,
   accounts = true,
   matchGridOn = true,
   dataJobs = dataJobsIn(core),
+  savedFiltersOn = true,
   now = () => NOW,
   log = createLogger({ service: "api", level: "silent" }),
 }: Options) {
   const db = createDb(databaseUrl);
-  const flags = createFlags(flagList, { accounts, matchGrid: matchGridOn });
+  const flags = createFlags(flagList, {
+    accounts,
+    matchGrid: matchGridOn,
+    savedFilters: savedFiltersOn,
+  });
   const mails: Mail[] = [];
   const access = core.createAccess({
     db,
@@ -203,6 +213,14 @@ export function createTestApp({
     staleAfterSeconds: STALE_AFTER_SECONDS,
     now,
   });
+  const savedFilters = core.createSavedFilters({
+    db,
+    flags,
+    webOrigin: WEB_ORIGIN,
+    requirePermission: access.requirePermission,
+    requireEntitlement: entitlements.requireEntitlement,
+    savedFilterLimit: SAVED_FILTER_LIMIT,
+  });
   const isReady = createReadinessProbe(async () => db.$queryRaw`SELECT 1`);
   const app = createApp({
     flags,
@@ -213,6 +231,7 @@ export function createTestApp({
     feedback,
     matchGrid,
     dataHealth,
+    savedFilters,
   });
   return { app, db, access, entitlements, matchGrid, mails };
 }

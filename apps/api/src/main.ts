@@ -50,6 +50,14 @@ const dataHealth = core.createDataHealth({
   dataJobs: dataJobsIn(core),
   staleAfterSeconds: config.dataStaleAfterSeconds,
 });
+const savedFilters = core.createSavedFilters({
+  db,
+  flags,
+  webOrigin: accessConfig.webOrigin,
+  requirePermission: access.requirePermission,
+  requireEntitlement: entitlements.requireEntitlement,
+  savedFilterLimit: config.savedFilterLimit,
+});
 const probeDb = createProbeDb(config.databaseUrl);
 const isReady = createReadinessProbe(async () => probeDb.$queryRaw`SELECT 1`);
 const app = createApp({
@@ -61,6 +69,7 @@ const app = createApp({
   feedback,
   matchGrid,
   dataHealth,
+  savedFilters,
 });
 
 const lifecycle = createApiLifecycle(

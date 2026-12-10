@@ -39,6 +39,7 @@ describe("parseConfig", () => {
       databaseUrl,
       smallSampleThreshold: 10,
       dataStaleAfterSeconds: 10_800,
+      savedFilterLimit: 50,
       logLevel: "info",
       flags: { newBacktestEngine: false },
     });
@@ -57,6 +58,7 @@ describe("parseConfig", () => {
         DATABASE_URL: "postgresql://other:secret@db.internal:6543/smartbet",
         SMALL_SAMPLE_THRESHOLD: "30",
         DATA_STALE_AFTER_SECONDS: "3600",
+        SAVED_FILTER_LIMIT: "20",
         LOG_LEVEL: "debug",
         NODE_ENV: "test",
         FLAG_NEW_BACKTEST_ENGINE: "true",
@@ -67,6 +69,7 @@ describe("parseConfig", () => {
       databaseUrl: "postgresql://other:secret@db.internal:6543/smartbet",
       smallSampleThreshold: 30,
       dataStaleAfterSeconds: 3600,
+      savedFilterLimit: 20,
       logLevel: "debug",
       flags: { newBacktestEngine: true },
     });

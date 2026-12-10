@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { createdAtCursor, createdAtCursorSchema } from "./cursor.ts";
 
 // Feedback from beta testers: what the web app sends and the API stores. Context is what the
 // team needs to rebuild the tester's view: the page with its filters, the theme and the version.
@@ -212,20 +213,8 @@ export const feedbackCategoryFilters = [...feedbackCategories, "none"] as const;
 export type FeedbackCategoryFilter = (typeof feedbackCategoryFilters)[number];
 
 /** `<createdAt ISO instant>_<report id>` of the last report of a page: the next starts after it. */
-export const feedbackCursorSchema = z
-  .string()
-  .regex(
-    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z_[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/,
-    "expected a cursor",
-  )
-  .transform((cursor) => {
-    const split = cursor.indexOf("_");
-    return { createdAt: new Date(cursor.slice(0, split)), id: cursor.slice(split + 1) };
-  })
-  .refine(({ createdAt }) => !Number.isNaN(createdAt.getTime()), "expected a cursor");
-
-export const feedbackCursor = (report: { createdAt: string; id: string }): string =>
-  `${report.createdAt}_${report.id}`;
+export const feedbackCursorSchema = createdAtCursorSchema;
+export const feedbackCursor = createdAtCursor;
 
 const FEEDBACK_PAGE_MAX = 100;
 export const FEEDBACK_PAGE_DEFAULT = 50;

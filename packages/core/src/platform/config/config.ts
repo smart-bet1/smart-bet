@@ -99,6 +99,9 @@ const baseSchema = z.object({
   // The admin data health screen warns when the newest imported data is older than this. Default
   // 3 hours, agreed in https://linear.app/smart-bet/issue/SMA-50.
   DATA_STALE_AFTER_SECONDS: positiveInt().default(10_800),
+  // Most saved filters one user may keep. Default 50 is the decision in
+  // https://linear.app/smart-bet/issue/SMA-49.
+  SAVED_FILTER_LIMIT: positiveInt().default(50),
   LOG_LEVEL: z.enum(logLevels, `expected one of ${logLevels.join(", ")}`).default("info"),
   NODE_ENV: nodeEnv,
 });
@@ -127,6 +130,7 @@ export type Config<N extends string = FlagName> = {
   smallSampleThreshold: number;
   /** Imported data older than this is stale on the admin data health screen. */
   dataStaleAfterSeconds: number;
+  savedFilterLimit: number;
   logLevel: LogLevel;
   /** Flag values from env; platform/flags resolves them. */
   flags: Readonly<Record<N, boolean>>;
@@ -195,6 +199,7 @@ export function parseConfig<L extends FlagList>(env: Env, list: L): Config<keyof
     databaseUrl: values.DATABASE_URL,
     smallSampleThreshold: values.SMALL_SAMPLE_THRESHOLD,
     dataStaleAfterSeconds: values.DATA_STALE_AFTER_SECONDS,
+    savedFilterLimit: values.SAVED_FILTER_LIMIT,
     logLevel: values.LOG_LEVEL,
     flags: Object.fromEntries(
       Object.keys(list).map((name) => [name, flagValues.data[flagEnvName(name)] === true]),

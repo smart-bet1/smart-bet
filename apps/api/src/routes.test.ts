@@ -67,6 +67,10 @@ describe("route policies", () => {
     ["GET", "/api/admin/data-health", "data.health"],
     ["GET", "/api/matches", "data.read"],
     ["GET", "/api/matches/summary", "data.read"],
+    ["POST", "/api/saved-filters", "data.read"],
+    ["GET", "/api/saved-filters", "data.read"],
+    ["PATCH", "/api/saved-filters/:id", "data.read"],
+    ["DELETE", "/api/saved-filters/:id", "data.read"],
   ])("%s %s needs %s", (method, path, permission) => {
     const { app } = createTestApp({ databaseUrl: "postgres://none@localhost:1/none" });
     const route = app.routes.find(

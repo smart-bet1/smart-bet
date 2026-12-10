@@ -10,3 +10,10 @@ export type BazaErrorKey = "signedOut" | "forbidden" | "unavailable" | "unexpect
 // is caught before the call by requireActiveAccount; one ending in between reads as forbidden.
 export const bazaErrorKey: (status: number, body: unknown) => BazaErrorKey =
   errorKeyByCode<BazaErrorKey>({});
+
+/** Message keys under "Baza.save.errors" for an answer of POST /api/saved-filters. */
+export type SaveFilterErrorKey = BazaErrorKey | "invalid" | "limit";
+
+// A 404 without a code is the savedFilters or matchGrid flag turned off after the page checked.
+export const saveFilterErrorKey: (status: number, body: unknown) => SaveFilterErrorKey =
+  errorKeyByCode<SaveFilterErrorKey>({ BAD_REQUEST: "invalid", SAVED_FILTER_LIMIT: "limit" });

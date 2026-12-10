@@ -75,9 +75,10 @@ point to the ADRs rather than restate them.
    from contracts; `errorResponse` declares it in the route). No rules or queries in the handler.
    An admin action or a change of a user's access writes its audit record in the same
    transaction (ADR-003 section 9).
-6. A list is cursor-paginated (ADR-003 section 5). Model it on the feedback inbox: its own cursor
-   schema and page limits in contracts (`feedbackCursorSchema`, `FEEDBACK_PAGE_*`) and a keyset
-   query in the store, in `createdAt, id` order.
+6. A list is cursor-paginated (ADR-003 section 5). Model it on the feedback inbox: the shared
+   keyset cursor (`createdAtCursorSchema`, `createdAtCursor` in `packages/contracts/src/cursor.ts`),
+   its own page limits in contracts (`FEEDBACK_PAGE_*`) and a keyset query in the store, in
+   `createdAt, id` order.
 7. Add integration tests in `apps/api/src/<module>.int.test.ts`: the success path and each guard
    the route has — 403 for a role without the permission (every admin route answers 403 to
    `user`), 403 `ACCESS_EXPIRED` after the access date when it needs an entitlement, 404 while its
