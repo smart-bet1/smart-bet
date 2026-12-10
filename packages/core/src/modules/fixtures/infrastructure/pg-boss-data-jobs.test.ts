@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { errorOf, type FinishedJobRow, toJobStatus } from "./job-status.ts";
-import { dataJobsIn, defineJob, isDataJob } from "./jobs.ts";
+import { dataJobsIn, defineJob } from "../../../platform/jobs/index.ts";
+import { errorOf, type FinishedJobRow, toJobState } from "./pg-boss-data-jobs.ts";
 
 const NAME = "fixtures.import-collected-odds";
 const at = (iso: string) => new Date(iso);
@@ -19,9 +19,9 @@ const row = (
     output: output ?? null,
   }) satisfies FinishedJobRow;
 
-describe("toJobStatus", () => {
+describe("toJobState", () => {
   it("takes the latest success and failure, their durations, the error and the soonest run", () => {
-    const status = toJobStatus(NAME, {
+    const status = toJobState(NAME, {
       registered: true,
       finished: [
         row("completed", "2026-12-10T09:10:00.000Z", "2026-12-10T09:10:02.500Z"),
@@ -50,7 +50,7 @@ describe("toJobStatus", () => {
   });
 
   it("reports a queue that never ran and has no schedule", () => {
-    expect(toJobStatus(NAME, { registered: false, finished: [], nextRuns: [] })).toEqual({
+    expect(toJobState(NAME, { registered: false, finished: [], nextRuns: [] })).toEqual({
       name: NAME,
       registered: false,
       lastSuccess: null,
@@ -60,7 +60,7 @@ describe("toJobStatus", () => {
   });
 
   it("leaves the duration unknown when the job has no start time", () => {
-    const status = toJobStatus(NAME, {
+    const status = toJobState(NAME, {
       registered: true,
       finished: [
         { ...row("completed", "2026-12-10T09:00:00Z", "2026-12-10T09:00:01Z"), startedOn: null },
@@ -87,8 +87,6 @@ describe("data jobs", () => {
   it("finds the job definitions marked as data among exports", () => {
     const data = defineJob("test.data", { kind: "data" });
     const other = defineJob("test.other");
-    expect(isDataJob(data)).toBe(true);
-    expect(isDataJob(other)).toBe(false);
     expect(dataJobsIn({ data, other, helper: () => 1, value: null })).toEqual([data]);
   });
 });

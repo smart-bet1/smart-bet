@@ -2,17 +2,10 @@ import { strictEqual } from "node:assert";
 import { randomUUID } from "node:crypto";
 import { FORWARDED_CLIENT_IP_HEADER, flags as flagList } from "@smart-bet/contracts";
 import * as core from "@smart-bet/core";
-import {
-  createAccess,
-  createDataHealth,
-  createEntitlements,
-  createFeedback,
-  createMatchGrid,
-} from "@smart-bet/core";
 import type { AuthConfig } from "@smart-bet/core/platform/config";
 import { createDb } from "@smart-bet/core/platform/db";
 import { createFlags } from "@smart-bet/core/platform/flags";
-import { dataJobsIn } from "@smart-bet/core/platform/jobs";
+import { dataJobsIn, type JobDefinition } from "@smart-bet/core/platform/jobs";
 import { createLogger, type Logger } from "@smart-bet/core/platform/logger";
 import type { Mail } from "@smart-bet/core/platform/mail";
 import { createApp } from "./app.ts";
@@ -147,6 +140,8 @@ type Options = {
   databaseUrl: string;
   accounts?: boolean;
   matchGridOn?: boolean;
+  /** The jobs the data health report shows; every data job the core exports by default. */
+  dataJobs?: JobDefinition<object>[];
   now?: () => Date;
   log?: Logger;
 };
@@ -161,13 +156,14 @@ export function createTestApp({
   databaseUrl,
   accounts = true,
   matchGridOn = true,
+  dataJobs = dataJobsIn(core),
   now = () => NOW,
   log = createLogger({ service: "api", level: "silent" }),
 }: Options) {
   const db = createDb(databaseUrl);
   const flags = createFlags(flagList, { accounts, matchGrid: matchGridOn });
   const mails: Mail[] = [];
-  const access = createAccess({
+  const access = core.createAccess({
     db,
     config: { auth: testAuthConfig, webOrigin: WEB_ORIGIN, adminOrigin: ADMIN_ORIGIN },
     flags,
@@ -175,7 +171,7 @@ export function createTestApp({
     log,
     now,
   });
-  const entitlements = createEntitlements({
+  const entitlements = core.createEntitlements({
     db,
     flags,
     webOrigin: WEB_ORIGIN,
@@ -184,14 +180,14 @@ export function createTestApp({
     listAccounts: access.listAccounts,
     now,
   });
-  const feedback = createFeedback({
+  const feedback = core.createFeedback({
     db,
     flags,
     webOrigin: WEB_ORIGIN,
     adminOrigin: ADMIN_ORIGIN,
     requirePermission: access.requirePermission,
   });
-  const matchGrid = createMatchGrid({
+  const matchGrid = core.createMatchGrid({
     db,
     flags,
     requirePermission: access.requirePermission,
@@ -199,11 +195,11 @@ export function createTestApp({
     smallSampleThreshold: SMALL_SAMPLE_THRESHOLD,
     now,
   });
-  const dataHealth = createDataHealth({
+  const dataHealth = core.createDataHealth({
     db,
     flags,
     requirePermission: access.requirePermission,
-    dataJobs: dataJobsIn(core),
+    dataJobs,
     staleAfterSeconds: STALE_AFTER_SECONDS,
     now,
   });

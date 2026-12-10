@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import ru from "../messages/ru.json" with { type: "json" };
-import { adminSeed } from "./admin-data.ts";
+import { adminSeed } from "../playwright.config.ts";
 
 // The data health screen over the seeded test database: the import job's last success and its
 // failure with the stored error, and the stale warning (the API calls data stale after 1 s).

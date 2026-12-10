@@ -104,10 +104,6 @@ export type BlockResponse = z.infer<typeof blockResponseSchema>;
 // The state of each data job, what the tables hold and how the import from odds-collector went
 // (docs/adr/011-odds-collector-ingestion.md). Read-only.
 
-/** Outcomes of the import log (`collected_capture_import.outcome`). */
-export const captureOutcomes = ["imported", "rejected"] as const;
-export type CaptureOutcome = (typeof captureOutcomes)[number];
-
 /** At most this many of the latest refused captures are returned. */
 export const DATA_HEALTH_REFUSALS_LIMIT = 20;
 
@@ -120,7 +116,7 @@ const jobRunSchema = z.object({
   durationMs: count.nullable(),
 });
 
-export const dataJobStatusSchema = z.object({
+const dataJobStatusSchema = z.object({
   /** The pg-boss queue name, e.g. `fixtures.import-collected-odds`. */
   name: z.string(),
   /** Whether the worker has created its queue; false before the worker first started with it. */
@@ -135,7 +131,7 @@ export type DataJobStatus = z.infer<typeof dataJobStatusSchema>;
 
 const outcomeCountsSchema = z.object({ imported: count, rejected: count });
 
-export const captureRefusalSchema = z.object({
+const captureRefusalSchema = z.object({
   /** odds-collector's capture ID, as text: it is a bigint. */
   captureId: z.string(),
   /** When the import last handled it. */
@@ -146,7 +142,6 @@ export const captureRefusalSchema = z.object({
   /** What failed: validation issues or the values that did not fit. */
   issues: z.unknown(),
 });
-export type CaptureRefusal = z.infer<typeof captureRefusalSchema>;
 
 /** Response of GET /api/admin/data-health. "Today" is the UTC day of `asOf`. */
 export const dataHealthSchema = z.object({

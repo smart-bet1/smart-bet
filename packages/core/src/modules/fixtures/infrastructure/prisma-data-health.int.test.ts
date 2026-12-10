@@ -137,13 +137,13 @@ it("counts tables and the import log as hand-written SQL does", async () => {
           (SELECT count(*)::int FROM odds_price) AS prices,
           (SELECT count(*)::int FROM fixture_result) AS results,
           (SELECT count(*)::int FROM fixture
-             WHERE created_at::date = (${now}::timestamptz AT TIME ZONE 'UTC')::date) AS fixtures_today,
+             WHERE (created_at AT TIME ZONE 'UTC')::date = (${now}::timestamptz AT TIME ZONE 'UTC')::date) AS fixtures_today,
           (SELECT count(*)::int FROM fixture_result
-             WHERE imported_at::date = (${now}::timestamptz AT TIME ZONE 'UTC')::date) AS results_today,
+             WHERE (imported_at AT TIME ZONE 'UTC')::date = (${now}::timestamptz AT TIME ZONE 'UTC')::date) AS results_today,
           (SELECT count(*)::int FROM collected_capture_import WHERE outcome = 'imported'
-             AND imported_at::date = (${now}::timestamptz AT TIME ZONE 'UTC')::date) AS imported_today,
+             AND (imported_at AT TIME ZONE 'UTC')::date = (${now}::timestamptz AT TIME ZONE 'UTC')::date) AS imported_today,
           (SELECT count(*)::int FROM collected_capture_import WHERE outcome = 'rejected'
-             AND imported_at::date = (${now}::timestamptz AT TIME ZONE 'UTC')::date) AS rejected_today,
+             AND (imported_at AT TIME ZONE 'UTC')::date = (${now}::timestamptz AT TIME ZONE 'UTC')::date) AS rejected_today,
           (SELECT count(*)::int FROM collected_capture_import WHERE outcome = 'imported') AS imported_total,
           (SELECT count(*)::int FROM collected_capture_import WHERE outcome = 'rejected') AS rejected_total,
           (SELECT imported_at FROM collected_capture_import WHERE outcome = 'imported'

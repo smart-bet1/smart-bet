@@ -2,7 +2,7 @@ import { DATA_HEALTH_REFUSALS_LIMIT, type Feature } from "@smart-bet/contracts";
 import type { MiddlewareHandler } from "hono";
 import type { Db } from "../../platform/db/index.ts";
 import { type Flags, requireFlag } from "../../platform/flags/index.ts";
-import { createJobStatusReader, type JobDefinition } from "../../platform/jobs/index.ts";
+import type { JobDefinition } from "../../platform/jobs/index.ts";
 import type { Logger } from "../../platform/logger/index.ts";
 import type { Permission } from "../access/index.ts";
 import { readDataHealth } from "./application/data-health.ts";
@@ -12,6 +12,7 @@ import { createDataHealthRoutes } from "./http/data-health-routes.ts";
 import { createMatchRoutes } from "./http/routes.ts";
 import { createOddsCollectorReader } from "./infrastructure/odds-collector/reader.ts";
 import { createCollectedOddsStore } from "./infrastructure/odds-collector/store.ts";
+import { createPgBossDataJobs } from "./infrastructure/pg-boss-data-jobs.ts";
 import { createPrismaDataHealth } from "./infrastructure/prisma-data-health.ts";
 import { createPrismaFixtureRecords } from "./infrastructure/prisma-fixture-records.ts";
 import { createPrismaMatchGrid } from "./infrastructure/prisma-match-grid.ts";
@@ -127,11 +128,12 @@ export function createDataHealth({
   staleAfterSeconds,
   now = () => new Date(),
 }: DataHealthDeps) {
-  const reader = createJobStatusReader(db);
-  const names = dataJobs.map((job) => job.name);
   const deps = {
     store: createPrismaDataHealth(db),
-    jobs: { read: (at: Date) => reader.read(names, at) },
+    jobs: createPgBossDataJobs(
+      db,
+      dataJobs.map((job) => job.name),
+    ),
     staleAfterSeconds,
     refusalsLimit: DATA_HEALTH_REFUSALS_LIMIT,
   };

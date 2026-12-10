@@ -1,7 +1,7 @@
 import { dataHealthSchema } from "@smart-bet/contracts";
 import { importCollectedOddsJob } from "@smart-bet/core";
 import { loadConfigOrExit } from "@smart-bet/core/platform/config";
-import { createBoss, createJobStatusReader } from "@smart-bet/core/platform/jobs";
+import { createBoss, defineJob } from "@smart-bet/core/platform/jobs";
 import { captureLogs } from "@smart-bet/core/platform/logger";
 import { afterAll, describe, expect, it } from "vitest";
 import {
@@ -60,12 +60,14 @@ describe("GET /api/admin/data-health", () => {
 });
 
 describe("the job states", () => {
-  it("reads a queue's last success, last failure and next scheduled run from pg-boss", async () => {
+  it("shows a data job's last success, last failure and next scheduled run", async () => {
     const { log } = captureLogs("worker", "silent");
     const boss = createBoss(databaseUrl, log);
-    // A unique queue per run, so jobs of an earlier run are never read.
-    const name = `test-status-${crypto.randomUUID()}`;
-    const missing = `test-status-missing-${crypto.randomUUID()}`;
+    // Unique queues per run, so jobs of an earlier run are never read.
+    const job = defineJob(`test-status-${crypto.randomUUID()}`, { kind: "data" });
+    const missing = defineJob(`test-status-missing-${crypto.randomUUID()}`, { kind: "data" });
+    const jobsApp = createTestApp({ databaseUrl, dataJobs: [job, missing] });
+    const { name } = job;
 
     await boss.start();
     try {
@@ -75,29 +77,32 @@ describe("the job states", () => {
       // Each job is fetched and settled one after the other, so the failure is the latest run.
       const settle = async (outcome: "complete" | "fail") => {
         await boss.send(name, {});
-        const [job] = await boss.fetch(name);
-        if (!job) throw new Error("no job fetched");
-        if (outcome === "complete") await boss.complete(name, job.id);
-        else await boss.fail(name, job.id, { message: "collector unreachable" });
+        const [sent] = await boss.fetch(name);
+        if (!sent) throw new Error("no job fetched");
+        if (outcome === "complete") await boss.complete(name, sent.id);
+        else await boss.fail(name, sent.id, { message: "collector unreachable" });
       };
       await settle("complete");
       await settle("fail");
 
-      const now = new Date("2026-12-10T11:30:00.000Z");
-      const [status, absent] = await createJobStatusReader(testApp.db).read([name, missing], now);
+      const admin = await createSignedIn("admin");
+      const res = await jobsApp.app.request(PATH, { headers: { cookie: admin.cookie } });
+      expect(res.status).toBe(200);
+      const [status, absent] = dataHealthSchema.parse(await res.json()).jobs;
 
       expect(status).toMatchObject({
         name,
         registered: true,
-        lastSuccess: { at: expect.any(Date), durationMs: expect.any(Number) },
-        lastFailure: { at: expect.any(Date), error: "collector unreachable" },
-        nextRunAt: new Date("2026-12-10T12:10:00.000Z"),
+        lastSuccess: { at: expect.any(String), durationMs: expect.any(Number) },
+        lastFailure: { at: expect.any(String), error: "collector unreachable" },
+        // The first occurrence of minute 10 after the test clock, 2026-12-07T12:00Z.
+        nextRunAt: "2026-12-07T12:10:00.000Z",
       });
-      expect(status?.lastFailure?.at.getTime()).toBeGreaterThanOrEqual(
-        status?.lastSuccess?.at.getTime() ?? Number.POSITIVE_INFINITY,
+      expect(Date.parse(status?.lastFailure?.at ?? "")).toBeGreaterThanOrEqual(
+        Date.parse(status?.lastSuccess?.at ?? ""),
       );
       expect(absent).toEqual({
-        name: missing,
+        name: missing.name,
         registered: false,
         lastSuccess: null,
         lastFailure: null,
@@ -107,6 +112,7 @@ describe("the job states", () => {
       await boss.unschedule(name);
       await boss.deleteQueue(name);
       await boss.stop();
+      await jobsApp.db.$disconnect();
     }
   });
 });

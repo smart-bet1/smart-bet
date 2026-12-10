@@ -93,6 +93,30 @@ function JobRow({ job }: { job: DataJobStatus }) {
   );
 }
 
+function RefusalRow({ refusal }: { refusal: DataHealth["imports"]["latestRefusals"][number] }) {
+  const t = useTranslations("DataHealth");
+  const issues = issuesText(refusal.issues);
+  return (
+    <TableRow>
+      <TableCell className="whitespace-nowrap">{formatInstant(refusal.at)}</TableCell>
+      <TableCell>
+        <code>{refusal.captureId}</code>
+      </TableCell>
+      <TableCell className="break-words">{refusal.reason}</TableCell>
+      <TableCell>{t(refusal.retryable ? "refusals.yes" : "refusals.no")}</TableCell>
+      <TableCell>
+        {issues ? (
+          <pre className="max-h-48 max-w-xl overflow-auto rounded-md border border-border p-2 text-xs">
+            {issues}
+          </pre>
+        ) : (
+          t("refusals.noIssues")
+        )}
+      </TableCell>
+    </TableRow>
+  );
+}
+
 function Count({ label, total, today }: { label: string; total: number; today?: number }) {
   const t = useTranslations("DataHealth");
   return (
@@ -199,23 +223,7 @@ export function DataHealthScreen({ report }: { report: DataHealth }) {
             </TableHeader>
             <TableBody>
               {imports.latestRefusals.map((refusal) => (
-                <TableRow key={refusal.captureId}>
-                  <TableCell className="whitespace-nowrap">{formatInstant(refusal.at)}</TableCell>
-                  <TableCell>
-                    <code>{refusal.captureId}</code>
-                  </TableCell>
-                  <TableCell className="break-words">{refusal.reason}</TableCell>
-                  <TableCell>{t(refusal.retryable ? "refusals.yes" : "refusals.no")}</TableCell>
-                  <TableCell>
-                    {issuesText(refusal.issues) ? (
-                      <pre className="max-h-48 max-w-xl overflow-auto rounded-md border border-border p-2 text-xs">
-                        {issuesText(refusal.issues)}
-                      </pre>
-                    ) : (
-                      t("refusals.noIssues")
-                    )}
-                  </TableCell>
-                </TableRow>
+                <RefusalRow key={refusal.captureId} refusal={refusal} />
               ))}
             </TableBody>
           </Table>

@@ -12,8 +12,7 @@ export function jobHealthOf(job: DataJobStatus): JobHealth {
   if (!job.registered) return "notRegistered";
   const { lastSuccess, lastFailure } = job;
   if (lastFailure && (!lastSuccess || lastFailure.at > lastSuccess.at)) return "failing";
-  if (lastSuccess) return "ok";
-  return lastFailure ? "failing" : "neverRan";
+  return lastSuccess ? "ok" : "neverRan";
 }
 
 /** A duration in the unit that reads best: milliseconds, seconds, minutes or hours, one decimal. */

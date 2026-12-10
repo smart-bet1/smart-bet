@@ -1,7 +1,7 @@
 // Test tooling, not shipped (.dockerignore): seeds the admin end-to-end tests' data into the test
 // database before their API starts: an admin, and the import job's queue with one succeeded and
 // then one failed run. Started by apps/admin/playwright.config.ts:
-// `node e2e/admin-seed.ts --seed '<JSON>'` with the values of apps/admin/e2e/admin-data.ts.
+// `node e2e/admin-seed.ts --seed '<JSON>'` with the `adminSeed` values that config exports.
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { flags as flagList } from "@smart-bet/contracts";
@@ -37,7 +37,9 @@ const access = createAccess({
   mailer: unconfiguredMailer,
   log,
 });
-const boss = createBoss(config.databaseUrl, log);
+// start() still installs the schema, but runs no cron pass that could queue an import before the
+// seed's own job (the queue holds one at a time) and no maintenance pass.
+const boss = createBoss(config.databaseUrl, log, { schedule: false, supervise: false });
 const { name } = importCollectedOddsJob;
 
 /** Runs one job of the queue to the end: fetched, then completed or failed after `ms`. */

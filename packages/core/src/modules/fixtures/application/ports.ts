@@ -92,10 +92,14 @@ export type DataHealthStore = {
 
 /** A data job's state in the job queue. */
 export type DataJobState = {
+  /** The queue name. */
   name: string;
+  /** The queue exists: a worker has created it. */
   registered: boolean;
   lastSuccess: { at: Date; durationMs: number | null } | null;
+  /** The latest job that failed for good, after its retries. */
   lastFailure: { at: Date; durationMs: number | null; error: string } | null;
+  /** The next occurrence of the queue's schedules after `now`; null without one. */
   nextRunAt: Date | null;
 };
 
