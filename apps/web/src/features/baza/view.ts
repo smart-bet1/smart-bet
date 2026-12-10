@@ -78,10 +78,10 @@ export function summaryQueryOf(search: BazaSearch, timeZone: string): Record<str
 
 /**
  * The search the summary is asked with: read as of the moment the grid's page shows, so the two
- * agree, first page or later. Without a page, as the search says.
+ * agree, first page or later.
  */
-export function summarySearchOf(search: BazaSearch, pageAsOf: string | null): BazaSearch {
-  return pageAsOf === null ? search : { ...search, asOf: pageAsOf };
+export function summarySearchOf(search: BazaSearch, pageAsOf: string): BazaSearch {
+  return { ...search, asOf: pageAsOf };
 }
 
 /** The search without its page: what a filter change or a page link keeps. */

@@ -229,7 +229,6 @@ describe("the summary and its chart", () => {
       home: "2",
       asOf,
     });
-    expect(summarySearchOf({ home: "2" }, null)).toEqual({ home: "2" });
   });
 
   it("draws the outcome in the URL, or the first column for none or an unknown one", () => {

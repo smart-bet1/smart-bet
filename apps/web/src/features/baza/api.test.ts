@@ -123,7 +123,9 @@ const summarize = (fetch: typeof globalThis.fetch, query = {}) =>
 describe("summarizeMatches", () => {
   it("sends the grid's filters without its page or chart choice", async () => {
     const fetch = answering(200, SUMMARY);
-    expect(await summarize(fetch, { home: "2,1", to: "2025-03-31", chart: "draw" })).toEqual({
+    expect(
+      await summarize(fetch, { home: "2,1", to: "2025-03-31", chart: "draw", cursor: "c1" }),
+    ).toEqual({
       ok: true,
       summary: SUMMARY,
     });

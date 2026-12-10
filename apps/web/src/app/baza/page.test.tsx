@@ -40,6 +40,7 @@ beforeEach(() => {
   summarizeMatches.mockReset().mockResolvedValue({ ok: false, error: "unavailable" });
   requestTimeZone.mockReset().mockResolvedValue("Europe/Moscow");
   BazaScreen.mockClear();
+  BazaSummary.mockClear();
 });
 
 describe("the База page", () => {
@@ -99,9 +100,11 @@ describe("the База page", () => {
     expect(BazaScreen).toHaveBeenCalled();
   });
 
-  it("asks for the summary as the search says when the page failed", async () => {
+  it("asks for no summary when the page failed, and shows only the grid's message", async () => {
     searchMatches.mockResolvedValue({ ok: false, error: "unavailable" });
     await render({ home: "2,1" });
-    expect(summarizeMatches).toHaveBeenCalledWith({ home: "2,1" }, expect.anything());
+    expect(summarizeMatches).not.toHaveBeenCalled();
+    expect(BazaSummary).not.toHaveBeenCalled();
+    expect(BazaScreen).toHaveBeenCalled();
   });
 });

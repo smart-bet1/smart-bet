@@ -29,15 +29,15 @@ export default async function BazaPage({ searchParams }: PageProps<"/baza">) {
   const [result, t] = await Promise.all([searchMatches(search, deps), getTranslations("Baza")]);
   // After the page, not beside it: read as of the page's moment, the summary covers the same
   // matches. A moment picked here could be ahead of the API's clock, which refuses a future asOf.
-  // Its own result: when it fails, the grid still shows.
-  const summary = await summarizeMatches(
-    summarySearchOf(search, result.ok ? result.page.asOf : null),
-    deps,
-  );
+  // Its own result: when it fails, the grid still shows. No page, no summary: the grid's message
+  // already says why.
+  const summary = result.ok
+    ? await summarizeMatches(summarySearchOf(search, result.page.asOf), deps)
+    : null;
   return (
     <main className="flex flex-col gap-4 p-6">
       <h1 className="font-semibold text-2xl">{t("title")}</h1>
-      <BazaSummary result={summary} search={search} timeZone={timeZone} />
+      {summary && <BazaSummary result={summary} search={search} timeZone={timeZone} />}
       <BazaScreen result={result} search={search} timeZone={timeZone} />
       <TimeZoneCookie />
     </main>
