@@ -6,7 +6,7 @@ import { requireActiveAccount } from "../../features/access/session.ts";
 import { searchMatches, summarizeMatches } from "../../features/baza/api.ts";
 import { BazaScreen } from "../../features/baza/baza-screen.tsx";
 import { BazaSummary } from "../../features/baza/baza-summary.tsx";
-import { bazaSearchFrom } from "../../features/baza/view.ts";
+import { bazaSearchFrom, summarySearchOf } from "../../features/baza/view.ts";
 import { requireWebFlag } from "../../flags.ts";
 
 // База: settled matches with their odds as of a moment. Filters and the page's cursor are in the
@@ -21,12 +21,14 @@ export default async function BazaPage({ searchParams }: PageProps<"/baza">) {
   const search = bazaSearchFrom(await searchParams);
   const { apiUrl, clientIp } = webConfig();
   const deps = { apiUrl, request: await apiRequest(clientIp) };
-  // The summary is its own call: when it fails, the grid still shows, and the other way round.
-  const [result, summary, t] = await Promise.all([
-    searchMatches(search, deps),
-    summarizeMatches(search, deps),
-    getTranslations("Baza"),
-  ]);
+  const [result, t] = await Promise.all([searchMatches(search, deps), getTranslations("Baza")]);
+  // After the page, not beside it: read as of the page's moment, the summary covers the same
+  // matches. A moment picked here could be ahead of the API's clock, which refuses a future asOf.
+  // Its own result: when it fails, the grid still shows.
+  const summary = await summarizeMatches(
+    summarySearchOf(search, result.ok ? result.page.asOf : null),
+    deps,
+  );
   return (
     <main className="flex flex-col gap-4 p-6">
       <h1 className="font-semibold text-2xl">{t("title")}</h1>

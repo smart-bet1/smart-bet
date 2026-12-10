@@ -3,7 +3,6 @@ import {
   type MatchGridRow,
   type MatchSummary,
   matchGridColumns,
-  matchGridCursorSchema,
 } from "@smart-bet/contracts";
 import type { DataGridFilterValues } from "@smart-bet/ui";
 
@@ -68,15 +67,18 @@ export function apiQueryOf(search: BazaSearch): Record<string, string> {
   return to === undefined ? { ...rest } : { ...rest, to: nextDay(to) };
 }
 
-/**
- * The query of GET /api/matches/summary: the grid's filters without its page. On a later page it
- * is read as of the moment the cursor carries, the one every page of the grid is read as of.
- */
+/** The query of GET /api/matches/summary: the grid's filters without its page. */
 export function summaryQueryOf(search: BazaSearch): Record<string, string> {
-  const { cursor, ...query } = apiQueryOf(search);
-  if (cursor === undefined || query.asOf !== undefined) return query;
-  const parsed = matchGridCursorSchema.safeParse(cursor);
-  return parsed.success ? { ...query, asOf: parsed.data.asOf.toISOString() } : query;
+  const { cursor: _page, ...query } = apiQueryOf(search);
+  return query;
+}
+
+/**
+ * The search the summary is asked with: read as of the moment the grid's page shows, so the two
+ * agree, first page or later. Without a page, as the search says.
+ */
+export function summarySearchOf(search: BazaSearch, pageAsOf: string | null): BazaSearch {
+  return pageAsOf === null ? search : { ...search, asOf: pageAsOf };
 }
 
 /** The search without its page: what a filter change or a page link keeps. */

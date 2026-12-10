@@ -2,7 +2,6 @@
 
 import {
   type ComponentProps,
-  type ComponentType,
   type CSSProperties,
   createContext,
   type ReactNode,
@@ -13,29 +12,16 @@ import * as RechartsPrimitive from "recharts";
 import { cn } from "../lib/utils.ts";
 
 // shadcn/ui Chart (CLI 4, `add chart --view`), trimmed to what the apps use: the container, its
-// theme colours and the tooltip. The legend is left out until a chart needs one. The CLI's
-// selectors that match Recharts' default stroke colours by value now restyle those elements
-// unconditionally with token utilities: no raw colour leaves globals.css.
-
-// Format: { THEME_NAME: CSS_SELECTOR }
-const THEMES = { light: "", dark: ".dark" } as const;
+// series colours and the tooltip. Colours are token references, which switch with the theme, so
+// one rule serves both themes. The CLI's selectors that match Recharts' default stroke colours by
+// value now restyle those elements unconditionally with token utilities.
 
 const INITIAL_DIMENSION = { width: 320, height: 200 } as const;
 
-export type ChartConfig = Record<
-  string,
-  {
-    label?: ReactNode;
-    icon?: ComponentType;
-  } & (
-    | { color?: string; theme?: never }
-    | { color?: never; theme: Record<keyof typeof THEMES, string> }
-  )
->;
+/** Each series by its data key: its label and a colour, e.g. "var(--primary)". */
+export type ChartConfig = Record<string, { label?: ReactNode; color?: string }>;
 
-type ChartContextProps = { config: ChartConfig };
-
-const ChartContext = createContext<ChartContextProps | null>(null);
+const ChartContext = createContext<{ config: ChartConfig } | null>(null);
 
 function useChart() {
   const context = useContext(ChartContext);
@@ -45,19 +31,15 @@ function useChart() {
 
 /** Sizes a Recharts chart to its box and sets `--color-<key>` for every series in `config`. */
 export function ChartContainer({
-  id,
   className,
   children,
   config,
-  initialDimension = INITIAL_DIMENSION,
   ...props
-}: ComponentProps<"div"> & {
+}: Omit<ComponentProps<"div">, "id"> & {
   config: ChartConfig;
   children: ComponentProps<typeof RechartsPrimitive.ResponsiveContainer>["children"];
-  initialDimension?: { width: number; height: number };
 }) {
-  const uniqueId = useId();
-  const chartId = `chart-${id ?? uniqueId.replace(/:/g, "")}`;
+  const chartId = `chart-${useId()}`;
   return (
     <ChartContext.Provider value={{ config }}>
       <div
@@ -70,7 +52,7 @@ export function ChartContainer({
         {...props}
       >
         <ChartStyle id={chartId} config={config} />
-        <RechartsPrimitive.ResponsiveContainer initialDimension={initialDimension}>
+        <RechartsPrimitive.ResponsiveContainer initialDimension={INITIAL_DIMENSION}>
           {children}
         </RechartsPrimitive.ResponsiveContainer>
       </div>
@@ -78,22 +60,14 @@ export function ChartContainer({
   );
 }
 
-/** The `--color-<key>` variables of a chart, per theme. Colours come in as token references. */
+/** The `--color-<key>` variables of one chart; nothing when no series has a colour. */
 export function ChartStyle({ id, config }: { id: string; config: ChartConfig }) {
-  const colorConfig = Object.entries(config).filter(([, item]) => item.theme ?? item.color);
-  if (colorConfig.length === 0) return null;
-  const css = Object.entries(THEMES)
-    .map(([theme, prefix]) => {
-      const variables = colorConfig
-        .map(([key, item]) => {
-          const color = item.theme?.[theme as keyof typeof THEMES] ?? item.color;
-          return color ? `  --color-${key}: ${color};` : null;
-        })
-        .filter((line) => line !== null)
-        .join("\n");
-      return `${prefix} [data-chart=${id}] {\n${variables}\n}`;
-    })
-    .join("\n");
+  const variables = Object.entries(config)
+    .filter(([, item]) => item.color)
+    .map(([key, item]) => `  --color-${key}: ${item.color};`);
+  if (variables.length === 0) return null;
+  // Quoted: useId's characters are not all valid in a bare attribute selector.
+  const css = `[data-chart=${JSON.stringify(id)}] {\n${variables.join("\n")}\n}`;
   return <style>{css}</style>;
 }
 
@@ -108,24 +82,6 @@ type TooltipItem = {
   payload?: unknown;
 };
 
-export type ChartTooltipContentProps = {
-  active?: boolean | undefined;
-  payload?: readonly TooltipItem[] | undefined;
-  label?: unknown;
-  className?: string | undefined;
-  /** The tooltip's heading from the hovered point's data, e.g. its date. */
-  labelFormatter?: ((label: unknown, payload: readonly TooltipItem[]) => ReactNode) | undefined;
-  /** One series' value as shown; defaults to the raw value. */
-  formatter?: ((value: unknown, item: TooltipItem) => ReactNode) | undefined;
-  hideLabel?: boolean | undefined;
-  hideIndicator?: boolean | undefined;
-};
-
-function itemConfigOf(config: ChartConfig, item: TooltipItem) {
-  const key = String(item.dataKey ?? item.name ?? "value");
-  return config[key];
-}
-
 /** The tooltip box in the design tokens: a heading, then each series with its colour. */
 export function ChartTooltipContent({
   active,
@@ -134,9 +90,16 @@ export function ChartTooltipContent({
   className,
   labelFormatter,
   formatter,
-  hideLabel = false,
-  hideIndicator = false,
-}: ChartTooltipContentProps) {
+}: {
+  active?: boolean | undefined;
+  payload?: readonly TooltipItem[] | undefined;
+  label?: unknown;
+  className?: string | undefined;
+  /** The tooltip's heading from the hovered point's data, e.g. its date. */
+  labelFormatter?: ((label: unknown, payload: readonly TooltipItem[]) => ReactNode) | undefined;
+  /** One series' value as shown; defaults to the raw value. */
+  formatter?: ((value: unknown, item: TooltipItem) => ReactNode) | undefined;
+}) {
   const { config } = useChart();
   if (!active || !payload?.length) return null;
   const heading = labelFormatter ? labelFormatter(label, payload) : (label as ReactNode);
@@ -147,40 +110,27 @@ export function ChartTooltipContent({
         className,
       )}
     >
-      {!hideLabel && heading !== undefined && heading !== null && (
-        <div className="font-medium">{heading}</div>
-      )}
+      {heading !== undefined && heading !== null && <div className="font-medium">{heading}</div>}
       <div className="grid gap-1.5">
         {payload
           .filter((item) => item.type !== "none")
-          .map((item, index) => {
-            const itemConfig = itemConfigOf(config, item);
-            return (
+          .map((item, index) => (
+            <div key={String(item.dataKey ?? index)} className="flex w-full items-center gap-2">
               <div
-                key={String(item.dataKey ?? index)}
-                className="flex w-full items-center gap-2 [&>svg]:size-2.5 [&>svg]:text-muted-foreground"
-              >
-                {itemConfig?.icon ? (
-                  <itemConfig.icon />
-                ) : (
-                  !hideIndicator && (
-                    <div
-                      className="size-2.5 shrink-0 rounded-[2px] bg-(--color-bg)"
-                      style={{ "--color-bg": item.color } as CSSProperties}
-                    />
-                  )
-                )}
-                <div className="flex flex-1 items-center justify-between gap-2 leading-none">
-                  <span className="text-muted-foreground">
-                    {itemConfig?.label ?? String(item.name ?? "")}
-                  </span>
-                  <span className="font-medium font-mono text-foreground tabular-nums">
-                    {formatter ? formatter(item.value, item) : String(item.value ?? "")}
-                  </span>
-                </div>
+                className="size-2.5 shrink-0 rounded-[2px] bg-(--color-bg)"
+                style={{ "--color-bg": item.color } as CSSProperties}
+              />
+              <div className="flex flex-1 items-center justify-between gap-2 leading-none">
+                <span className="text-muted-foreground">
+                  {config[String(item.dataKey ?? item.name ?? "value")]?.label ??
+                    String(item.name ?? "")}
+                </span>
+                <span className="font-medium font-mono text-foreground tabular-nums">
+                  {formatter ? formatter(item.value, item) : String(item.value ?? "")}
+                </span>
               </div>
-            );
-          })}
+            </div>
+          ))}
       </div>
     </div>
   );

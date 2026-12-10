@@ -150,10 +150,11 @@ async function shownSummary(page: Page): Promise<string[]> {
   );
 }
 
-/** The API's summary for the page's query, as the cards show it. */
+/** The API's summary for the page's query, read as of the moment the grid shows, as cards. */
 async function apiSummary(page: Page): Promise<string[]> {
+  const asOf = await page.locator("time[datetime]").first().getAttribute("datetime");
   const search = bazaSearchFrom(Object.fromEntries(new URL(page.url()).searchParams));
-  const query = new URLSearchParams(summaryQueryOf(search));
+  const query = new URLSearchParams({ ...summaryQueryOf(search), asOf: asOf ?? "" });
   const res = await page.request.get(`${API_URL}/api/matches/summary?${query}`);
   expect(res.status()).toBe(200);
   const body = (await res.json()) as MatchSummary;
@@ -212,5 +213,6 @@ test("the summary is the API's for the grid's filters, flags a small sample and 
   await waitForGrid(page);
   await expect(chartSelect(page)).toHaveValue("draw");
   await expect(page.getByRole("heading", { name: chartTitle("draw") })).toBeVisible();
+  await expect(page.locator(".recharts-line-curve")).toHaveCount(1);
   expect(await shownSummary(page)).toEqual(small);
 });

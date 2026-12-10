@@ -11,6 +11,7 @@ import {
   refusalsOf,
   summaryCardsOf,
   summaryQueryOf,
+  summarySearchOf,
   withFilters,
   withGridFilters,
 } from "./view.ts";
@@ -200,11 +201,15 @@ describe("the summary and its chart", () => {
     });
   });
 
-  it("reads a later page's summary as of the moment its cursor carries", () => {
+  it("reads the summary as of the moment the grid's page shows, first page or later", () => {
     const asOf = "2026-12-10T10:00:00.000Z";
     const cursor = `${asOf}_2025-03-01T15:00:00.000Z_${FIXTURE}`;
-    expect(summaryQueryOf({ cursor, home: "2" })).toEqual({ home: "2", asOf });
-    expect(summaryQueryOf({ cursor: "broken", home: "2" })).toEqual({ home: "2" });
+    expect(summaryQueryOf(summarySearchOf({ home: "2" }, asOf))).toEqual({ home: "2", asOf });
+    expect(summaryQueryOf(summarySearchOf({ cursor, home: "2" }, asOf))).toEqual({
+      home: "2",
+      asOf,
+    });
+    expect(summarySearchOf({ home: "2" }, null)).toEqual({ home: "2" });
   });
 
   it("draws the outcome in the URL, or the first column for none or an unknown one", () => {

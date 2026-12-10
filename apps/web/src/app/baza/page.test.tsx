@@ -69,10 +69,12 @@ describe("the База page", () => {
     expect(BazaScreen).toHaveBeenCalled();
   });
 
-  it("asks for the summary with the same search and still shows the grid when it fails", async () => {
+  it("asks for the summary as of the page's moment and still shows the grid when it fails", async () => {
+    const asOf = "2026-12-10T10:00:00.000Z";
+    searchMatches.mockResolvedValue({ ok: true, page: { asOf, rows: [] } });
     const html = await render({ home: "2,1", chart: "draw" });
     expect(summarizeMatches).toHaveBeenCalledWith(
-      { home: "2,1", chart: "draw" },
+      { home: "2,1", chart: "draw", asOf },
       expect.anything(),
     );
     expect(BazaSummary).toHaveBeenCalledWith(
@@ -81,5 +83,11 @@ describe("the База page", () => {
     );
     expect(html).toContain("summary");
     expect(BazaScreen).toHaveBeenCalled();
+  });
+
+  it("asks for the summary as the search says when the page failed", async () => {
+    searchMatches.mockResolvedValue({ ok: false, error: "unavailable" });
+    await render({ home: "2,1" });
+    expect(summarizeMatches).toHaveBeenCalledWith({ home: "2,1" }, expect.anything());
   });
 });

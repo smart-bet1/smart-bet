@@ -12,7 +12,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useId, useMemo, useTransition } from "react";
 import { CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis } from "recharts";
-import { formatDateTime, formatProfit } from "../../i18n/format.ts";
+import { formatDateTime, formatProfit, formatSignedProfit } from "../../i18n/format.ts";
 import { type BazaSearch, bazaHref, CHART_KEY, type EquityPoint } from "./view.ts";
 
 // Kickoffs in UTC, as the grid shows them.
@@ -43,7 +43,7 @@ export function ChartOutcomeSelect({
         aria-busy={pending || undefined}
         onChange={(event) => {
           const href = bazaHref({ ...search, [CHART_KEY]: event.target.value });
-          startTransition(() => router.push(href, { scroll: false }));
+          startTransition(() => router.replace(href, { scroll: false }));
         }}
       >
         {options.map((option) => (
@@ -66,8 +66,8 @@ export function EquityChart({ points, label }: { points: readonly EquityPoint[];
     (): ChartConfig => ({ y: { label: t("profitAfter"), color: "var(--primary)" } }),
     [t],
   );
-  // Only for drawing: Recharts places points by JS numbers. Every number shown is the API's
-  // decimal string, formatted, never this one.
+  // Only for drawing: Recharts places points by JS numbers. The tooltip shows the API's decimal
+  // string; only the axis scale and its tick labels are computed from these numbers.
   const data = useMemo(
     (): Drawn[] => points.map((point) => ({ ...point, y: Number(point.profit) })),
     [points],
@@ -97,7 +97,7 @@ export function EquityChart({ points, label }: { points: readonly EquityPoint[];
                 }}
                 formatter={(_, item) => {
                   const point = item.payload as Drawn;
-                  return `${formatProfit(point.profit)} ${tRate("unit.units")}`;
+                  return `${formatSignedProfit(point.profit).text} ${tRate("unit.units")}`;
                 }}
               />
             }

@@ -75,6 +75,7 @@ try {
       select: { id: true },
     });
     const replaced = [...new Set([...fixtureIds, ...stale.map(({ id }) => id)])];
+    await tx.fixtureRef.deleteMany({ where: { fixtureId: { in: replaced } } });
     await tx.oddsPrice.deleteMany({ where: { fixtureId: { in: replaced } } });
     await tx.fixtureResult.deleteMany({ where: { fixtureId: { in: replaced } } });
     await tx.fixture.deleteMany({ where: { id: { in: replaced } } });

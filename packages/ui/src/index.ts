@@ -8,7 +8,6 @@ export {
   ChartContainer,
   ChartTooltip,
   ChartTooltipContent,
-  type ChartTooltipContentProps,
 } from "./components/chart.tsx";
 export {
   DataGrid,
