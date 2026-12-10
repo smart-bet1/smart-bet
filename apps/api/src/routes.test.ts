@@ -64,7 +64,8 @@ describe("route policies", () => {
     ["GET", "/api/admin/feedback", "feedback.read"],
     ["GET", "/api/admin/feedback/:id", "feedback.read"],
     ["POST", "/api/admin/feedback/:id/status", "feedback.manage"],
-  ])("%s %s of the admin area needs %s", (method, path, permission) => {
+    ["GET", "/api/matches", "data.read"],
+  ])("%s %s needs %s", (method, path, permission) => {
     const { app } = createTestApp({ databaseUrl: "postgres://none@localhost:1/none" });
     const route = app.routes.find(
       (r) => r.method === method && r.path === path && routePolicy(r.handler),

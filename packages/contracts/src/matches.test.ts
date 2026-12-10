@@ -9,6 +9,29 @@ describe("matchGridQuerySchema", () => {
     expect(query).toMatchObject({ home: "2.1", over2_5: "1.95" });
   });
 
+  it.each(["2.1", "2,1", "1.0001", "10", "99999.9999", "02.5"])("takes odds %j", (home) => {
+    expect(matchGridQuerySchema.safeParse({ home }).success).toBe(true);
+  });
+
+  it.each([
+    "1",
+    "1.0",
+    "1,0000",
+    "0,5",
+    "0",
+    "abc",
+    "2.",
+    ".5",
+    "2.12345",
+    "123456",
+    "2.1.1",
+    "1e2",
+    "-2",
+  ])("refuses odds %j", (home) => {
+    const result = matchGridQuerySchema.safeParse({ home });
+    expect(result.error?.issues.map((issue) => issue.path[0])).toEqual(["home"]);
+  });
+
   it("reads a date as the start of that day in UTC and keeps an instant's offset", () => {
     const query = matchGridQuerySchema.parse({
       from: "2025-03-01",

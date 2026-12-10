@@ -22,10 +22,6 @@ export {
   type GridPage,
   listMatchGrid,
   type MatchGridReader,
-  type MatchSearch,
-  type MatchSearchResult,
-  type SettledGridRow,
-  searchMatches,
 } from "./application/match-grid.ts";
 export type {
   FixtureRecords,
@@ -40,8 +36,6 @@ export {
   type GridColumn,
   type GridCursor,
   type GridRow,
-  gridOutcomes,
-  oddsFilters,
   oddsFilterWindow,
   type PriceWindow,
 } from "./domain/match-grid.ts";
@@ -101,8 +95,3 @@ export function createMatchGrid({
   });
   return { routes };
 }
-
-export type MatchGrid = ReturnType<typeof createMatchGrid>;
-
-/** The match grid routes' type, for the typed Hono client in web: `hc<MatchGridClient>()`. */
-export type MatchGridClient = MatchGrid["routes"];

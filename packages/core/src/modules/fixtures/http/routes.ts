@@ -13,7 +13,7 @@ import {
 import type { MiddlewareHandler } from "hono";
 import { createOpenApiRoutes, errorResponse, jsonContent } from "../../../platform/http/index.ts";
 import { asMiddleware, type Permission } from "../../access/index.ts";
-import type { MatchSearch, MatchSearchResult, SettledGridRow } from "../application/match-grid.ts";
+import type { MatchSearch, SettledGridRow } from "../application/match-grid.ts";
 
 const PATH = "/api/matches";
 
@@ -23,8 +23,8 @@ export type MatchRoutesDeps = {
   requirePermission: (permission: Permission) => MiddlewareHandler;
   /** From the entitlements module. */
   requireEntitlement: (feature: Feature) => MiddlewareHandler;
-  search: (search: MatchSearch) => Promise<MatchSearchResult>;
-  /** The default asOf. */
+  search: (search: MatchSearch) => Promise<{ rows: SettledGridRow[]; more: boolean }>;
+  /** The default asOf, and the latest one accepted. */
   now: () => Date;
   /** Configuration's small-sample threshold, returned with every page. */
   smallSampleThreshold: number;
@@ -40,10 +40,11 @@ const searchRoute = (deps: MatchRoutesDeps) =>
     responses: {
       200: { description: "One page of matches", content: jsonContent(matchGridPageSchema) },
       400: errorResponse(
-        "Invalid cursor, limit, filter or odds value, or an asOf other than the cursor's",
+        "Invalid cursor, limit, filter or odds value; an asOf other than the cursor's, or later " +
+          "than now",
       ),
       401: errorResponse("No session"),
-      403: errorResponse("Access has ended (ACCESS_EXPIRED)"),
+      403: errorResponse("Not permitted, or access has ended (ACCESS_EXPIRED)"),
       404: errorResponse("The match grid is off"),
     },
   });
@@ -59,12 +60,11 @@ const rowBody = (row: SettledGridRow): MatchGridRow => ({
   outcomes: row.outcomes,
 });
 
-const invalidOdds = (columns: MatchGridColumn[]): ApiError => ({
+// The future is not known yet: a later asOf would read records that may still change.
+const futureAsOf = (field: "asOf" | "cursor"): ApiError => ({
   code: "BAD_REQUEST",
   message: "Invalid request query",
-  details: Object.fromEntries(
-    columns.map((column) => [column, ["expected decimal odds above 1, e.g. 2.1"]]),
-  ),
+  details: { [field]: ["expected a moment no later than now"] },
 });
 
 export const createMatchRoutes = (deps: MatchRoutesDeps) => {
@@ -74,7 +74,9 @@ export const createMatchRoutes = (deps: MatchRoutesDeps) => {
     const query = c.req.valid("query");
     const { cursor, limit = MATCH_GRID_PAGE_DEFAULT } = query;
     // A next page is read as of its first page's moment, whatever the clock says now.
-    const asOf = cursor?.asOf ?? query.asOf ?? deps.now();
+    const now = deps.now();
+    const asOf = cursor?.asOf ?? query.asOf ?? now;
+    if (asOf > now) return c.json(futureAsOf(cursor ? "cursor" : "asOf"), 400);
     const odds: Partial<Record<MatchGridColumn, string>> = {};
     for (const column of matchGridColumns) {
       const value = query[column];
@@ -93,7 +95,6 @@ export const createMatchRoutes = (deps: MatchRoutesDeps) => {
         kickoffBefore: query.to,
       },
     });
-    if (!found.ok) return c.json(invalidOdds(found.invalidOdds), 400);
     const rows = found.rows.map(rowBody);
     const last = rows.at(-1);
     return c.json(

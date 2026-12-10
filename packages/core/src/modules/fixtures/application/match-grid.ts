@@ -58,26 +58,19 @@ export type MatchSearch = Omit<GridPage, "filter"> & {
   odds: Partial<Record<GridColumn, string>>;
 };
 
-export type MatchSearchResult =
-  | { ok: true; rows: SettledGridRow[]; more: boolean }
-  | { ok: false; invalidOdds: GridColumn[] };
-
 /**
  * One page of settled matches, those whose result is known as of `asOf`, with how each outcome
- * settled. Refuses odds filter values that are not valid odds.
+ * settled. The odds values are valid odds already (contracts' query schema checks them).
  */
 export async function searchMatches(
   deps: { reader: MatchGridReader },
   search: MatchSearch,
-): Promise<MatchSearchResult> {
-  const odds = oddsFilters(search.odds);
-  if (!odds.ok) return { ok: false, invalidOdds: odds.invalid };
+): Promise<{ rows: SettledGridRow[]; more: boolean }> {
   const { rows, more } = await listMatchGrid(deps, {
     ...search,
-    filter: { ...search.filter, prices: odds.prices, settledOnly: true },
+    filter: { ...search.filter, prices: oddsFilters(search.odds), settledOnly: true },
   });
   return {
-    ok: true,
     more,
     rows: rows.map(({ result, ...row }) => {
       // The reader returns only fixtures with a result as of asOf, read in the same statement.

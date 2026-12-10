@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type MatchGridPage, matchGridPageSchema } from "@smart-bet/contracts";
+import { type MatchGridPage, matchGridCursor, matchGridPageSchema } from "@smart-bet/contracts";
 import { ACCESS_EXPIRED, GRID_COLUMNS, type GridColumn } from "@smart-bet/core";
 import { loadConfigOrExit } from "@smart-bet/core/platform/config";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -20,6 +20,7 @@ const user = await createSignedIn("user");
 // Other suites share the database: every query here is scoped to this run's championship.
 const championshipId = randomUUID();
 const otherChampionshipId = randomUUID();
+const pagingChampionship = randomUUID();
 const [teamA, teamB, teamC] = [randomUUID(), randomUUID(), randomUUID()];
 const fixtureIds: string[] = [];
 
@@ -83,6 +84,7 @@ beforeAll(async () => {
     data: [
       { id: championshipId, name: "Matches League" },
       { id: otherChampionshipId, name: "Other League" },
+      { id: pagingChampionship, name: "Paging League" },
     ],
   });
   await db.team.createMany({
@@ -147,7 +149,7 @@ afterAll(async () => {
   await db.fixture.deleteMany({ where: { id: { in: fixtureIds } } });
   await db.team.deleteMany({ where: { id: { in: [teamA, teamB, teamC] } } });
   await db.championship.deleteMany({
-    where: { id: { in: [championshipId, otherChampionshipId] } },
+    where: { id: { in: [championshipId, otherChampionshipId, pagingChampionship] } },
   });
   await db.$disconnect();
 });
@@ -200,17 +202,17 @@ describe("GET /api/matches", () => {
     });
     expect(row?.outcomes).toMatchObject({
       home: "win",
-      draw: "lose",
+      draw: "loss",
       over2_5: "win",
       bttsYes: "win",
       asianHome0: "win",
-      asianAway0: "lose",
+      asianAway0: "loss",
     });
   });
 
-  it("refunds asian handicap 0 on a draw", async () => {
+  it("voids asian handicap 0 on a draw", async () => {
     const row = (await page()).rows.find((r) => r.id === ids.lowEdge);
-    expect(row?.outcomes).toMatchObject({ asianHome0: "refund", asianAway0: "refund" });
+    expect(row?.outcomes).toMatchObject({ asianHome0: "void", asianAway0: "void" });
   });
 
   it.each(["2.1", "2,1", "2.10"])(
@@ -288,8 +290,6 @@ describe("GET /api/matches", () => {
   it("reads every page as of the first page's moment", async () => {
     // Its own championship: newest first are `settled`, `late` and `old`. As of `asOf`, `late`'s
     // result is not yet known; by the test clock's now, it is.
-    const pagingChampionship = randomUUID();
-    await db.championship.create({ data: { id: pagingChampionship, name: "Paging League" } });
     const kickoff = "2025-02-20T18:00:00.000Z";
     const late = await fixture(kickoff, { championship: pagingChampionship, result: [1, 0, 150] });
     const settled = await fixture(minute(kickoff, 10).toISOString(), {
@@ -314,10 +314,23 @@ describe("GET /api/matches", () => {
     expect(idsOf(await page({ championshipId: pagingChampionship }))).toEqual([settled, late, old]);
     expect((await get({ ...scope, cursor, asOf: NOW.toISOString() })).status).toBe(400);
     expect((await get({ ...scope, cursor, asOf })).status).toBe(200);
+  });
 
-    await db.fixtureResult.deleteMany({ where: { fixtureId: { in: [late, settled, old] } } });
-    await db.fixture.deleteMany({ where: { id: { in: [late, settled, old] } } });
-    await db.championship.delete({ where: { id: pagingChampionship } });
+  it("answers 400 for an asOf later than now, given or in a cursor", async () => {
+    const later = new Date(NOW.getTime() + 1).toISOString();
+    const res = await get({ asOf: later });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({
+      code: "BAD_REQUEST",
+      details: { asOf: [expect.any(String)] },
+    });
+
+    const cursor = matchGridCursor(later, { kickoffAt: day(1), id: ids.exact ?? "" });
+    const paged = await get({ cursor });
+    expect(paged.status).toBe(400);
+    expect(await paged.json()).toMatchObject({ details: { cursor: [expect.any(String)] } });
+
+    expect((await get({ asOf: NOW.toISOString() })).status).toBe(200);
   });
 
   it("returns the rows a hand-written SQL query finds", async () => {
@@ -359,6 +372,13 @@ describe("GET /api/matches", () => {
         away: row.result.awayGoals,
       })),
     ).toEqual(reference);
+  });
+
+  it("lets an admin, whose access never ends, read it", async () => {
+    const admin = await createSignedIn("admin");
+    const res = await get({}, admin.cookie);
+    expect(res.status).toBe(200);
+    expect(idsOf(matchGridPageSchema.parse(await res.json()))).toEqual(settledInOrder());
   });
 
   it("answers 401 without a session", async () => {

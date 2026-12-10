@@ -27,16 +27,16 @@ export type MatchGridColumn = (typeof matchGridColumns)[number];
 export const teamSides = ["home", "away", "either"] as const;
 export type TeamSide = (typeof teamSides)[number];
 
-/** How an outcome settled on the regular-time score; a refund returns the stake. */
-export const outcomeSettlements = ["win", "lose", "refund"] as const;
+/** How an outcome settled on the regular-time score (GLOSSARY, "Settlement"); void returns the stake. */
+export const outcomeSettlements = ["win", "loss", "void"] as const;
 
 const INSTANT = String.raw`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z`;
 const UUID = "[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
 
 /**
  * `<asOf ISO instant>_<kickoffAt ISO instant>_<fixture id>`: the moment of the first page and the
- * last row of this one. The next page starts after that row, as of the same moment, so a result
- * that becomes known meanwhile cannot shift it.
+ * last row of this one. The next page starts after that row; every page is read as of the same
+ * moment, though records imported later with an earlier availableAt (ADR-011) can still appear.
  */
 export const matchGridCursorSchema = z
   .string()
@@ -56,30 +56,48 @@ export const matchGridCursor = (asOf: string, row: { kickoffAt: string; id: stri
 const MATCH_GRID_PAGE_MAX = 100;
 export const MATCH_GRID_PAGE_DEFAULT = 50;
 
+/** Odds as a column filter takes them: up to five whole digits and four decimals. */
+const ODDS_FILTER_VALUE = /^\d{1,5}(?:\.\d{1,4})?$/;
+
 /**
- * An odds filter value as typed: a comma is read as the decimal point, so "2,1" is "2.1". Which
- * values are valid, and which prices they match, the API decides (GLOSSARY, "Odds filter").
+ * Whether a value (dot decimal) is odds a column filter takes: a plain decimal above 1, compared
+ * as text, so no floating-point rounding decides it.
  */
+export function isOddsFilterValue(value: string): boolean {
+  if (!ODDS_FILTER_VALUE.test(value)) return false;
+  const [whole = "", fraction = ""] = value.split(".");
+  const units = whole.replace(/^0+/, "");
+  if (units.length !== 1) return units.length > 1;
+  return units > "1" || (units === "1" && /[1-9]/.test(fraction));
+}
+
+/** An odds filter value as typed: a comma is read as the decimal point, so "2,1" is "2.1". */
 const oddsFilterValueSchema = z
   .string()
   .trim()
-  .max(16)
   .transform((value) => value.replace(",", "."))
-  .meta({ description: "Decimal odds, e.g. 2.1 or 2,1; matches prices within 0.001 of it" });
+  .refine(isOddsFilterValue, "expected decimal odds above 1, e.g. 2.1")
+  .meta({
+    description:
+      "Decimal odds above 1 with up to four decimals, e.g. 2.1 or 2,1; matches prices within " +
+      "0.001 of it, both ends included",
+  });
 
 const oddsFilters = Object.fromEntries(
   matchGridColumns.map((column) => [column, oddsFilterValueSchema.optional()]),
 ) as { [C in MatchGridColumn]: z.ZodOptional<typeof oddsFilterValueSchema> };
 
 /** An instant, or a date `YYYY-MM-DD` read as the start of that day in UTC. */
-const momentSchema = z
-  .union([z.iso.date(), z.iso.datetime({ offset: true })])
-  .transform((value) => new Date(value.length === 10 ? `${value}T00:00:00.000Z` : value));
+const momentSchema = (description: string) =>
+  z
+    .union([z.iso.date(), z.iso.datetime({ offset: true })])
+    .transform((value) => new Date(value.length === 10 ? `${value}T00:00:00.000Z` : value))
+    .meta({ description: `${description}; a date means the start of that day in UTC` });
 
 /**
  * Query of GET /api/matches: every filter given must match. `from` is included and `to` is not.
- * `asOf` defaults to now. A next page is asked for with the cursor alone: it carries the first
- * page's asOf, and an asOf given with it must be the same moment.
+ * `asOf` defaults to now and may not be later than now. A next page is asked for with the cursor
+ * alone: it carries the first page's asOf, and an asOf given with it must be the same moment.
  */
 export const matchGridQuerySchema = z
   .object({
@@ -92,8 +110,8 @@ export const matchGridQuerySchema = z
     championshipId: z.uuid().optional(),
     teamId: z.uuid().optional(),
     side: z.enum(teamSides).optional(),
-    from: momentSchema.optional(),
-    to: momentSchema.optional(),
+    from: momentSchema("Kickoff at or after this instant").optional(),
+    to: momentSchema("Kickoff before this instant, which is excluded").optional(),
     ...oddsFilters,
   })
   .refine((query) => query.side === undefined || query.teamId !== undefined, {

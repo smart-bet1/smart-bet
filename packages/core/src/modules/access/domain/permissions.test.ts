@@ -27,8 +27,9 @@ describe("hasPermission", () => {
     expect(hasPermission("user", "feedback.create")).toBe(true);
   });
 
-  it("lets a user read the product's data", () => {
+  it("lets a user and an admin read the product's data", () => {
     expect(hasPermission("user", "data.read")).toBe(true);
+    expect(hasPermission("admin", "data.read")).toBe(true);
   });
 
   it("lets only an admin into the admin app", () => {
