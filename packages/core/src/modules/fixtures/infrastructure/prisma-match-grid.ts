@@ -174,6 +174,13 @@ function readAll(db: Db, scope: GridScope): Promise<RecordsRow[]> {
     FROM matching`;
 }
 
+/** How many fixtures the filter matches, from the same selection as readAll. */
+async function countAll(db: Db, scope: GridScope): Promise<number> {
+  const [row] = await db.$queryRaw<{ count: number }[]>`
+    SELECT count(*)::int AS count FROM (${matchingFixtures(scope)}) matching`;
+  return row?.count ?? 0;
+}
+
 // The choice groups by fixture; each row's records belong to its fixture.
 const asCandidate =
   (fixtureId: string) =>
@@ -200,6 +207,7 @@ function resultOf(fixtureId: string, results: VisibleResult[]): GridRow["result"
 }
 
 export const createPrismaMatchGrid = (db: Db): MatchGridReader => ({
+  count: (scope) => countAll(db, scope),
   listAll: async (scope) =>
     (await readAll(db, scope)).map((row) => ({
       id: row.id,

@@ -9,9 +9,16 @@ import { type GridColumn, gridColumns, type PriceWindow } from "./match-grid.ts"
 const TWIN_DECIMALS = 3;
 const TWIN_STEP = new Decimal(1).dividedBy(10 ** TWIN_DECIMALS);
 
-/** Odds truncated to the thousandth, exactly: "2.1005" is "2.100", "1.7" is "1.700". */
-export const truncateOdds = (value: string): string =>
-  new Decimal(value).toDecimalPlaces(TWIN_DECIMALS, Decimal.ROUND_DOWN).toFixed(TWIN_DECIMALS);
+/**
+ * Odds truncated to the thousandth, exactly: "2.1005" is "2.100", "1.7" is "1.700". Throws a
+ * TypeError for anything but a plain decimal above 1.
+ */
+export function truncateOdds(value: string): string {
+  if (!isOddsFilterValue(value)) throw new TypeError(`Expected odds, got "${value}"`);
+  return new Decimal(value)
+    .toDecimalPlaces(TWIN_DECIMALS, Decimal.ROUND_DOWN)
+    .toFixed(TWIN_DECIMALS);
+}
 
 /**
  * The prices whose truncation equals the value's: from the truncated value, included, to the next
@@ -23,10 +30,6 @@ export function twinWindow(value: string): PriceWindow | null {
   const min = truncateOdds(value);
   return { min, max: new Decimal(min).plus(TWIN_STEP).toFixed(TWIN_DECIMALS), maxExcluded: true };
 }
-
-/** Whether a price is a twin of the given odds: equal once both are truncated. */
-export const isTwinPrice = (value: string, price: string): boolean =>
-  new Decimal(truncateOdds(price)).equals(truncateOdds(value));
 
 /**
  * The window of each chosen market, in column order. Every chosen market needs a value, and no
@@ -49,30 +52,3 @@ export function twinFilters(
     return [{ column, window }];
   });
 }
-
-/**
- * Whether a match is a twin of the given odds: on every chosen market it shows a price, and that
- * price is a twin of the given one. A market without a given value has no twins.
- */
-export function isTwin(
-  target: Partial<Record<GridColumn, string | null>>,
-  odds: Partial<Record<GridColumn, string | null>>,
-  markets: readonly GridColumn[],
-): boolean {
-  if (markets.length === 0) return false;
-  return markets.every((column) => {
-    const value = target[column];
-    const price = odds[column];
-    return value != null && price != null && isTwinPrice(value, price);
-  });
-}
-
-/**
- * How many of the candidates are twins of the target on the chosen markets. The candidates carry
- * the prices they show as of the read's moment; picking those is the reader's job.
- */
-export const countTwins = (
-  target: Partial<Record<GridColumn, string | null>>,
-  candidates: readonly { odds: Partial<Record<GridColumn, string | null>> }[],
-  markets: readonly GridColumn[],
-): number => candidates.filter((candidate) => isTwin(target, candidate.odds, markets)).length;

@@ -706,8 +706,16 @@ describe("a twins search", () => {
     expect(idsOf(await page(twins(given)))).not.toContain(twinIds.moved);
   });
 
-  it("returns the rows a hand-written SQL query finds", async () => {
-    const reference = await db.$queryRaw<{ id: string }[]>`
+  it.each([
+    ["1X2, fourth decimal given", { home: "2.1005", draw: "3.4", away: "3.2" }],
+    ["1X2 at 1.70", { home: "1.70", draw: "3.6", away: "4.5" }],
+    ["1X2 at 1.71", { home: "1.71", draw: "3.6", away: "4.5" }],
+    ["home alone", { markets: "home", home: "2.1" }],
+  ])(
+    "returns the rows a hand-written SQL query finds, for %s",
+    async (_, query: Record<string, string>) => {
+      const wanted = ["home", "draw", "away"].filter((c) => query[c] !== undefined);
+      const reference = await db.$queryRaw<{ id: string }[]>`
       WITH shown AS (
         SELECT DISTINCT ON (p.fixture_id, p.outcome) p.fixture_id, p.outcome, p.price
         FROM odds_price p
@@ -715,23 +723,58 @@ describe("a twins search", () => {
         ORDER BY p.fixture_id, p.outcome, p.available_at DESC,
           CASE p.source WHEN 'primatips' THEN 0 WHEN 'odds_history' THEN 1 END,
           p.received_at DESC, p.id
+      ), wanted AS (
+        SELECT * FROM unnest(${wanted}::text[], ${wanted.map((c) => query[c])}::numeric[])
+          AS w(outcome, value)
       )
       SELECT f.id::text AS id
       FROM fixture f
-      JOIN shown h ON h.fixture_id = f.id AND h.outcome = 'home'
-      JOIN shown d ON d.fixture_id = f.id AND d.outcome = 'draw'
-      JOIN shown a ON a.fixture_id = f.id AND a.outcome = 'away'
       WHERE f.championship_id = ${twinsChampionship}::uuid
         AND EXISTS (SELECT 1 FROM fixture_result r
           WHERE r.fixture_id = f.id AND r.available_at < ${NOW}::timestamptz)
-        AND trunc(h.price, 3) = trunc(2.1005, 3)
-        AND trunc(d.price, 3) = trunc(3.4, 3)
-        AND trunc(a.price, 3) = trunc(3.2, 3)
+        AND NOT EXISTS (SELECT 1 FROM wanted w WHERE NOT EXISTS (
+          SELECT 1 FROM shown s WHERE s.fixture_id = f.id AND s.outcome = w.outcome
+            AND trunc(s.price, 3) = trunc(w.value, 3)))
       ORDER BY f.kickoff_at DESC, f.id DESC`;
 
-    expect(reference.length).toBeGreaterThan(0);
-    const rows = (await page(twins({ home: "2.1005", draw: "3.4", away: "3.2" }))).rows;
-    expect(rows.map((row) => ({ id: row.id }))).toEqual(reference);
+      expect(reference.length).toBeGreaterThan(0);
+      const rows = (await page(twins(query))).rows;
+      expect(rows.map((row) => ({ id: row.id }))).toEqual(reference);
+    },
+  );
+
+  it("pins the 1X2 twins summary worked out by hand", async () => {
+    // exact (1-0) then fourthDecimal (0-0), oldest first. Home: +1.1, −1. Draw: −1, +2.4005.
+    // Away: −1, −1.
+    const result = await summary(twins(given));
+    expect(result.matches.map((m) => m.id)).toEqual([twinIds.exact, twinIds.fourthDecimal]);
+    expect(result.outcomes.home).toMatchObject({ bets: 2, wins: 1, losses: 1, profit: "0.1" });
+    expect(result.outcomes.draw).toMatchObject({ bets: 2, wins: 1, profit: "1.4005" });
+    expect(result.outcomes.away).toMatchObject({ bets: 2, losses: 2, profit: "-2" });
+  });
+
+  it.each([
+    ["1X2", ["home", "draw", "away"], given],
+    ["home alone", ["home"], { home: "2.1" }],
+    ["draw and away", ["draw", "away"], { draw: "3.6", away: "4.5" }],
+    ["no twin", ["home", "draw", "away"], { ...given, home: "9.9" }],
+  ] as const)("counts as many twins as the search finds, for %s", async (_, markets, odds) => {
+    const query = { ...(markets.length < 3 ? { markets: markets.join(",") } : {}), ...odds };
+    const found = idsOf(await page(twins(query))).length;
+    const count = await testApp.matchGrid.countTwins({
+      asOf: NOW,
+      markets,
+      odds,
+      filter: { championshipId: twinsChampionship },
+    });
+    expect(count).toBe(found);
+  });
+
+  it("refuses to count with an invalid value or a market without one", async () => {
+    const count = (odds: Record<string, string>) =>
+      testApp.matchGrid.countTwins({ asOf: NOW, markets: ["home", "draw"], odds });
+    await expect(count({ home: "1", draw: "3.4" })).rejects.toThrow(TypeError);
+    await expect(count({ home: "2.1" })).rejects.toThrow(TypeError);
   });
 
   it.each([

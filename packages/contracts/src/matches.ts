@@ -137,19 +137,21 @@ const matchFilterShape = {
   side: z.enum(teamSides).optional(),
   from: momentSchema("Kickoff at or after this instant").optional(),
   to: momentSchema("Kickoff before this instant, which is excluded").optional(),
-  mode: z.enum(matchSearchModes).optional().meta({
-    description: "corridor (the default) or twins: how the odds values select matches",
-  }),
+  mode: z
+    .enum(matchSearchModes)
+    .optional()
+    .meta({
+      description:
+        "corridor (the default) or twins: how the odds values select matches; a next page " +
+        "repeats it, and markets, with the cursor",
+    }),
   markets: twinMarketsSchema.optional(),
   ...oddsFilters,
 };
 
-type TwinsFields = {
-  mode?: MatchSearchMode | undefined;
-  markets?: MatchGridColumn[] | undefined;
-} & {
-  [C in MatchGridColumn]?: string | undefined;
-};
+type TwinsFields = Partial<
+  Pick<z.output<z.ZodObject<typeof matchFilterShape>>, "mode" | "markets" | MatchGridColumn>
+>;
 
 /** The markets a twins search compares; undefined for a corridor search. */
 export const twinMarketsOf = (query: TwinsFields): readonly MatchGridColumn[] | undefined =>
@@ -200,8 +202,9 @@ const fromBeforeTo: FilterRule = [
 /**
  * Query of GET /api/matches: every filter given must match. With `mode=twins` the odds values
  * select the exact twins on `markets` (1X2 by default) instead of a corridor. `from` is included
- * and `to` is not. `asOf` defaults to now and may not be later than now. A next page is asked for with the cursor
- * alone: it carries the first page's asOf, and an asOf given with it must be the same moment.
+ * and `to` is not. `asOf` defaults to now and may not be later than now. A next page repeats
+ * the filters, `mode` and `markets` included, with the cursor; the cursor carries the first
+ * page's asOf, and an asOf given with it must be the same moment.
  */
 export const matchGridQuerySchema = z
   .object({

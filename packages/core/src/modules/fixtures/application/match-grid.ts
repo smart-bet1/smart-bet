@@ -51,6 +51,8 @@ export interface MatchGridReader {
   list(page: GridPage): Promise<GridRow[]>;
   /** Every fixture the filter matches, in no set order, with what the grid would show. */
   listAll(scope: GridScope): Promise<GridRecord[]>;
+  /** How many fixtures the filter matches: the same selection as `listAll`. */
+  count(scope: GridScope): Promise<number>;
 }
 
 /** One page of the grid and whether more follow; asks for one row more than the page holds. */
@@ -144,4 +146,25 @@ export async function summarizeMatches(
     })),
     smallSampleThreshold: deps.smallSampleThreshold,
   });
+}
+
+/** A twins count: the odds of each chosen market, and the other filters of a search. */
+export type TwinCount = {
+  asOf: Date;
+  /** The chosen markets; each needs a value in `odds`, and no other column may have one. */
+  markets: readonly GridColumn[];
+  odds: Partial<Record<GridColumn, string>>;
+  filter?: MatchFilters["filter"] | undefined;
+};
+
+/**
+ * How many settled matches are exact twins of the given odds as of `asOf` (GLOSSARY, "Exact
+ * twins"): the twins search's selection, counted in the database. Throws a TypeError on an
+ * invalid value or market set, as twinFilters does.
+ */
+export async function countTwinMatches(
+  deps: { reader: MatchGridReader },
+  { asOf, markets, odds, filter = {} }: TwinCount,
+): Promise<number> {
+  return deps.reader.count(settledScope({ asOf, odds, filter, twins: markets }));
 }
