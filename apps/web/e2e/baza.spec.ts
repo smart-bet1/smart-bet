@@ -26,9 +26,12 @@ async function signIn(page: Page) {
   await expect(async () => {
     await page.getByLabel(ru.Access.fields.email).fill(user.email);
     await page.getByLabel(ru.Access.fields.password).fill(user.password);
-    const request = page.waitForRequest("**/api/auth/sign-in/email", { timeout: 2_000 });
-    await page.getByRole("button", { name: ru.Access.signIn.submit }).click();
-    sent = await request;
+    // Awaited together: if the click throws (a native submit reloads the page), the wait is
+    // still handled, so its later timeout cannot fail the test as an unhandled rejection.
+    [sent] = await Promise.all([
+      page.waitForRequest("**/api/auth/sign-in/email", { timeout: 2_000 }),
+      page.getByRole("button", { name: ru.Access.signIn.submit }).click(),
+    ]);
   }).toPass({ intervals: [1_000, 2_000], timeout: 20_000 });
   expect((await sent?.response())?.status()).toBe(200);
   await expect(page).toHaveURL(/\/account$/);
