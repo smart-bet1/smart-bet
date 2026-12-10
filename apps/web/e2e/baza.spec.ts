@@ -35,6 +35,9 @@ async function signIn(page: Page) {
   }).toPass({ intervals: [1_000, 2_000], timeout: 20_000 });
   expect((await sent?.response())?.status()).toBe(200);
   await expect(page).toHaveURL(/\/account$/);
+  // The form replaces the URL before the navigation commits: wait for the page itself, or the
+  // test's next goto races the client navigation still running.
+  await expect(page.getByRole("heading", { name: ru.Access.account.title })).toBeVisible();
 }
 
 const grid = (page: Page) => page.getByRole("table", { name: ru.Baza.gridLabel });
