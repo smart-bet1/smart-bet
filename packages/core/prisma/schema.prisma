@@ -44,6 +44,7 @@ model User {
   updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
   sessions      Session[]
   accounts      Account[]
+  savedFilters  SavedFilter[]
 
   // The admin users list pages through accounts newest first.
   @@index([createdAt(sort: Desc), id(sort: Desc)])
@@ -348,4 +349,29 @@ model CollectedCaptureImport {
   importedAt DateTime @default(now()) @map("imported_at") @db.Timestamptz(3)
 
   @@map("collected_capture_import")
+}
+
+// --- strategies module (packages/core/src/modules/strategies) ---
+
+enum SavedFilterMode {
+  corridor
+
+  @@map("saved_filter_mode")
+}
+
+// A user's named view of the База grid: the search filters only, as a versioned JSON state
+// (packages/contracts/src/saved-filters.ts), never the page or the asOf moment.
+model SavedFilter {
+  id        String          @id @default(uuid()) @db.Uuid
+  ownerId   String          @map("owner_id")
+  owner     User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name      String
+  mode      SavedFilterMode
+  state     Json
+  createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  // The owner's list, newest first, and the count against the per-user limit.
+  @@index([ownerId, createdAt(sort: Desc), id(sort: Desc)])
+  @@map("saved_filter")
 }

@@ -51,6 +51,9 @@ implements; changing it needs an ADR (`docs/adr/TEMPLATE.md`).
   than the fair implied probability; positive expected value.
 - **Strategy** (система, фильтр) — a saved set of filters (leagues, markets, odds ranges, odds
   movement, time to kickoff) plus a staking rule.
+- **Saved filter** (сохранённый фильтр) — a user's named set of match grid filters, kept without
+  the page or the `asOf` moment, so it replays as of any moment: a strategy without a staking rule
+  yet.
 - **Filter** — one condition of a strategy.
 - **Signal** — a fixture that currently matches a strategy.
 - **Backtest** — replay of a strategy over historical matches using only data available at bet

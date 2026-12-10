@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { displayProfit } from "@smart-bet/analytics";
-import { type MatchSummary, matchGridColumns } from "@smart-bet/contracts";
+import { type MatchSummary, matchGridColumns, type SavedFilterPage } from "@smart-bet/contracts";
 import { apiQueryOf, bazaSearchFrom, summaryQueryOf } from "../src/features/baza/view.ts";
 import { bazaSeed, E2E_API_PORT } from "./baza-data.ts";
 import { ru } from "./support.ts";
@@ -256,4 +256,31 @@ test("without a known zone the page shows UTC and says so", async ({ page }) => 
   const html = await res.text();
   expect(html).toContain(kickoffHeader("UTC"));
   expect(html).toContain("10.03.2025, 22:30");
+});
+
+test("the page's filters are saved under a name, as the API keeps them", async ({
+  page,
+}, testInfo) => {
+  const home = grid(page).getByRole("textbox", { name: ru.Baza.columns.home, exact: true });
+  await typeUntil(home, "2,1", () =>
+    expect(page).toHaveURL(/[?&]home=2%2C1(?:&|$)/, { timeout: 3_000 }),
+  );
+  await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(5);
+
+  // Engines run at once as one user: each saves under its own name.
+  const name = `E2E ${testInfo.project.name} ${Date.now()}`;
+  const field = page.getByLabel(ru.Baza.save.name);
+  await typeUntil(field, name, () => expect(field).toHaveValue(name, { timeout: 3_000 }));
+  await page.getByRole("button", { name: ru.Baza.save.submit }).click();
+  await expect(page.getByRole("status").filter({ hasText: name })).toHaveText(
+    ru.Baza.save.saved.replace("{name}", name),
+  );
+
+  const res = await page.request.get(`${API_URL}/api/saved-filters`);
+  expect(res.status()).toBe(200);
+  const { filters } = (await res.json()) as SavedFilterPage;
+  expect(filters.find((filter) => filter.name === name)?.state).toEqual({
+    version: 1,
+    filters: { championshipId: championship.id, home: "2,1" },
+  });
 });

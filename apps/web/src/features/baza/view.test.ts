@@ -9,6 +9,7 @@ import {
   gridFiltersOf,
   nextDay,
   refusalsOf,
+  savedFilterStateOf,
   summaryCardsOf,
   summaryQueryOf,
   summarySearchOf,
@@ -272,5 +273,36 @@ describe("the summary and its chart", () => {
       bets: 2,
     });
     expect(cards[0]).toEqual({ column: "home", profit: null, bets: 0 });
+  });
+});
+
+describe("savedFilterStateOf", () => {
+  it("keeps the filters, days as instants in the user's zone, and drops asOf, page and chart", () => {
+    expect(
+      savedFilterStateOf(
+        {
+          home: "2,1",
+          championshipId: CHAMPIONSHIP,
+          teamId: TEAM,
+          side: "home",
+          from: "2025-03-01",
+          to: "2025-03-31",
+          asOf: "2025-04-01T00:00:00.000Z",
+          cursor: "c",
+          chart: "draw",
+        },
+        "Europe/Moscow",
+      ),
+    ).toEqual({
+      version: 1,
+      filters: {
+        home: "2,1",
+        championshipId: CHAMPIONSHIP,
+        teamId: TEAM,
+        side: "home",
+        from: "2025-02-28T21:00:00.000Z",
+        to: "2025-03-31T21:00:00.000Z",
+      },
+    });
   });
 });

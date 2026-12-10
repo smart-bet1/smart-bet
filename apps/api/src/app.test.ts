@@ -20,6 +20,7 @@ const setup = (query: () => Promise<unknown> = async () => {}) =>
     entitlements: { routes: createOpenApiRoutes() },
     feedback: { routes: createOpenApiRoutes() },
     matchGrid: { routes: createOpenApiRoutes() },
+    savedFilters: { routes: createOpenApiRoutes() },
   });
 
 describe("GET /health", () => {

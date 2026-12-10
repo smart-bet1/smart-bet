@@ -1,7 +1,13 @@
 import { strictEqual } from "node:assert";
 import { randomUUID } from "node:crypto";
 import { FORWARDED_CLIENT_IP_HEADER, flags as flagList } from "@smart-bet/contracts";
-import { createAccess, createEntitlements, createFeedback, createMatchGrid } from "@smart-bet/core";
+import {
+  createAccess,
+  createEntitlements,
+  createFeedback,
+  createMatchGrid,
+  createSavedFilters,
+} from "@smart-bet/core";
 import type { AuthConfig } from "@smart-bet/core/platform/config";
 import { createDb } from "@smart-bet/core/platform/db";
 import { createFlags } from "@smart-bet/core/platform/flags";
@@ -49,6 +55,7 @@ const ipNamespaces = {
   feedback: "172.20.",
   users: "172.21.",
   matches: "172.22.",
+  savedFilters: "172.23.",
 };
 
 type Call = {
@@ -138,6 +145,7 @@ type Options = {
   databaseUrl: string;
   accounts?: boolean;
   matchGridOn?: boolean;
+  savedFiltersOn?: boolean;
   now?: () => Date;
   log?: Logger;
 };
@@ -145,15 +153,23 @@ type Options = {
 /** The small-sample threshold the test app returns with every page. */
 export const SMALL_SAMPLE_THRESHOLD = 10;
 
+/** Most saved filters a test user may keep: small, so the limit test stays quick. */
+export const SAVED_FILTER_LIMIT = 3;
+
 export function createTestApp({
   databaseUrl,
   accounts = true,
   matchGridOn = true,
+  savedFiltersOn = true,
   now = () => NOW,
   log = createLogger({ service: "api", level: "silent" }),
 }: Options) {
   const db = createDb(databaseUrl);
-  const flags = createFlags(flagList, { accounts, matchGrid: matchGridOn });
+  const flags = createFlags(flagList, {
+    accounts,
+    matchGrid: matchGridOn,
+    savedFilters: savedFiltersOn,
+  });
   const mails: Mail[] = [];
   const access = createAccess({
     db,
@@ -187,7 +203,24 @@ export function createTestApp({
     smallSampleThreshold: SMALL_SAMPLE_THRESHOLD,
     now,
   });
+  const savedFilters = createSavedFilters({
+    db,
+    flags,
+    webOrigin: WEB_ORIGIN,
+    requirePermission: access.requirePermission,
+    requireEntitlement: entitlements.requireEntitlement,
+    savedFilterLimit: SAVED_FILTER_LIMIT,
+  });
   const isReady = createReadinessProbe(async () => db.$queryRaw`SELECT 1`);
-  const app = createApp({ flags, log, isReady, access, entitlements, feedback, matchGrid });
+  const app = createApp({
+    flags,
+    log,
+    isReady,
+    access,
+    entitlements,
+    feedback,
+    matchGrid,
+    savedFilters,
+  });
   return { app, db, access, entitlements, matchGrid, mails };
 }
