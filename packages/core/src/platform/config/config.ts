@@ -96,6 +96,9 @@ const baseSchema = z.object({
   // Below this many bets or matches a rate is flagged as a small sample (GLOSSARY, "Small sample").
   // Default 10 is the v1 decision in https://linear.app/smart-bet/issue/SMA-27.
   SMALL_SAMPLE_THRESHOLD: positiveInt().default(10),
+  // Most saved filters one user may keep. Default 50 is the decision in
+  // https://linear.app/smart-bet/issue/SMA-49.
+  SAVED_FILTER_LIMIT: positiveInt().default(50),
   LOG_LEVEL: z.enum(logLevels, `expected one of ${logLevels.join(", ")}`).default("info"),
   NODE_ENV: nodeEnv,
 });
@@ -122,6 +125,7 @@ export type Config<N extends string = FlagName> = {
   apiPort: number;
   databaseUrl: string;
   smallSampleThreshold: number;
+  savedFilterLimit: number;
   logLevel: LogLevel;
   /** Flag values from env; platform/flags resolves them. */
   flags: Readonly<Record<N, boolean>>;
@@ -189,6 +193,7 @@ export function parseConfig<L extends FlagList>(env: Env, list: L): Config<keyof
     apiPort: values.API_PORT,
     databaseUrl: values.DATABASE_URL,
     smallSampleThreshold: values.SMALL_SAMPLE_THRESHOLD,
+    savedFilterLimit: values.SAVED_FILTER_LIMIT,
     logLevel: values.LOG_LEVEL,
     flags: Object.fromEntries(
       Object.keys(list).map((name) => [name, flagValues.data[flagEnvName(name)] === true]),

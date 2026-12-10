@@ -6,7 +6,8 @@ import { requireActiveAccount } from "../../features/access/session.ts";
 import { searchMatches, summarizeMatches } from "../../features/baza/api.ts";
 import { BazaScreen } from "../../features/baza/baza-screen.tsx";
 import { BazaSummary } from "../../features/baza/baza-summary.tsx";
-import { bazaSearchFrom, summarySearchOf } from "../../features/baza/view.ts";
+import { SaveFilter } from "../../features/baza/save-filter.tsx";
+import { bazaSearchFrom, filtersOf, summarySearchOf } from "../../features/baza/view.ts";
 import { requireWebFlag } from "../../flags.ts";
 import { requestTimeZone } from "../../lib/request-time-zone.ts";
 import { TimeZoneCookie } from "../../lib/time-zone-cookie.tsx";
@@ -37,6 +38,8 @@ export default async function BazaPage({ searchParams }: PageProps<"/baza">) {
   return (
     <main className="flex flex-col gap-4 p-6">
       <h1 className="font-semibold text-2xl">{t("title")}</h1>
+      {/* Only filters the API took can be saved; refused ones are shown by the grid. */}
+      {result.ok && <SaveFilter search={filtersOf(search)} />}
       {summary && <BazaSummary result={summary} search={search} timeZone={timeZone} />}
       <BazaScreen result={result} search={search} timeZone={timeZone} />
       <TimeZoneCookie />

@@ -38,6 +38,7 @@ describe("parseConfig", () => {
       apiPort: 3001,
       databaseUrl,
       smallSampleThreshold: 10,
+      savedFilterLimit: 50,
       logLevel: "info",
       flags: { newBacktestEngine: false },
     });
@@ -55,6 +56,7 @@ describe("parseConfig", () => {
         API_PORT: "4000",
         DATABASE_URL: "postgresql://other:secret@db.internal:6543/smartbet",
         SMALL_SAMPLE_THRESHOLD: "30",
+        SAVED_FILTER_LIMIT: "20",
         LOG_LEVEL: "debug",
         NODE_ENV: "test",
         FLAG_NEW_BACKTEST_ENGINE: "true",
@@ -64,6 +66,7 @@ describe("parseConfig", () => {
       apiPort: 4000,
       databaseUrl: "postgresql://other:secret@db.internal:6543/smartbet",
       smallSampleThreshold: 30,
+      savedFilterLimit: 20,
       logLevel: "debug",
       flags: { newBacktestEngine: true },
     });

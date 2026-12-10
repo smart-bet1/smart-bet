@@ -3,11 +3,18 @@ import {
   type MatchSummary,
   matchGridPageSchema,
   matchSummarySchema,
+  savedFilterCreateSchema,
+  savedFilterSchema,
 } from "@smart-bet/contracts";
-import type { MatchGridClient } from "@smart-bet/core";
+import type { MatchGridClient, SavedFiltersClient } from "@smart-bet/core";
 import { type ApiCallDeps, apiCalls, apiClient } from "@smart-bet/web-platform/server";
-import { type BazaErrorKey, bazaErrorKey } from "./errors.ts";
-import { apiQueryOf, type BazaSearch, summaryQueryOf } from "./view.ts";
+import {
+  type BazaErrorKey,
+  bazaErrorKey,
+  type SaveFilterErrorKey,
+  saveFilterErrorKey,
+} from "./errors.ts";
+import { apiQueryOf, type BazaSearch, savedFilterStateOf, summaryQueryOf } from "./view.ts";
 
 // Server side: the База page's calls, GET /api/matches and its summary, with the browser's cookie
 // and address.
@@ -82,4 +89,31 @@ export async function summarizeMatches(search: BazaSearch, deps: Deps): Promise<
   if (!result.ok) return result;
   if ("summary" in result) return { ok: true, summary: result.summary };
   return { ok: false, error: "invalid" };
+}
+
+export type SaveResult = { ok: true; id: string } | { ok: false; error: SaveFilterErrorKey };
+
+const saving = apiCalls(saveFilterErrorKey);
+
+/** POST /api/saved-filters: the search's filters under a name, for the signed-in user. */
+export async function saveFilter(
+  input: { name: string; search: BazaSearch },
+  deps: Deps,
+): Promise<SaveResult> {
+  const body = savedFilterCreateSchema.safeParse({
+    name: input.name,
+    mode: "corridor",
+    state: savedFilterStateOf(input.search, deps.timeZone),
+  });
+  if (!body.success) return saving.failed("invalid");
+  const call = "POST /api/saved-filters";
+  const { requestId } = deps.request;
+  return saving.calling(call, deps.request, "write", async (options): Promise<SaveResult> => {
+    const res = await apiClient<SavedFiltersClient>(deps.apiUrl, deps.fetch).api[
+      "saved-filters"
+    ].$post({ json: body.data }, options);
+    if (res.status !== 201) return saving.refusal(res, call, requestId);
+    const saved = await saving.readBody(res, savedFilterSchema, call, requestId);
+    return saved.ok ? { ok: true, id: saved.data.id } : saved;
+  });
 }

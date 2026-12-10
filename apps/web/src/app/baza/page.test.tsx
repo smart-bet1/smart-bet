@@ -7,6 +7,7 @@ const searchMatches = vi.hoisted(() => vi.fn());
 const summarizeMatches = vi.hoisted(() => vi.fn());
 const BazaSummary = vi.hoisted(() => vi.fn(() => "summary"));
 const requestTimeZone = vi.hoisted(() => vi.fn());
+const SaveFilter = vi.hoisted(() => vi.fn(() => "save"));
 const BazaScreen = vi.hoisted(() =>
   vi.fn(({ search }: { search: Record<string, string> }) => JSON.stringify(search)),
 );
@@ -21,6 +22,7 @@ vi.mock("../../features/access/session.ts", () => ({ requireActiveAccount }));
 vi.mock("../../features/baza/api.ts", () => ({ searchMatches, summarizeMatches }));
 vi.mock("../../features/baza/baza-summary.tsx", () => ({ BazaSummary }));
 vi.mock("../../features/baza/baza-screen.tsx", () => ({ BazaScreen }));
+vi.mock("../../features/baza/save-filter.tsx", () => ({ SaveFilter }));
 vi.mock("../../lib/request-time-zone.ts", () => ({ requestTimeZone }));
 vi.mock("../../lib/time-zone-cookie.tsx", () => ({ TimeZoneCookie: () => null }));
 
@@ -41,6 +43,7 @@ beforeEach(() => {
   requestTimeZone.mockReset().mockResolvedValue("Europe/Moscow");
   BazaScreen.mockClear();
   BazaSummary.mockClear();
+  SaveFilter.mockClear();
 });
 
 describe("the База page", () => {
@@ -105,6 +108,12 @@ describe("the База page", () => {
     await render({ home: "2,1" });
     expect(summarizeMatches).not.toHaveBeenCalled();
     expect(BazaSummary).not.toHaveBeenCalled();
+    expect(SaveFilter).not.toHaveBeenCalled();
     expect(BazaScreen).toHaveBeenCalled();
+  });
+
+  it("offers to save the search's filters, without its page", async () => {
+    await render({ home: "2,1", cursor: "c", chart: "draw" });
+    expect(SaveFilter).toHaveBeenCalledWith({ search: { home: "2,1", chart: "draw" } }, undefined);
   });
 });

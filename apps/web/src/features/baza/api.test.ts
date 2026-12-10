@@ -1,6 +1,6 @@
 import { matchGridColumns } from "@smart-bet/contracts";
 import { describe, expect, it, vi } from "vitest";
-import { searchMatches, summarizeMatches } from "./api.ts";
+import { saveFilter, searchMatches, summarizeMatches } from "./api.ts";
 
 const request = {
   cookie: "session=s",
@@ -162,5 +162,55 @@ describe("summarizeMatches", () => {
       ok: false,
       error: "unexpected",
     });
+  });
+});
+
+describe("saveFilter", () => {
+  const writeRequest = { ...request, origin: "http://localhost:3000" };
+  const save = (fetch: typeof globalThis.fetch, name = "Дома 2.1", search = {}) =>
+    saveFilter(
+      { name, search },
+      { apiUrl: "http://api.test", request: writeRequest, fetch, timeZone: "Europe/Moscow" },
+    );
+  const SAVED = {
+    id: "0b9a7f3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b",
+    name: "Дома 2.1",
+    mode: "corridor",
+    state: { version: 1, filters: { home: "2,1" } },
+    createdAt: "2026-12-10T10:00:00.000Z",
+    updatedAt: "2026-12-10T10:00:00.000Z",
+  };
+
+  it("posts the search's filters under the name, with the browser's Origin", async () => {
+    const fetch = answering(201, SAVED);
+    expect(await save(fetch, "Дома 2.1", { home: "2,1", cursor: "c", chart: "draw" })).toEqual({
+      ok: true,
+      id: SAVED.id,
+    });
+    const [url, init] = fetch.mock.calls[0] ?? [];
+    expect(new URL(String(url)).pathname).toBe("/api/saved-filters");
+    expect(init?.method).toBe("POST");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      name: "Дома 2.1",
+      mode: "corridor",
+      state: { version: 1, filters: { home: "2,1" } },
+    });
+    expect(new Headers(init?.headers).get("origin")).toBe("http://localhost:3000");
+  });
+
+  it("refuses an empty name without asking the API", async () => {
+    const fetch = answering(201, SAVED);
+    expect(await save(fetch, "  ")).toEqual({ ok: false, error: "invalid" });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [400, "BAD_REQUEST", "invalid"],
+    [409, "SAVED_FILTER_LIMIT", "limit"],
+    [401, "X", "signedOut"],
+    [404, "NOT_FOUND", "unavailable"],
+  ])("maps %i %s to %s", async (status, code, error) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await save(answering(status, { code, message: "m" }))).toEqual({ ok: false, error });
   });
 });

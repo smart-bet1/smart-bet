@@ -3,6 +3,8 @@ import {
   type MatchGridRow,
   type MatchSummary,
   matchGridColumns,
+  SAVED_FILTER_STATE_VERSION,
+  type SavedFilterState,
 } from "@smart-bet/contracts";
 import type { DataGridFilterValues } from "@smart-bet/ui";
 import { calendarDate, startOfDay } from "../../lib/time-zone.ts";
@@ -74,6 +76,15 @@ export function apiQueryOf(search: BazaSearch, timeZone: string): Record<string,
 export function summaryQueryOf(search: BazaSearch, timeZone: string): Record<string, string> {
   const { cursor: _page, ...query } = apiQueryOf(search, timeZone);
   return query;
+}
+
+/**
+ * The state a saved filter keeps for the search: the summary's filters, days as instants in the
+ * user's zone, without the asOf moment, the page or the chart, so it replays as of any moment.
+ */
+export function savedFilterStateOf(search: BazaSearch, timeZone: string): SavedFilterState {
+  const { asOf: _moment, ...filters } = summaryQueryOf(search, timeZone);
+  return { version: SAVED_FILTER_STATE_VERSION, filters };
 }
 
 /**
