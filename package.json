@@ -20,6 +20,7 @@
     "db:down": "docker compose down",
     "db:migrate": "pnpm --filter @smart-bet/core db:migrate",
     "db:migrate:new": "pnpm --filter @smart-bet/core db:migrate:new",
+    "db:runtime-role": "docker compose exec -T postgres psql -U smartbet -d smartbet -v app_password=smartbet_app -f - < infra/db/runtime-role.sql",
     "boundaries": "depcruise apps packages --config .dependency-cruiser.cjs",
     "check:agents": "node scripts/check-agents.mjs",
     "check:docs": "node scripts/check-docs.mjs",

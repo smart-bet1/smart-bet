@@ -322,6 +322,9 @@ importers:
 
   apps/worker:
     dependencies:
+      '@smart-bet/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@smart-bet/core':
         specifier: workspace:*
         version: link:../../packages/core

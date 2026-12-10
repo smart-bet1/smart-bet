@@ -42,6 +42,7 @@ const TARGETS: Record<string, string> = {
   [`${M}/odds/application/use-case.ts`]: "export const useCase = 1;",
   [`${M}/odds/infrastructure/repo.ts`]: "export const repo = 1;",
   [`${M}/odds/http/routes.ts`]: "export const routes = 1;",
+  [`${M}/odds/jobs/job.ts`]: "export const job = 1;",
   [`${P}/config/index.ts`]: 'export * from "./config.ts";',
   [`${P}/config/config.ts`]: "export const config = 1;",
   [`${P}/db/index.ts`]: "export const db = 1;",
@@ -376,6 +377,46 @@ const CASES: Case[] = [
   {
     file: `${M}/odds/http/to-use-case.ts`,
     source: 'import "../application/use-case.ts";',
+    rule: null,
+  },
+  {
+    file: `${M}/odds/application/to-jobs.ts`,
+    source: 'import "../jobs/job.ts";',
+    rule: "application-not-importing-outer-layers",
+  },
+  {
+    file: `${M}/odds/infrastructure/to-jobs.ts`,
+    source: 'import "../jobs/job.ts";',
+    rule: "infrastructure-not-importing-http",
+  },
+  {
+    file: `${M}/odds/jobs/to-infra.ts`,
+    source: 'import "../infrastructure/repo.ts";',
+    rule: "jobs-not-importing-infrastructure",
+  },
+  {
+    file: `${M}/odds/jobs/to-generated.ts`,
+    source: 'import "../../../generated/prisma/client.ts";',
+    rule: "db-only-in-infrastructure",
+  },
+  {
+    file: `${M}/odds/jobs/to-pg-boss.ts`,
+    source: 'import "pg-boss";',
+    rule: "db-only-in-infrastructure",
+  },
+  {
+    file: `${M}/odds/jobs/to-platform-db.ts`,
+    source: 'import "../../../platform/db/index.ts";',
+    rule: "jobs-no-platform-db",
+  },
+  {
+    file: `${M}/odds/jobs/to-platform-jobs.ts`,
+    source: 'import "../../../platform/jobs/index.ts";',
+    rule: null,
+  },
+  {
+    file: `${M}/odds/jobs/to-use-case.ts`,
+    source: 'import "../application/use-case.ts";\nimport "../domain/rule.ts";',
     rule: null,
   },
   {

@@ -109,8 +109,10 @@ point to the ADRs rather than restate them.
 ### Add a job
 
 1. Declare it with `defineJob` and send it with `sendJob` (`platform/jobs`); the worker starts it
-   with `workJobs`. Where a module's job handler lives is not decided yet
-   ([SMA-109](https://linear.app/smart-bet/issue/SMA-109)): stop and ask before adding the first.
+   with `workJobs`. The handler lives in the module's `jobs/`, an inbound adapter like `http/`: it
+   checks its flag and calls one use case. `apps/worker/src/main.ts` builds the module and wires
+   the handler and its schedule; `modules/fixtures/jobs/` is the first example
+   ([SMA-109](https://linear.app/smart-bet/issue/SMA-109)).
 2. Make it idempotent: running it twice gives the same result, with uniqueness enforced by the
    database (unique keys, `ON CONFLICT`), ADR-003 section 6.
 3. An external side effect (mail, a provider call, an alert) follows claim → call → record, with
