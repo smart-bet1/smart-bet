@@ -1,3 +1,4 @@
+import { API_ERROR_CODES, type SaveFilterErrorCode } from "@smart-bet/contracts";
 import { errorKeyByCode } from "@smart-bet/web-platform";
 
 // Maps an answer of GET /api/matches to a message key under "Baza.errors" in messages/ru.json.
@@ -14,6 +15,11 @@ export const bazaErrorKey: (status: number, body: unknown) => BazaErrorKey =
 /** Message keys under "Baza.save.errors" for an answer of POST /api/saved-filters. */
 export type SaveFilterErrorKey = BazaErrorKey | "invalid" | "limit";
 
+const saveFilterKeys: Readonly<Record<SaveFilterErrorCode, SaveFilterErrorKey>> = {
+  [API_ERROR_CODES.BAD_REQUEST]: "invalid",
+  [API_ERROR_CODES.SAVED_FILTER_LIMIT]: "limit",
+};
+
 // A 404 without a code is the savedFilters or matchGrid flag turned off after the page checked.
 export const saveFilterErrorKey: (status: number, body: unknown) => SaveFilterErrorKey =
-  errorKeyByCode<SaveFilterErrorKey>({ BAD_REQUEST: "invalid", SAVED_FILTER_LIMIT: "limit" });
+  errorKeyByCode(saveFilterKeys);

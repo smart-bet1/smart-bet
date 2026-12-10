@@ -1,5 +1,5 @@
 import { createRoute, type OpenAPIHono } from "@hono/zod-openapi";
-import { healthSchema, webFlagsSchema } from "@smart-bet/contracts";
+import { API_ERROR_CODES, healthSchema, webFlagsSchema } from "@smart-bet/contracts";
 import { asMiddleware, publicRoute } from "@smart-bet/core";
 import type { Flags } from "@smart-bet/core/platform/flags";
 import { createOpenApiRoutes, errorResponse, jsonContent } from "@smart-bet/core/platform/http";
@@ -76,7 +76,7 @@ export const createApp = ({
     }),
     async (c) => {
       if (await isReady()) return c.json({ status: "ok" as const }, 200);
-      return c.json({ code: "SERVICE_UNAVAILABLE", message: "API not ready" }, 503);
+      return c.json({ code: API_ERROR_CODES.SERVICE_UNAVAILABLE, message: "API not ready" }, 503);
     },
   );
 

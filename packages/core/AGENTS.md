@@ -129,6 +129,8 @@ point to the ADRs rather than restate them.
 
 Format and upkeep: root `AGENTS.md`, "Library Rules".
 
+- API error codes: add new codes to `packages/contracts/src/errors.ts` and use its constants,
+  not literals in routes or clients — the response schema and message maps stay in sync.
 - Prisma 7: use the `prisma-client` generator with `moduleFormat = "esm"` and
   `importFileExtension = "ts"`, not `prisma-client-js` — its generated `.ts` client then runs
   under Node 24 type stripping with no build step.

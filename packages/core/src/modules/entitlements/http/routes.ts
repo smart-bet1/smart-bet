@@ -1,7 +1,9 @@
 import { createRoute } from "@hono/zod-openapi";
 import {
   type AccessChangeResponse,
+  API_ERROR_CODES,
   type ApiError,
+  type ApiErrorCode,
   accessChangeRequestSchema,
   accessChangeResponseSchema,
   type EntitlementsResponse,
@@ -109,13 +111,14 @@ const accessRoute = (requirePermission: RequirePermission) =>
     },
   });
 
-const accessRefusals: Record<AccessChangeProblem, { status: 400 | 404 | 409; code: string }> = {
-  noAccount: { status: 404, code: "USER_NOT_FOUND" },
-  inPast: { status: 400, code: "ACCESS_UNTIL_INVALID" },
-  permanent: { status: 409, code: "ACCESS_PERMANENT" },
-  alreadyEnded: { status: 409, code: "ACCESS_ALREADY_ENDED" },
-  conflict: { status: 409, code: "ACCESS_CHANGE_CONFLICT" },
-};
+const accessRefusals: Record<AccessChangeProblem, { status: 400 | 404 | 409; code: ApiErrorCode }> =
+  {
+    noAccount: { status: 404, code: API_ERROR_CODES.USER_NOT_FOUND },
+    inPast: { status: 400, code: API_ERROR_CODES.ACCESS_UNTIL_INVALID },
+    permanent: { status: 409, code: API_ERROR_CODES.ACCESS_PERMANENT },
+    alreadyEnded: { status: 409, code: API_ERROR_CODES.ACCESS_ALREADY_ENDED },
+    conflict: { status: 409, code: API_ERROR_CODES.ACCESS_CHANGE_CONFLICT },
+  };
 
 const userRow = (user: UserListing): UsersPage["users"][number] => ({
   id: user.id,

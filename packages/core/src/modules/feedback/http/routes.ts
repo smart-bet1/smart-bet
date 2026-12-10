@@ -1,6 +1,8 @@
 import { createRoute } from "@hono/zod-openapi";
 import {
+  API_ERROR_CODES,
   type ApiError,
+  type ApiErrorCode,
   FEEDBACK_PAGE_DEFAULT,
   type FeedbackReport as FeedbackReportBody,
   feedbackCursor,
@@ -52,7 +54,10 @@ export type FeedbackRoutesDeps = {
 
 type RequirePermission = FeedbackRoutesDeps["requirePermission"];
 
-const tooLarge: ApiError = { code: "PAYLOAD_TOO_LARGE", message: "Request body too large" };
+const tooLarge: ApiError = {
+  code: API_ERROR_CODES.PAYLOAD_TOO_LARGE,
+  message: "Request body too large",
+};
 
 const feedbackRoute = (requirePermission: RequirePermission) =>
   createRoute({
@@ -132,14 +137,14 @@ const statusRoute = (requirePermission: RequirePermission) =>
   });
 
 const notFound: ApiError = {
-  code: "FEEDBACK_NOT_FOUND",
+  code: API_ERROR_CODES.FEEDBACK_NOT_FOUND,
   message: "No feedback report has this ID",
 };
 
-const statusRefusals: Record<FeedbackStatusProblem, { status: 404 | 409; code: string }> = {
+const statusRefusals: Record<FeedbackStatusProblem, { status: 404 | 409; code: ApiErrorCode }> = {
   notFound: { status: 404, code: notFound.code },
-  unchanged: { status: 409, code: "FEEDBACK_STATUS_UNCHANGED" },
-  conflict: { status: 409, code: "FEEDBACK_STATUS_CONFLICT" },
+  unchanged: { status: 409, code: API_ERROR_CODES.FEEDBACK_STATUS_UNCHANGED },
+  conflict: { status: 409, code: API_ERROR_CODES.FEEDBACK_STATUS_CONFLICT },
 };
 
 const reportBody = (report: FeedbackReport): FeedbackReportBody => ({

@@ -1,5 +1,5 @@
 import { type Hook, OpenAPIHono } from "@hono/zod-openapi";
-import { type ApiError, apiErrorSchema } from "@smart-bet/contracts";
+import { API_ERROR_CODES, type ApiError, apiErrorSchema } from "@smart-bet/contracts";
 import type { Env } from "hono";
 import { type ZodType, z } from "zod";
 
@@ -13,7 +13,7 @@ import { type ZodType, z } from "zod";
 const invalidRequest: Hook<unknown, Env, string, Response | undefined> = (result, c) => {
   if (result.success) return undefined;
   const error: ApiError = {
-    code: "BAD_REQUEST",
+    code: API_ERROR_CODES.BAD_REQUEST,
     message: result.target === "json" ? "Invalid request body" : `Invalid request ${result.target}`,
     details: z.flattenError(result.error).fieldErrors,
   };

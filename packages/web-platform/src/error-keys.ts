@@ -4,6 +4,16 @@
 /** The keys every feature gives for the statuses all API calls share. */
 export type SharedErrorKey = "signedOut" | "forbidden" | "unavailable" | "unexpected";
 
+export function authErrorKey<K extends string>(
+  byCode: Readonly<Record<string, K>>,
+  status: number,
+  body: unknown,
+): K | "tooManyRequests" | "unexpected" {
+  if (status === 429) return "tooManyRequests";
+  const code = codeOf(body);
+  return (code !== undefined && Object.hasOwn(byCode, code) && byCode[code]) || "unexpected";
+}
+
 /**
  * A feature's mapping of a non-success answer to a message key: the statuses all API calls
  * share, then the answer's code looked up in the feature's own table. Status 0 means no answer
