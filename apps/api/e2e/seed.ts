@@ -54,6 +54,8 @@ const otherPrice = (match: number, column: number) =>
 // prices, and both have home 2.1000. Their other columns keep their own prices.
 const TWIN_OF = new Map([[7, 0]]);
 const TWIN_COLUMNS: readonly GridColumn[] = ["draw", "away"];
+// Alpha FC – Delta FC (4 March) has no Asian handicap away price: no twins on that market.
+const NO_PRICE: ReadonlyMap<number, GridColumn> = new Map([[4, "asianAway0"]]);
 
 const log = createLogger({ service: "e2e-seed", level: config.logLevel });
 const db = createDb(config.databaseUrl);
@@ -112,14 +114,20 @@ try {
           ? homePrice
           : otherPrice(twinOf !== undefined && TWIN_COLUMNS.includes(column) ? twinOf : index, at);
       await tx.oddsPrice.createMany({
-        data: matchGridColumns.map((column, at) => ({
-          fixtureId: id,
-          ...GRID_COLUMNS[column],
-          price: price(column, at),
-          source: "odds_history",
-          sourceRecord: `e2e:${id}`,
-          receivedAt: new Date(kickoffAt.getTime() - 3_600_000),
-        })),
+        data: matchGridColumns.flatMap((column, at) =>
+          NO_PRICE.get(index) === column
+            ? []
+            : [
+                {
+                  fixtureId: id,
+                  ...GRID_COLUMNS[column],
+                  price: price(column, at),
+                  source: "odds_history",
+                  sourceRecord: `e2e:${id}`,
+                  receivedAt: new Date(kickoffAt.getTime() - 3_600_000),
+                },
+              ],
+        ),
       });
       await tx.fixtureResult.create({
         data: {

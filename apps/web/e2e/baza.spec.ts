@@ -385,3 +385,20 @@ test("the twins row action finds a match's seeded twins", async ({ page }) => {
   await expect.poll(() => shownSummary(page, TWINS_SUMMARY)).toEqual(await apiSummary(page));
   await expect(page.getByRole("heading", { name: chartTitle("home") })).toBeVisible();
 });
+
+test("the twins row action of a match without a price on the market says why and does nothing", async ({
+  page,
+}) => {
+  const url = `/baza?championshipId=${championship.id}&mode=twins&markets=asianAway0`;
+  await page.goto(url);
+  await waitForGrid(page);
+  const row = grid(page).locator("tbody tr[data-row]", { hasText: "04.03.2025" });
+  const action = row.getByRole("button", {
+    name: ru.Baza.twins.action.replace("{home}", "Alpha FC").replace("{away}", "Delta FC"),
+  });
+  await expect(action).toHaveAttribute("aria-disabled", "true");
+  await expect(action).toHaveAccessibleDescription(ru.Baza.twins.noPrice);
+  await action.click({ force: true });
+  await page.waitForTimeout(1_000);
+  expect(new URL(page.url()).search).toBe(new URL(url, "http://web").search);
+});

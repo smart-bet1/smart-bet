@@ -20,6 +20,7 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import { useDataGridLabels } from "../../components/use-data-grid-labels.ts";
 import { formatDateTime, formatOdds } from "../../i18n/format.ts";
+import { createPendingSend } from "./pending-send.ts";
 import {
   type BazaSearch,
   bazaHref,
@@ -133,7 +134,11 @@ function useColumns(
               aria-label={t("twins.action", match)}
               aria-disabled={priced ? undefined : true}
               aria-describedby={priced ? undefined : noPriceId}
-              className={priced ? undefined : "cursor-not-allowed opacity-50"}
+              className={
+                priced
+                  ? undefined
+                  : "cursor-not-allowed opacity-50 hover:bg-background hover:text-current"
+              }
               onClick={priced ? () => findTwins(row) : undefined}
             >
               {t("twins.button")}
@@ -237,21 +242,20 @@ export function BazaGrid({
   const t = useTranslations("Baza");
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  // The URL this grid last asked for: a URL change that is not it came from elsewhere.
-  const sentHref = useRef<string | null>(null);
+  // Typing waits for a pause before it is sent; a URL the grid did not send wins over it.
+  const [queue] = useState(() => createPendingSend(TYPING_DELAY_MS));
   const go = useCallback(
     (next: BazaSearch) => {
       const href = bazaHref(next);
-      sentHref.current = href;
+      queue.sent(href);
       startTransition(() => router.replace(href, { scroll: false }));
     },
-    [router],
+    [router, queue],
   );
 
   // The filter row is edited here and sent after a pause in typing; until then the URL lags.
   const fromUrl = useMemo(() => gridFiltersOf(search), [search]);
   const [filters, setFilters] = useState<DataGridFilterValues>(fromUrl);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // What a delayed send or a click reads: the latest search and filter row, never a render's copy.
   const latest = useRef({ search, filters });
   useEffect(() => {
@@ -262,21 +266,15 @@ export function BazaGrid({
   const href = bazaHref(search);
   // biome-ignore lint/correctness/useExhaustiveDependencies: href stands for the search.
   useEffect(() => {
-    if (timer.current !== undefined) {
-      if (href === sentHref.current) return;
-      clearTimeout(timer.current);
-      timer.current = undefined;
-    }
+    if (!queue.urlChanged(href)) return;
     latest.current.filters = fromUrl;
     setFilters(fromUrl);
   }, [href]);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => () => queue.dispose(), [queue]);
 
   /** Sends the filter row now, with the other filters changed as asked. */
   const send = useCallback<Filter>(
     (change) => {
-      clearTimeout(timer.current);
-      timer.current = undefined;
       const { search: current, filters: row } = latest.current;
       const next = withFilters(withGridFilters(current, row), change);
       // The URL renders later; a send before then must build on this one, not the old search.
@@ -291,8 +289,6 @@ export function BazaGrid({
       const { search: current, filters: typed } = latest.current;
       const next = withTwinsOf(withGridFilters(current, typed), row);
       if (next === null) return;
-      clearTimeout(timer.current);
-      timer.current = undefined;
       latest.current.search = next;
       go(next);
     },
@@ -313,10 +309,9 @@ export function BazaGrid({
     (next: DataGridFilterValues) => {
       latest.current.filters = next;
       setFilters(next);
-      clearTimeout(timer.current);
-      timer.current = setTimeout(() => send({}), TYPING_DELAY_MS);
+      queue.typed(() => send({}));
     },
-    [send],
+    [send, queue],
   );
 
   const filterErrors = useMemo(
@@ -330,7 +325,7 @@ export function BazaGrid({
   return (
     <div className="flex flex-col gap-3" aria-busy={pending || undefined}>
       <OtherFilters rows={rows} search={search} filter={send} />
-      <span id={noPriceId} className="sr-only">
+      <span id={noPriceId} hidden>
         {t("twins.noPrice")}
       </span>
       <DataGrid
