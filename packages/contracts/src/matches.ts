@@ -126,11 +126,11 @@ type FilterRule = [
 
 // The rules between filters, as `refine` arguments, so both queries check them the same way.
 const sideNeedsTeam: FilterRule = [
-  (query: MatchFilterFields) => query.side === undefined || query.teamId !== undefined,
+  (query) => query.side === undefined || query.teamId !== undefined,
   { message: "side needs teamId", path: ["side"] },
 ];
 const fromBeforeTo: FilterRule = [
-  (query: MatchFilterFields) => !query.from || !query.to || query.from < query.to,
+  (query) => !query.from || !query.to || query.from < query.to,
   { message: "from must be before to", path: ["to"] },
 ];
 
@@ -200,18 +200,20 @@ export const outcomeSummarySchema = z.object({
   voids: z.number().int().nonnegative(),
   /** Odds − 1 per win, −1 per loss, 0 per void (GLOSSARY, "Profit"). */
   profit: profitSchema,
-  /** Whether `bets` is below smallSampleThreshold (GLOSSARY, "Small sample"). */
+  /**
+   * Whether the profit's sample, `bets` (voids included), is below smallSampleThreshold
+   * (GLOSSARY, "Small sample"). A hit rate, should one be added, needs its own sample and flag.
+   */
   smallSample: z.boolean(),
   /**
-   * Profit after each bet, oldest kickoff first: `profit[k]` is the total after the bet on
+   * The equity curve (GLOSSARY, "Equity curve"), oldest kickoff first: `profit[k]` is the total after the bet on
    * `matches[match[k]]`.
    */
-  runningProfit: z.object({
+  equityCurve: z.object({
     match: z.array(z.number().int().nonnegative()),
     profit: z.array(profitSchema),
   }),
 });
-export type OutcomeSummary = z.infer<typeof outcomeSummarySchema>;
 
 /**
  * Response of GET /api/matches/summary: flat-stake results of every settled match the filters
@@ -223,7 +225,7 @@ export const matchSummarySchema = z.object({
   /** Samples below it are small (GLOSSARY, "Small sample"). */
   smallSampleThreshold: z.number().int().positive(),
   matchCount: z.number().int().nonnegative(),
-  /** Every match summed, oldest kickoff first, then by ID; running profit points refer to it. */
+  /** Every match summed, oldest kickoff first, then by ID; equity curve points refer to it. */
   matches: z.array(z.object({ id: z.uuid(), kickoffAt: z.iso.datetime() })),
   outcomes: z.record(z.enum(matchGridColumns), outcomeSummarySchema),
 });

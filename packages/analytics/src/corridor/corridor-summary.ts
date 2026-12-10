@@ -23,7 +23,7 @@ export type OutcomeSummary = {
   profit: string;
   smallSample: boolean;
   /** Profit after each bet: `profit[k]` is the total after the bet on `matches[match[k]]`. */
-  runningProfit: { match: number[]; profit: string[] };
+  equityCurve: { match: number[]; profit: string[] };
 };
 
 export type CorridorSummary<O extends string> = {
@@ -50,6 +50,11 @@ const byKickoffThenId = (a: CorridorMatch<string>, b: CorridorMatch<string>): nu
  * settled matches as of `asOf` (echoed back). Each outcome is the selection it settles as. A match
  * without a price for an outcome is not a bet on it. Small samples are flagged on the number of
  * bets, voids included, against `smallSampleThreshold` from configuration.
+ *
+ * Each bet is struck at the price given, which callers pass as the match's shown price. For a
+ * settled match that is its last pre-match price, since every price's availableAt is at most the
+ * kickoff (docs/adr/011-odds-collector-ingestion.md, "When a record counts as known"). Importing
+ * in-play odds must revisit this.
  */
 export function summarizeCorridor<O extends string>(input: {
   asOf: Date;
@@ -68,7 +73,7 @@ export function summarizeCorridor<O extends string>(input: {
       voids: 0,
       profit: "0",
       smallSample: true,
-      runningProfit: { match: [], profit: [] },
+      equityCurve: { match: [], profit: [] },
     };
     let total = new Decimal(0);
     matches.forEach((match, index) => {
@@ -80,8 +85,8 @@ export function summarizeCorridor<O extends string>(input: {
       if (settlement === "win") summary.wins += 1;
       else if (settlement === "loss") summary.losses += 1;
       else summary.voids += 1;
-      summary.runningProfit.match.push(index);
-      summary.runningProfit.profit.push(total.toFixed());
+      summary.equityCurve.match.push(index);
+      summary.equityCurve.profit.push(total.toFixed());
     });
     summary.profit = total.toFixed();
     summary.smallSample = isSmallSample(summary.bets, input.smallSampleThreshold);

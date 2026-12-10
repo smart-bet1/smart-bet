@@ -76,8 +76,9 @@ function teamFilter(teamId: string, side: GridPage["filter"]["side"]): Prisma.Sq
 }
 
 /**
- * The fixtures the filter matches, as a SELECT of their IDs, kickoff, championship and teams for a
- * CTE. With a cut, only one page of them: in grid order, after the cursor, up to the limit.
+ * The fixtures the filter matches, as a SELECT of their IDs, kickoff, championship and teams for
+ * the CTE `matching`. With a cut, only one page of them: in grid order, after the cursor, up to
+ * the limit.
  */
 function matchingFixtures(scope: GridScope, cut?: Pick<GridPage, "cursor" | "limit">) {
   const { filter, asOf } = scope;
@@ -119,19 +120,18 @@ function matchingFixtures(scope: GridScope, cut?: Pick<GridPage, "cursor" | "lim
 }
 
 /**
- * The `prices` and `results` columns: every grid price and result of the fixture `alias.id`
+ * The `prices` and `results` columns: every grid price and result of `matching.id`
  * visible as of asOf, for the choice rule to pick from. Records are ordered by id, so a full tie
  * in the choice rule resolves the same way on every read.
  */
-function visibleRecords(alias: string, asOf: Date): Prisma.Sql {
-  const fixtureId = Prisma.raw(`${alias}.id`);
+function visibleRecords(asOf: Date): Prisma.Sql {
   return Prisma.sql`
       COALESCE((
         SELECT json_agg(json_build_object('market', p.market, 'line', p.line,
           'outcome', p.outcome, 'price', p.price::text, 'source', p.source,
           'receivedAt', p.received_at, 'availableAt', p.available_at) ORDER BY p.id)
         FROM odds_price p
-        WHERE p.fixture_id = ${fixtureId} AND p.available_at < ${asOf}::timestamptz
+        WHERE p.fixture_id = matching.id AND p.available_at < ${asOf}::timestamptz
           AND (p.market, p.line, p.outcome) IN (
             SELECT * FROM unnest(${gridMarkets.map((m) => m.market)}::text[],
               ${gridMarkets.map((m) => m.line)}::text[],
@@ -142,7 +142,7 @@ function visibleRecords(alias: string, asOf: Date): Prisma.Sql {
           'source', r.source, 'receivedAt', r.received_at, 'availableAt', r.available_at)
           ORDER BY r.id)
         FROM fixture_result r
-        WHERE r.fixture_id = ${fixtureId} AND r.available_at < ${asOf}::timestamptz
+        WHERE r.fixture_id = matching.id AND r.available_at < ${asOf}::timestamptz
       ), '[]'::json) AS results`;
 }
 
@@ -150,17 +150,17 @@ function visibleRecords(alias: string, asOf: Date): Prisma.Sql {
 function readPage(db: Db, page: GridPage): Promise<PageRow[]> {
   // The page is cut first, so names and records are read for its rows only.
   return db.$queryRaw<PageRow[]>`
-    WITH page AS (${matchingFixtures(page, page)})
-    SELECT page.id::text AS id, page.kickoff_at AS "kickoffAt",
+    WITH matching AS (${matchingFixtures(page, { cursor: page.cursor, limit: page.limit })})
+    SELECT matching.id::text AS id, matching.kickoff_at AS "kickoffAt",
       c.id::text AS "championshipId", c.name AS "championshipName",
       home.id::text AS "homeId", home.name AS "homeName",
       away.id::text AS "awayId", away.name AS "awayName",
-      ${visibleRecords("page", page.asOf)}
-    FROM page
-    JOIN championship c ON c.id = page.championship_id
-    JOIN team home ON home.id = page.home_team_id
-    JOIN team away ON away.id = page.away_team_id
-    ORDER BY page.kickoff_at DESC, page.id DESC`;
+      ${visibleRecords(page.asOf)}
+    FROM matching
+    JOIN championship c ON c.id = matching.championship_id
+    JOIN team home ON home.id = matching.home_team_id
+    JOIN team away ON away.id = matching.away_team_id
+    ORDER BY matching.kickoff_at DESC, matching.id DESC`;
 }
 
 /** Every fixture the filter matches, with its visible grid prices and results, in one statement. */
@@ -168,7 +168,7 @@ function readAll(db: Db, scope: GridScope): Promise<RecordsRow[]> {
   return db.$queryRaw<RecordsRow[]>`
     WITH matching AS (${matchingFixtures(scope)})
     SELECT matching.id::text AS id, matching.kickoff_at AS "kickoffAt",
-      ${visibleRecords("matching", scope.asOf)}
+      ${visibleRecords(scope.asOf)}
     FROM matching`;
 }
 

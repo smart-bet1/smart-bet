@@ -60,7 +60,7 @@ describe("summarizeCorridor", () => {
       voids: 0,
       profit: "-0.9",
       smallSample: false,
-      runningProfit: { match: [0, 1, 2], profit: ["-1", "0.1", "-0.9"] },
+      equityCurve: { match: [0, 1, 2], profit: ["-1", "0.1", "-0.9"] },
     });
   });
 
@@ -73,7 +73,7 @@ describe("summarizeCorridor", () => {
       voids: 1,
       profit: "0.8",
       smallSample: true,
-      runningProfit: { match: [1, 2], profit: ["0.8", "0.8"] },
+      equityCurve: { match: [1, 2], profit: ["0.8", "0.8"] },
     });
   });
 
@@ -86,7 +86,7 @@ describe("summarizeCorridor", () => {
       voids: 0,
       profit: "-0.05",
       smallSample: true,
-      runningProfit: { match: [0, 1], profit: ["-1", "-0.05"] },
+      equityCurve: { match: [0, 1], profit: ["-1", "-0.05"] },
     });
   });
 
@@ -113,7 +113,7 @@ describe("summarizeCorridor", () => {
             voids: 0,
             profit: "0",
             smallSample: true,
-            runningProfit: { match: [], profit: [] },
+            equityCurve: { match: [], profit: [] },
           },
         ]),
       ),

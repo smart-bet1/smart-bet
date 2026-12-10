@@ -61,11 +61,14 @@ flowchart LR
   `availableAt` ([ADR-011](../adr/011-odds-collector-ingestion.md)) can still appear. An `asOf`
   later than now is refused.
 - **Summary.** `GET /api/matches/summary` takes the same filters without a cursor and reads every
-  matching settled fixture in one statement, with the same visibility and choice rule as a page.
-  Per odds column it gives flat-stake profit in stake units ([GLOSSARY.md](../GLOSSARY.md),
-  "Profit"), the number of bets (a fixture without a price for the column is no bet), and the
-  running profit oldest kickoff first, each flagged as a small sample below the configured
-  threshold. The arithmetic is one function in `packages/analytics`.
+  matching settled fixture, with no cap, in one statement, with the same visibility and choice
+  rule as a page. Per odds column it gives flat-stake profit in stake units
+  ([GLOSSARY.md](../GLOSSARY.md), "Profit"), the number of bets (a fixture without a price for the
+  column is no bet) and the equity curve, oldest kickoff first; the profit is flagged as a small
+  sample when its bets, voids included, are below the configured threshold. The arithmetic is one
+  function in `packages/analytics`. Cost grows linearly with the matching fixtures: about 320 ms
+  and 0.9 MB for 3 500 of them. A cap, aggregation in SQL or a downsampled curve is a later
+  decision, taken when the volume grows.
 
 ## Why a Plain Query
 

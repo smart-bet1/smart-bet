@@ -43,13 +43,13 @@ export type GridPage = GridScope & {
 };
 
 /** A grid row without names: what a summary over many fixtures needs. */
-export type GridRecords = Pick<GridRow, "id" | "kickoffAt" | "result" | "odds">;
+export type GridRecord = Pick<GridRow, "id" | "kickoffAt" | "result" | "odds">;
 
 export interface MatchGridReader {
   /** Grid rows newest kickoff first, then by ID descending. */
   list(page: GridPage): Promise<GridRow[]>;
   /** Every fixture the filter matches, in no set order, with what the grid would show. */
-  listAll(scope: GridScope): Promise<GridRecords[]>;
+  listAll(scope: GridScope): Promise<GridRecord[]>;
 }
 
 /** One page of the grid and whether more follow; asks for one row more than the page holds. */
@@ -113,7 +113,10 @@ export async function searchMatches(
 
 /**
  * Flat-stake results per grid column over every settled match the filters select as of `asOf`
- * (not one page), each column's outcome staked wherever the match shows a price for it.
+ * (not one page), each column's outcome staked wherever the match shows a price for it. The
+ * shown price of a settled match is its last pre-match price, since every price's availableAt is
+ * at most the kickoff (docs/adr/011-odds-collector-ingestion.md, "When a record counts as known");
+ * importing in-play odds must revisit this.
  */
 export async function summarizeMatches(
   deps: { reader: MatchGridReader; smallSampleThreshold: number },

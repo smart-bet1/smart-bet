@@ -427,7 +427,7 @@ const betOf = {
 function columnFromRows(rows: MatchGridPage["rows"], column: MatchGridColumn) {
   let total = 0n;
   const counts = { bets: 0, wins: 0, losses: 0, voids: 0 };
-  const running: { match: number[]; profit: bigint[] } = { match: [], profit: [] };
+  const curve: { match: number[]; profit: bigint[] } = { match: [], profit: [] };
   rows.forEach((row, index) => {
     const price = row.odds[column];
     if (price === null || price === undefined) return;
@@ -435,10 +435,10 @@ function columnFromRows(rows: MatchGridPage["rows"], column: MatchGridColumn) {
     total += bet.profit;
     counts.bets += 1;
     counts[bet.count] += 1;
-    running.match.push(index);
-    running.profit.push(total);
+    curve.match.push(index);
+    curve.profit.push(total);
   });
-  return { ...counts, profit: total, runningProfit: running };
+  return { ...counts, profit: total, equityCurve: curve };
 }
 
 /**
@@ -485,9 +485,9 @@ const inUnits = (result: MatchSummary) => ({
       {
         ...outcome,
         profit: units(outcome.profit),
-        runningProfit: {
-          match: outcome.runningProfit.match,
-          profit: outcome.runningProfit.profit.map(units),
+        equityCurve: {
+          match: outcome.equityCurve.match,
+          profit: outcome.equityCurve.profit.map(units),
         },
       },
     ]),
@@ -555,7 +555,7 @@ describe("GET /api/matches/summary", () => {
       voids: 1,
       profit: "-0.15",
       smallSample: 3 < SMALL_SAMPLE_THRESHOLD,
-      runningProfit: { match: [0, 1, lossAt], profit: ["0.85", "0.85", "-0.15"] },
+      equityCurve: { match: [0, 1, lossAt], profit: ["0.85", "0.85", "-0.15"] },
     });
     expect(result.outcomes.away).toMatchObject({ bets: 0, profit: "0", smallSample: true });
   });
