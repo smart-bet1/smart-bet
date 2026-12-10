@@ -2,6 +2,7 @@
 export * from "./admin.ts";
 export * from "./audit.ts";
 export * from "./client-ip.ts";
+export * from "./cursor.ts";
 export * from "./entitlements.ts";
 export * from "./errors.ts";
 export * from "./feedback.ts";

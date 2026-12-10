@@ -7,8 +7,8 @@ import { searchMatches, summarizeMatches } from "../../features/baza/api.ts";
 import { BazaScreen } from "../../features/baza/baza-screen.tsx";
 import { BazaSummary } from "../../features/baza/baza-summary.tsx";
 import { SaveFilter } from "../../features/baza/save-filter.tsx";
-import { bazaSearchFrom, filtersOf, summarySearchOf } from "../../features/baza/view.ts";
-import { requireWebFlag } from "../../flags.ts";
+import { bazaHref, bazaSearchFrom, filtersOf, summarySearchOf } from "../../features/baza/view.ts";
+import { isWebFlagOn, requireWebFlag } from "../../flags.ts";
 import { requestTimeZone } from "../../lib/request-time-zone.ts";
 import { TimeZoneCookie } from "../../lib/time-zone-cookie.tsx";
 
@@ -27,7 +27,11 @@ export default async function BazaPage({ searchParams }: PageProps<"/baza">) {
   // browser has told it (TimeZoneCookie), or without JS.
   const timeZone = await requestTimeZone();
   const deps = { apiUrl, request: await apiRequest(clientIp), timeZone };
-  const [result, t] = await Promise.all([searchMatches(search, deps), getTranslations("Baza")]);
+  const [result, t, canSave] = await Promise.all([
+    searchMatches(search, deps),
+    getTranslations("Baza"),
+    isWebFlagOn("savedFilters"),
+  ]);
   // After the page, not beside it: read as of the page's moment, the summary covers the same
   // matches. A moment picked here could be ahead of the API's clock, which refuses a future asOf.
   // Its own result: when it fails, the grid still shows. No page, no summary: the grid's message
@@ -39,7 +43,10 @@ export default async function BazaPage({ searchParams }: PageProps<"/baza">) {
     <main className="flex flex-col gap-4 p-6">
       <h1 className="font-semibold text-2xl">{t("title")}</h1>
       {/* Only filters the API took can be saved; refused ones are shown by the grid. */}
-      {result.ok && <SaveFilter search={filtersOf(search)} />}
+      {result.ok && canSave && (
+        // Keyed by the search: another search starts with no message from the last save.
+        <SaveFilter key={bazaHref(filtersOf(search))} search={filtersOf(search)} />
+      )}
       {summary && <BazaSummary result={summary} search={search} timeZone={timeZone} />}
       <BazaScreen result={result} search={search} timeZone={timeZone} />
       <TimeZoneCookie />

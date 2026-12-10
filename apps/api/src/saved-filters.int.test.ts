@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import {
-  matchQueryOfSavedFilter,
   SAVED_FILTER_STATE_VERSION,
   type SavedFilter,
   savedFilterPageSchema,
@@ -95,6 +94,12 @@ const corridor = (filters: Record<string, string>) => ({
   filters,
 });
 
+/** The query of the grid and its summary that a saved filter's state stands for. */
+const queryOf = (state: SavedFilter["state"]): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(state.filters).filter((entry): entry is [string, string] => !!entry[1]),
+  );
+
 const save = (cookie: string, body: unknown) => call("/api/saved-filters", { cookie, body });
 
 async function saved(cookie: string, name: string, filters: Record<string, string> = {}) {
@@ -121,7 +126,14 @@ describe("a saved filter", () => {
     await saved(user.cookie, "Дома около 2.1", filters);
     const [stored] = await list(user.cookie);
     if (!stored) throw new Error("the saved filter is not listed");
-    expect(stored.state).toEqual(corridor(filters));
+    // The kickoff range comes back as UTC instants; the rest as sent.
+    expect(stored.state).toEqual(
+      corridor({
+        ...filters,
+        from: "2025-04-01T00:00:00.000Z",
+        to: "2025-04-05T21:00:00.000Z",
+      }),
+    );
 
     // After the fifth kickoff, before its result.
     const asOf = "2025-04-05T19:00:00.000Z";
@@ -133,7 +145,7 @@ describe("a saved filter", () => {
       expect(res.status).toBe(200);
       return res.json();
     };
-    const replayed = matchQueryOfSavedFilter(stored.state);
+    const replayed = queryOf(stored.state);
     for (const path of ["/api/matches", "/api/matches/summary"])
       expect(await read(path, replayed)).toEqual(await read(path, filters));
     // The filters selected something: three matches in the window, settled by asOf.
@@ -145,6 +157,15 @@ describe("a saved filter", () => {
     const user = await createSignedIn("user");
     const first = await saved(user.cookie, "Первый");
     const second = await saved(user.cookie, "Второй");
+    // Saved within one millisecond, the two would be ordered by ID: set their moments apart.
+    await db.savedFilter.update({
+      where: { id: first.id },
+      data: { createdAt: new Date("2026-12-01T10:00:00.000Z") },
+    });
+    await db.savedFilter.update({
+      where: { id: second.id },
+      data: { createdAt: new Date("2026-12-01T11:00:00.000Z") },
+    });
 
     const res = await call("/api/saved-filters?limit=1", { cookie: user.cookie, method: "GET" });
     const page = savedFilterPageSchema.parse(await res.json());
@@ -297,8 +318,11 @@ describe("guards", () => {
     expect(await res.json()).toEqual(ACCESS_EXPIRED);
   });
 
-  describe("while the matchGrid flag is off", () => {
-    const off = createTestApp({ databaseUrl, matchGridOn: false });
+  describe.each([
+    ["matchGrid", { matchGridOn: false }],
+    ["savedFilters", { savedFiltersOn: false }],
+  ])("while the %s flag is off", (_, flags) => {
+    const off = createTestApp({ databaseUrl, ...flags });
     afterAll(() => off.db.$disconnect());
 
     it("answers 404, even to a signed-in user", async () => {

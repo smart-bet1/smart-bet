@@ -10,14 +10,15 @@ import { bazaSearchFrom } from "./view.ts";
 // same-origin request, and web calls the API with the user's cookie and Origin.
 
 /** Saves the page's filters under a name; the days are read in the browser's zone. */
-export async function saveBazaFilter(
-  name: string,
-  search: Record<string, string>,
-): Promise<SaveResult> {
+export async function saveBazaFilter(name: unknown, search: unknown): Promise<SaveResult> {
+  // Anyone can call an action with any values: only a name and a search object go on.
+  if (typeof name !== "string" || typeof search !== "object" || search === null)
+    return { ok: false, error: "invalid" };
   const { apiUrl, clientIp } = webConfig();
-  // Only the keys the page reads: the browser's values are not trusted to be a BazaSearch.
+  // bazaSearchFrom keeps only the page's keys, and of them only strings: the cast is checked there.
+  const params = search as Readonly<Record<string, string | undefined>>;
   return saveFilter(
-    { name, search: bazaSearchFrom(search) },
+    { name, search: bazaSearchFrom(params) },
     { apiUrl, request: await apiRequest(clientIp), timeZone: await requestTimeZone() },
   );
 }

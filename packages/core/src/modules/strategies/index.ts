@@ -29,7 +29,10 @@ export type SavedFiltersDeps = {
   savedFilterLimit: number;
 };
 
-/** The saved filters' API, behind the `matchGrid` flag like the grid they are views of. */
+/**
+ * The saved filters' API, behind the `savedFilters` flag and the `matchGrid` flag of the grid they
+ * are views of.
+ */
 export function createSavedFilters({
   db,
   flags,
@@ -40,7 +43,7 @@ export function createSavedFilters({
 }: SavedFiltersDeps) {
   const store = createPrismaSavedFilterStore(db);
   const routes = createSavedFilterRoutes({
-    flagGate: requireFlag(flags, "matchGrid"),
+    flagGates: [requireFlag(flags, "matchGrid"), requireFlag(flags, "savedFilters")],
     sameOriginJson: sameOriginJson(webOrigin),
     requirePermission,
     requireEntitlement,

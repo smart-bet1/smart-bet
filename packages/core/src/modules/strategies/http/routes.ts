@@ -26,8 +26,8 @@ const ITEM_PATH = `${PATH}/{id}`;
 const MAX_BODY_BYTES = 16 * 1024;
 
 export type SavedFilterRoutesDeps = {
-  /** Hides the routes while the `matchGrid` flag is off: the filters are views of its grid. */
-  flagGate: MiddlewareHandler;
+  /** Hide the routes while the `matchGrid` or the `savedFilters` flag is off. */
+  flagGates: readonly MiddlewareHandler[];
   /** Refuses cookie-authenticated writes from another origin than web's, or not as JSON. */
   sameOriginJson: MiddlewareHandler;
   requirePermission: (permission: Permission) => MiddlewareHandler;
@@ -69,7 +69,7 @@ const createFilterRoute = (deps: SavedFilterRoutesDeps) =>
       201: { description: "The saved filter", content: jsonContent(savedFilterSchema) },
       400: errorResponse("Invalid body, filter, or an unsupported filter state version"),
       ...guards,
-      404: errorResponse("The match grid is off"),
+      404: errorResponse("Saved filters or the match grid are off"),
       409: errorResponse("The user keeps the most saved filters allowed (SAVED_FILTER_LIMIT)"),
       413: errorResponse("Body larger than 16 KiB"),
       415: errorResponse("Body is not JSON"),
@@ -88,7 +88,7 @@ const listRoute = (deps: SavedFilterRoutesDeps) =>
       200: { description: "One page of filters", content: jsonContent(savedFilterPageSchema) },
       400: errorResponse("Invalid cursor or limit"),
       ...guards,
-      404: errorResponse("The match grid is off"),
+      404: errorResponse("Saved filters or the match grid are off"),
     },
   });
 
@@ -108,7 +108,7 @@ const renameRoute = (deps: SavedFilterRoutesDeps) =>
       400: errorResponse("Invalid ID or body"),
       ...guards,
       404: errorResponse(
-        "The user has no such filter (SAVED_FILTER_NOT_FOUND), or the grid is off",
+        "The user has no such filter (SAVED_FILTER_NOT_FOUND), or saved filters or the grid are off",
       ),
       413: errorResponse("Body larger than 16 KiB"),
       415: errorResponse("Body is not JSON"),
@@ -128,7 +128,7 @@ const deleteRoute = (deps: SavedFilterRoutesDeps) =>
       400: errorResponse("Invalid ID"),
       ...guards,
       404: errorResponse(
-        "The user has no such filter (SAVED_FILTER_NOT_FOUND), or the grid is off",
+        "The user has no such filter (SAVED_FILTER_NOT_FOUND), or saved filters or the grid are off",
       ),
       415: errorResponse("Request is not JSON"),
     },
@@ -156,7 +156,7 @@ export const createSavedFilterRoutes = (deps: SavedFilterRoutesDeps) => {
   for (const path of [PATH, `${PATH}/*`])
     app.use(
       path,
-      asMiddleware(deps.flagGate),
+      ...deps.flagGates.map(asMiddleware),
       asMiddleware(deps.sameOriginJson),
       asMiddleware(bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => c.json(tooLarge, 413) })),
     );

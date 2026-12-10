@@ -145,7 +145,7 @@ type Options = {
   databaseUrl: string;
   accounts?: boolean;
   matchGridOn?: boolean;
-  savedFilterLimit?: number;
+  savedFiltersOn?: boolean;
   now?: () => Date;
   log?: Logger;
 };
@@ -160,12 +160,16 @@ export function createTestApp({
   databaseUrl,
   accounts = true,
   matchGridOn = true,
-  savedFilterLimit = SAVED_FILTER_LIMIT,
+  savedFiltersOn = true,
   now = () => NOW,
   log = createLogger({ service: "api", level: "silent" }),
 }: Options) {
   const db = createDb(databaseUrl);
-  const flags = createFlags(flagList, { accounts, matchGrid: matchGridOn });
+  const flags = createFlags(flagList, {
+    accounts,
+    matchGrid: matchGridOn,
+    savedFilters: savedFiltersOn,
+  });
   const mails: Mail[] = [];
   const access = createAccess({
     db,
@@ -205,7 +209,7 @@ export function createTestApp({
     webOrigin: WEB_ORIGIN,
     requirePermission: access.requirePermission,
     requireEntitlement: entitlements.requireEntitlement,
-    savedFilterLimit,
+    savedFilterLimit: SAVED_FILTER_LIMIT,
   });
   const isReady = createReadinessProbe(async () => db.$queryRaw`SELECT 1`);
   const app = createApp({
