@@ -13,10 +13,22 @@ describe("oddsFilterWindow", () => {
     expect(oddsFilterWindow(value)).toEqual({ min, max });
   });
 
-  it.each(["", "2.", ".5", "-1", "2.12345", "123456", "2,1", "1e2", " 2.1", "Infinity"])(
-    "refuses %j",
-    (value) => {
-      expect(oddsFilterWindow(value)).toBeNull();
-    },
-  );
+  it.each([
+    "",
+    "2.",
+    ".5",
+    "-1",
+    "2.12345",
+    "123456",
+    "2,1",
+    "1e2",
+    " 2.1",
+    "Infinity",
+    "1",
+    "1.0",
+    "0.5",
+    "0",
+  ])("refuses %j", (value) => {
+    expect(oddsFilterWindow(value)).toBeNull();
+  });
 });

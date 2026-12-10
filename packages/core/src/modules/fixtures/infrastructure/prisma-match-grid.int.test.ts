@@ -160,6 +160,21 @@ describe("a grid row as of a moment", () => {
       homeOrDraw: null,
     });
   });
+
+  it("shows a corrected result once the correction is available", async () => {
+    const corrected = await fixture(kickoff);
+    await result(corrected, 1, 0, minute(kickoff, 100));
+    await result(corrected, 1, 1, minute(kickoff, 150));
+
+    expect((await rowOf(corrected, minute(kickoff, 120)))?.result).toEqual({
+      homeGoals: 1,
+      awayGoals: 0,
+    });
+    expect((await rowOf(corrected, minute(kickoff, 151)))?.result).toEqual({
+      homeGoals: 1,
+      awayGoals: 1,
+    });
+  });
 });
 
 describe("prices tied on availableAt", () => {
@@ -265,6 +280,40 @@ describe("an odds filter", () => {
 
     expect(await matching("2.15", asOf, "draw")).toEqual([bySource, byReceipt].sort());
     expect(await matching("3.05", asOf, "draw")).toEqual([]);
+  });
+
+  it("does not match a price in the window before it is available", async () => {
+    const id = await fixture(kickoff, { championship: otherChampionshipId });
+    await prices(id, [{ column: "away", price: "2.1", receivedAt: minute(kickoff, -30) }]);
+
+    expect(await matching("2.1", minute(kickoff, -31), "away")).toEqual([]);
+    expect(await matching("2.1", minute(kickoff, -30), "away")).toEqual([]);
+    expect(await matching("2.1", minute(kickoff, -29), "away")).toEqual([id]);
+  });
+
+  it("agrees with the cell on a full tie between a price in the window and one outside", async () => {
+    // Same source and receipt: a full tie, which the first stored price wins in both.
+    const tie = { source: "odds_history", receivedAt: minute(kickoff, 10) } as const;
+    const insideFirst = await fixture(kickoff, { championship: otherChampionshipId });
+    await prices(insideFirst, [
+      { column: "under2_5", price: "2.1", ...tie },
+      { column: "under2_5", price: "2.5", ...tie },
+    ]);
+    const outsideFirst = await fixture(kickoff, { championship: otherChampionshipId });
+    await prices(outsideFirst, [
+      { column: "under2_5", price: "2.5", ...tie },
+      { column: "under2_5", price: "2.1", ...tie },
+    ]);
+
+    const cells = await reader.list({
+      asOf,
+      limit: 50,
+      filter: { championshipId: otherChampionshipId },
+    });
+    const cellOf = (id: string) => cells.find((row) => row.id === id)?.odds.under2_5;
+
+    expect(await matching("2.1", asOf, "under2_5")).toEqual([insideFirst]);
+    expect([cellOf(insideFirst), cellOf(outsideFirst)]).toEqual(["2.1000", "2.5000"]);
   });
 
   it("combines several columns, all of which must match", async () => {

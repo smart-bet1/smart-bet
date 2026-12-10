@@ -2,6 +2,9 @@
 // competing records, the latest availableAt wins; on a tie, SOURCE_ORDER decides, then the latest
 // receivedAt. A later correction therefore replaces the record it corrects once it is visible.
 
+// infrastructure/prisma-match-grid.ts mirrors this rule in SQL for the grid's odds filter, which
+// must run before a page is cut; a change here changes that ORDER BY too.
+
 /** Sources in the order that decides between records tied on availableAt (product owner). */
 export const SOURCE_ORDER = ["primatips", "odds_history"] as const;
 

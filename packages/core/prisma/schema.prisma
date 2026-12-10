@@ -262,10 +262,11 @@ model Fixture {
   results        FixtureResult[]
   prices         OddsPrice[]
 
-  @@index([championshipId, kickoffAt])
+  // In the match grid's cursor order (kickoff, then id), so a keyset page reads only its rows.
+  @@index([championshipId, kickoffAt, id])
   @@index([homeTeamId, kickoffAt])
   @@index([awayTeamId, kickoffAt])
-  @@index([kickoffAt])
+  @@index([kickoffAt, id])
   @@map("fixture")
 }
 

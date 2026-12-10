@@ -52,11 +52,13 @@ const ODDS_VALUE = /^\d{1,5}(?:\.\d{1,4})?$/;
 /**
  * The prices an odds column filter value matches: within the tolerance of it on either side,
  * ends included, whatever precision it is typed with, so "2.1" is 2.099 to 2.101. Not a prefix.
- * Null for anything but a plain decimal.
+ * Null for anything but a plain decimal above 1.
  */
 export function oddsFilterWindow(value: string): PriceWindow | null {
   if (!ODDS_VALUE.test(value)) return null;
   const typed = new Decimal(value);
+  // Decimal odds are above 1; the odds_price CHECK refuses anything else.
+  if (typed.lte(1)) return null;
   return {
     min: typed.minus(ODDS_FILTER_TOLERANCE).toFixed(),
     max: typed.plus(ODDS_FILTER_TOLERANCE).toFixed(),

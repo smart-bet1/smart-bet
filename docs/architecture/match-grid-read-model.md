@@ -32,10 +32,10 @@ flowchart LR
   among the fixture's prices for that column with `availableAt` before `asOf`, the latest
   `availableAt` wins; on a tie, the source order wins, then the latest receipt (ADR-011, "Which
   price a match shows"). The source order is defined once in the fixtures module's domain.
-- The 1X2, total 2.5, BTTS and Asian handicap 0 columns are always present; totals 1.5 and 3.5
-  and double chance are filled when a source stores them. A column with no price known as of
-  `asOf` is empty (null), never zero.
+- Each column shows its chosen price, or null (never zero) when no price is known as of `asOf`.
 - The result follows the same rule: it shows only once its `availableAt` is before `asOf`.
+- The grid is not the backtest read: a backtest decided at kickoff also counts the fixture's own
+  prices known exactly at kickoff (ADR-011, "Which price a match shows").
 - Prices leave the database as exact decimal strings, as stored, never as floating-point numbers
   (ADR-003, "Data").
 
