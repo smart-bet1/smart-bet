@@ -38,10 +38,11 @@ const columnByKey = new Map<string, GridColumn>(
 const gridMarkets = gridColumns.map((column) => GRID_COLUMNS[column]);
 
 /**
- * One price window filter. Candidates come from the (market, line, outcome, price) index; then
- * the price the column shows as of asOf must itself be in the window, since a later price wins. The
- * ORDER BY is chooseRecord's rule in SQL, so the filter can run before the page is cut; the
- * source CHECK constraint keeps every stored source ranked.
+ * One price window filter, a corridor's or a twin's (domain/twins.ts). Candidates come from the
+ * (market, line, outcome, price) index; then the price the column shows as of asOf must itself be
+ * in the window, since a later price wins. The ORDER BY is chooseRecord's rule in SQL, so the
+ * filter can run before the page is cut; the source CHECK constraint keeps every stored source
+ * ranked.
  */
 function priceFilter(
   page: GridScope,
@@ -49,8 +50,9 @@ function priceFilter(
   index: number,
 ) {
   const { market, line, outcome } = GRID_COLUMNS[filter.column];
-  const { min, max } = filter.window;
+  const { min, max, maxExcluded } = filter.window;
   const alias = Prisma.raw(`pf${index}`);
+  const upTo = Prisma.raw(maxExcluded ? "<" : "<=");
   const join = Prisma.sql`CROSS JOIN LATERAL (
       SELECT p.price FROM odds_price p
       WHERE p.fixture_id = f.id AND p.market = ${market} AND p.line = ${line}
@@ -61,9 +63,9 @@ function priceFilter(
   const where = Prisma.sql`f.id IN (
       SELECT c.fixture_id FROM odds_price c
       WHERE c.market = ${market} AND c.line = ${line} AND c.outcome = ${outcome}
-        AND c.price >= ${min}::numeric AND c.price <= ${max}::numeric
+        AND c.price >= ${min}::numeric AND c.price ${upTo} ${max}::numeric
         AND c.available_at < ${page.asOf}::timestamptz)
-    AND ${alias}.price >= ${min}::numeric AND ${alias}.price <= ${max}::numeric`;
+    AND ${alias}.price >= ${min}::numeric AND ${alias}.price ${upTo} ${max}::numeric`;
   return { join, where };
 }
 
@@ -172,6 +174,13 @@ function readAll(db: Db, scope: GridScope): Promise<RecordsRow[]> {
     FROM matching`;
 }
 
+/** How many fixtures the filter matches, from the same selection as readAll. */
+async function countAll(db: Db, scope: GridScope): Promise<number> {
+  const [row] = await db.$queryRaw<{ count: number }[]>`
+    SELECT count(*)::int AS count FROM (${matchingFixtures(scope)}) matching`;
+  return row?.count ?? 0;
+}
+
 // The choice groups by fixture; each row's records belong to its fixture.
 const asCandidate =
   (fixtureId: string) =>
@@ -198,6 +207,7 @@ function resultOf(fixtureId: string, results: VisibleResult[]): GridRow["result"
 }
 
 export const createPrismaMatchGrid = (db: Db): MatchGridReader => ({
+  count: (scope) => countAll(db, scope),
   listAll: async (scope) =>
     (await readAll(db, scope)).map((row) => ({
       id: row.id,

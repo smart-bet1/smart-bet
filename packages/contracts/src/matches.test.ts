@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { matchGridCursor, matchGridCursorSchema, matchGridQuerySchema } from "./matches.ts";
+import {
+  matchGridCursor,
+  matchGridCursorSchema,
+  matchGridQuerySchema,
+  matchSummaryQuerySchema,
+  twinMarketsOf,
+} from "./matches.ts";
 
 const id = "0b9c6b8e-3f0a-4c1e-9d2b-7a5e1f2c3d4e";
 
@@ -96,5 +102,49 @@ describe("matchGridCursor", () => {
     ).toBe(true);
     const other = matchGridQuerySchema.safeParse({ cursor, asOf: "2025-04-01T00:00:01Z" });
     expect(other.error?.issues.map((issue) => issue.path[0])).toEqual(["asOf"]);
+  });
+});
+
+describe.each([
+  ["matchGridQuerySchema", matchGridQuerySchema],
+  ["matchSummaryQuerySchema", matchSummaryQuerySchema],
+] as const)("a twins search in %s", (_, schema) => {
+  const oneXTwo = { home: "2,1", draw: "3.4", away: "3.2" };
+
+  it("compares 1X2 when it names no markets", () => {
+    const query = schema.parse({ mode: "twins", ...oneXTwo });
+    expect(query).toMatchObject({ mode: "twins", home: "2.1" });
+    expect(twinMarketsOf(query)).toEqual(["home", "draw", "away"]);
+  });
+
+  it("takes the markets it names, comma-separated", () => {
+    const query = schema.parse({
+      mode: "twins",
+      markets: "over2_5, home",
+      home: "2.1",
+      over2_5: "1.9",
+    });
+    expect(twinMarketsOf(query)).toEqual(["over2_5", "home"]);
+  });
+
+  it("is no twins search without mode=twins", () => {
+    expect(twinMarketsOf(schema.parse({ home: "2.1" }))).toBeUndefined();
+    expect(twinMarketsOf(schema.parse({ mode: "corridor", home: "2.1" }))).toBeUndefined();
+  });
+
+  it.each([
+    [{ mode: "twins", home: "2.1", draw: "3.4" }, ["away"]],
+    [{ mode: "twins" }, ["home", "draw", "away"]],
+    [{ mode: "twins", ...oneXTwo, over2_5: "1.9" }, ["over2_5"]],
+    [{ mode: "twins", markets: "home", ...oneXTwo }, ["draw", "away"]],
+    [{ markets: "home", home: "2.1" }, ["markets"]],
+    [{ mode: "twins", markets: "home,home", home: "2.1" }, ["markets"]],
+    [{ mode: "twins", markets: "", home: "2.1" }, ["markets"]],
+    [{ mode: "twins", markets: "winner", home: "2.1" }, ["markets"]],
+    [{ mode: "exact", ...oneXTwo }, ["mode"]],
+  ])("refuses %j, naming %j", (input, fields) => {
+    const result = schema.safeParse(input);
+    expect(result.success).toBe(false);
+    expect(new Set(result.error?.issues.map((issue) => issue.path[0]))).toEqual(new Set(fields));
   });
 });

@@ -189,5 +189,5 @@ export function createTestApp({
   });
   const isReady = createReadinessProbe(async () => db.$queryRaw`SELECT 1`);
   const app = createApp({ flags, log, isReady, access, entitlements, feedback, matchGrid });
-  return { app, db, access, entitlements, mails };
+  return { app, db, access, entitlements, matchGrid, mails };
 }
