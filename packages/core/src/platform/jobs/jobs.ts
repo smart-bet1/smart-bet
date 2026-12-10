@@ -14,11 +14,35 @@ export function createBoss(databaseUrl: string, log: Logger): PgBoss {
  */
 export type JobDefinition<T extends object> = {
   readonly name: string;
+  /**
+   * "data": the job brings data in or keeps it current, so the admin data health screen shows
+   * its state. Unset for every other job.
+   */
+  readonly kind?: "data";
   /** Type-only marker; never set at runtime. */
   readonly payload?: T;
 };
 
-export const defineJob = <T extends object>(name: string): JobDefinition<T> => ({ name });
+export const defineJob = <T extends object>(
+  name: string,
+  options: { kind?: "data" } = {},
+): JobDefinition<T> => (options.kind ? { name, kind: options.kind } : { name });
+
+/** Whether a value is a job definition marked as a data job. */
+export const isDataJob = (value: unknown): value is JobDefinition<object> =>
+  typeof value === "object" &&
+  value !== null &&
+  "kind" in value &&
+  value.kind === "data" &&
+  "name" in value &&
+  typeof value.name === "string";
+
+/**
+ * The data jobs among a module surface's exports, e.g. `dataJobsIn(await import("@smart-bet/core"))`:
+ * a job a module defines with `kind: "data"` and exports appears without being listed anywhere.
+ */
+export const dataJobsIn = (exports: Readonly<Record<string, unknown>>): JobDefinition<object>[] =>
+  Object.values(exports).filter(isDataJob);
 
 /**
  * What a job stores in pg-boss: the payload, plus the ID of the request that caused it, so the

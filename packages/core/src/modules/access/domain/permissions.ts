@@ -31,6 +31,8 @@ export const permissions = [
   "audit.read",
   /** Use the admin app at all; each admin route still checks its own permission. */
   "admin.access",
+  /** Read the state of data jobs, table counts and the import log (admin data health screen). */
+  "data.health",
 ] as const;
 export type Permission = (typeof permissions)[number];
 
@@ -49,6 +51,7 @@ const granted: Readonly<Record<Role, readonly Permission[]>> = {
     "feedback.manage",
     "audit.read",
     "admin.access",
+    "data.health",
   ],
 };
 

@@ -1,14 +1,18 @@
-import type { Feature } from "@smart-bet/contracts";
+import { DATA_HEALTH_REFUSALS_LIMIT, type Feature } from "@smart-bet/contracts";
 import type { MiddlewareHandler } from "hono";
 import type { Db } from "../../platform/db/index.ts";
 import { type Flags, requireFlag } from "../../platform/flags/index.ts";
+import { createJobStatusReader, type JobDefinition } from "../../platform/jobs/index.ts";
 import type { Logger } from "../../platform/logger/index.ts";
 import type { Permission } from "../access/index.ts";
+import { readDataHealth } from "./application/data-health.ts";
 import { importCollectedOdds } from "./application/import-collected-odds.ts";
 import { searchMatches, summarizeMatches } from "./application/match-grid.ts";
+import { createDataHealthRoutes } from "./http/data-health-routes.ts";
 import { createMatchRoutes } from "./http/routes.ts";
 import { createOddsCollectorReader } from "./infrastructure/odds-collector/reader.ts";
 import { createCollectedOddsStore } from "./infrastructure/odds-collector/store.ts";
+import { createPrismaDataHealth } from "./infrastructure/prisma-data-health.ts";
 import { createPrismaFixtureRecords } from "./infrastructure/prisma-fixture-records.ts";
 import { createPrismaMatchGrid } from "./infrastructure/prisma-match-grid.ts";
 
@@ -101,3 +105,45 @@ export type MatchGrid = ReturnType<typeof createMatchGrid>;
 
 /** The match grid routes' type, for the typed Hono client in web: `hc<MatchGridClient>(apiUrl)`. */
 export type MatchGridClient = MatchGrid["routes"];
+
+export type DataHealthDeps = {
+  db: Db;
+  flags: Flags;
+  /** From the access module. */
+  requirePermission: (permission: Permission) => MiddlewareHandler;
+  /** Every job marked as a data job (`dataJobsIn` from platform/jobs), in the order shown. */
+  dataJobs: readonly JobDefinition<object>[];
+  /** From configuration: imported data older than this is stale. */
+  staleAfterSeconds: number;
+  now?: () => Date;
+};
+
+/** The admin data health screen's API: data jobs, table counts and the import log. */
+export function createDataHealth({
+  db,
+  flags,
+  requirePermission,
+  dataJobs,
+  staleAfterSeconds,
+  now = () => new Date(),
+}: DataHealthDeps) {
+  const reader = createJobStatusReader(db);
+  const names = dataJobs.map((job) => job.name);
+  const deps = {
+    store: createPrismaDataHealth(db),
+    jobs: { read: (at: Date) => reader.read(names, at) },
+    staleAfterSeconds,
+    refusalsLimit: DATA_HEALTH_REFUSALS_LIMIT,
+  };
+  const routes = createDataHealthRoutes({
+    flagGate: requireFlag(flags, "accounts"),
+    requirePermission,
+    read: () => readDataHealth(deps, now()),
+  });
+  return { routes };
+}
+
+export type DataHealthApi = ReturnType<typeof createDataHealth>;
+
+/** The data health route's type, for the typed Hono client in admin. */
+export type DataHealthClient = DataHealthApi["routes"];

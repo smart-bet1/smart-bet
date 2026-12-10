@@ -1,10 +1,18 @@
 import { strictEqual } from "node:assert";
 import { randomUUID } from "node:crypto";
 import { FORWARDED_CLIENT_IP_HEADER, flags as flagList } from "@smart-bet/contracts";
-import { createAccess, createEntitlements, createFeedback, createMatchGrid } from "@smart-bet/core";
+import * as core from "@smart-bet/core";
+import {
+  createAccess,
+  createDataHealth,
+  createEntitlements,
+  createFeedback,
+  createMatchGrid,
+} from "@smart-bet/core";
 import type { AuthConfig } from "@smart-bet/core/platform/config";
 import { createDb } from "@smart-bet/core/platform/db";
 import { createFlags } from "@smart-bet/core/platform/flags";
+import { dataJobsIn } from "@smart-bet/core/platform/jobs";
 import { createLogger, type Logger } from "@smart-bet/core/platform/logger";
 import type { Mail } from "@smart-bet/core/platform/mail";
 import { createApp } from "./app.ts";
@@ -49,6 +57,7 @@ const ipNamespaces = {
   feedback: "172.20.",
   users: "172.21.",
   matches: "172.22.",
+  dataHealth: "172.23.",
 };
 
 type Call = {
@@ -142,6 +151,9 @@ type Options = {
   log?: Logger;
 };
 
+/** How old imported data may be before the test app calls it stale: 3 hours. */
+export const STALE_AFTER_SECONDS = 10_800;
+
 /** The small-sample threshold the test app returns with every page. */
 export const SMALL_SAMPLE_THRESHOLD = 10;
 
@@ -187,7 +199,24 @@ export function createTestApp({
     smallSampleThreshold: SMALL_SAMPLE_THRESHOLD,
     now,
   });
+  const dataHealth = createDataHealth({
+    db,
+    flags,
+    requirePermission: access.requirePermission,
+    dataJobs: dataJobsIn(core),
+    staleAfterSeconds: STALE_AFTER_SECONDS,
+    now,
+  });
   const isReady = createReadinessProbe(async () => db.$queryRaw`SELECT 1`);
-  const app = createApp({ flags, log, isReady, access, entitlements, feedback, matchGrid });
+  const app = createApp({
+    flags,
+    log,
+    isReady,
+    access,
+    entitlements,
+    feedback,
+    matchGrid,
+    dataHealth,
+  });
   return { app, db, access, entitlements, mails };
 }

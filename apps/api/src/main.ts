@@ -1,10 +1,18 @@
 import { promisify } from "node:util";
 import { serve } from "@hono/node-server";
 import { flags as flagList } from "@smart-bet/contracts";
-import { createAccess, createEntitlements, createFeedback, createMatchGrid } from "@smart-bet/core";
+import * as core from "@smart-bet/core";
+import {
+  createAccess,
+  createDataHealth,
+  createEntitlements,
+  createFeedback,
+  createMatchGrid,
+} from "@smart-bet/core";
 import { loadAccessConfigOrExit, loadConfigOrExit } from "@smart-bet/core/platform/config";
 import { createDb, createProbeDb } from "@smart-bet/core/platform/db";
 import { createFlags } from "@smart-bet/core/platform/flags";
+import { dataJobsIn } from "@smart-bet/core/platform/jobs";
 import { createLogger } from "@smart-bet/core/platform/logger";
 import { createMailer } from "@smart-bet/core/platform/mail";
 import { gracefulShutdown } from "@smart-bet/core/platform/shutdown";
@@ -41,9 +49,26 @@ const matchGrid = createMatchGrid({
   requireEntitlement: entitlements.requireEntitlement,
   smallSampleThreshold: config.smallSampleThreshold,
 });
+const dataHealth = createDataHealth({
+  db,
+  flags,
+  requirePermission: access.requirePermission,
+  // Every job a module exports with kind "data", so a new one shows without being listed here.
+  dataJobs: dataJobsIn(core),
+  staleAfterSeconds: config.dataStaleAfterSeconds,
+});
 const probeDb = createProbeDb(config.databaseUrl);
 const isReady = createReadinessProbe(async () => probeDb.$queryRaw`SELECT 1`);
-const app = createApp({ flags, log, isReady, access, entitlements, feedback, matchGrid });
+const app = createApp({
+  flags,
+  log,
+  isReady,
+  access,
+  entitlements,
+  feedback,
+  matchGrid,
+  dataHealth,
+});
 
 const lifecycle = createApiLifecycle(
   app.fetch,

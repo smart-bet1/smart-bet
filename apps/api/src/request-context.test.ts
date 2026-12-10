@@ -21,6 +21,7 @@ function setup() {
     entitlements: noAccess,
     feedback: noAccess,
     matchGrid: noAccess,
+    dataHealth: noAccess,
   });
   return { app, records: api.records };
 }

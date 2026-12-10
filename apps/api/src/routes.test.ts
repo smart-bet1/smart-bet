@@ -64,6 +64,7 @@ describe("route policies", () => {
     ["GET", "/api/admin/feedback", "feedback.read"],
     ["GET", "/api/admin/feedback/:id", "feedback.read"],
     ["POST", "/api/admin/feedback/:id/status", "feedback.manage"],
+    ["GET", "/api/admin/data-health", "data.health"],
     ["GET", "/api/matches", "data.read"],
     ["GET", "/api/matches/summary", "data.read"],
   ])("%s %s needs %s", (method, path, permission) => {
