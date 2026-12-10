@@ -7,10 +7,10 @@ import type { BazaSearch } from "./view.ts";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 
-const render = (search: BazaSearch) =>
+const render = (search: BazaSearch, droppedFromLink: string[] = []) =>
   renderToStaticMarkup(
     <NextIntlClientProvider locale="ru" messages={messages} timeZone="UTC">
-      <ModeSwitch search={search} />
+      <ModeSwitch search={search} droppedFromLink={droppedFromLink} />
     </NextIntlClientProvider>,
   );
 
@@ -38,5 +38,13 @@ describe("the mode switch", () => {
     const html = render({ mode: "twins", markets: "draw,over2_5", draw: "3", over2_5: "2" });
     expect(html).toContain(mode.twinsHint.replace("{markets}", "X, ТБ 2.5"));
     expect(html).toContain(mode.custom.replace("{markets}", "X, ТБ 2.5"));
+  });
+
+  it("names the typed values another markets choice drops, and those a pasted link lost", () => {
+    const html = render({ mode: "twins", home: "2.1", draw: "3" }, ["over2_5"]);
+    expect(html).toContain(mode.marketsWillDrop.replace("{columns}", "П1, X"));
+    expect(html).toContain(
+      mode.linkDropped.replace("{columns}", "ТБ 2.5").replace("{markets}", "П1, X, П2"),
+    );
   });
 });

@@ -6,6 +6,7 @@ import {
   bazaSearchFrom,
   chartOutcomeOf,
   droppedBySwitchOf,
+  droppedFromLinkOf,
   equityPointsOf,
   gridFiltersOf,
   missingTwinValuesOf,
@@ -465,11 +466,14 @@ describe("the twins mode", () => {
     );
   });
 
-  it("saves the corridor's filters only, never the mode or markets", () => {
-    expect(savedFilterStateOf({ ...twins, markets: "home,draw,away" }, "UTC").filters).toEqual({
-      home: "2.1",
-      draw: "3,4",
-      away: "3.2",
-    });
+  it("names the odds a pasted twins link carried outside its markets", () => {
+    expect(droppedFromLinkOf({ ...twins, over2_5: "1.9", bttsNo: "2" })).toEqual([
+      "over2_5",
+      "bttsNo",
+    ]);
+    expect(droppedFromLinkOf({ mode: "twins", markets: "home", home: "2", draw: "3" })).toEqual([
+      "draw",
+    ]);
+    expect(droppedFromLinkOf({ home: "2", over2_5: "1.9" })).toEqual([]);
   });
 });

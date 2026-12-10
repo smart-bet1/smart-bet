@@ -138,9 +138,17 @@ describe("the База page", () => {
     searchMatches.mockResolvedValue({ ok: true, page: { asOf, rows: [] } });
     const twins = { mode: "twins", markets: "home", home: "2.1" };
     await render(twins);
-    expect(ModeSwitch).toHaveBeenCalledWith({ search: twins }, undefined);
+    expect(ModeSwitch).toHaveBeenCalledWith({ search: twins, droppedFromLink: [] }, undefined);
     expect(summarizeMatches).toHaveBeenCalledWith({ ...twins, asOf }, expect.anything());
     expect(SaveFilter).toHaveBeenCalledWith({ search: twins, twins: true }, undefined);
+  });
+
+  it("tells the mode switch which odds a twins link carried outside its markets", async () => {
+    await render({ mode: "twins", markets: "home", home: "2.1", draw: "3" });
+    expect(ModeSwitch).toHaveBeenCalledWith(
+      { search: { mode: "twins", markets: "home", home: "2.1" }, droppedFromLink: ["draw"] },
+      undefined,
+    );
   });
 
   it("asks for no summary while a twins search misses a market's value", async () => {

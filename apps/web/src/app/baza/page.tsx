@@ -11,6 +11,7 @@ import { SaveFilter } from "../../features/baza/save-filter.tsx";
 import {
   bazaHref,
   bazaSearchFrom,
+  droppedFromLinkOf,
   filtersOf,
   missingTwinValuesOf,
   modeOf,
@@ -29,7 +30,8 @@ export default async function BazaPage({ searchParams }: PageProps<"/baza">) {
   await requireWebFlag("matchGrid");
   await requireWebFlag("accounts");
   await requireActiveAccount();
-  const search = bazaSearchFrom(await searchParams);
+  const params = await searchParams;
+  const search = bazaSearchFrom(params);
   const { apiUrl, clientIp } = webConfig();
   // Kickoffs are shown, and the date filter's days read, in the browser's zone; UTC until the
   // browser has told it (TimeZoneCookie), or without JS.
@@ -60,7 +62,7 @@ export default async function BazaPage({ searchParams }: PageProps<"/baza">) {
           twins={modeOf(search) === "twins"}
         />
       )}
-      <ModeSwitch search={search} />
+      <ModeSwitch search={search} droppedFromLink={droppedFromLinkOf(params)} />
       {summary && <BazaSummary result={summary} search={search} timeZone={timeZone} />}
       <BazaScreen result={result} search={search} timeZone={timeZone} />
       <TimeZoneCookie />

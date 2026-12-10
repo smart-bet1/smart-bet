@@ -3,7 +3,7 @@
 import { SAVED_FILTER_NAME_MAX_LENGTH } from "@smart-bet/contracts";
 import { Button, Field, FormMessage } from "@smart-bet/ui";
 import { useTranslations } from "next-intl";
-import { type FormEvent, useState, useTransition } from "react";
+import { type FormEvent, useId, useState, useTransition } from "react";
 import { saveBazaFilter } from "./actions.ts";
 import type { SaveResult } from "./api.ts";
 import type { BazaSearch } from "./view.ts";
@@ -16,6 +16,7 @@ export function SaveFilter({ search, twins = false }: { search: BazaSearch; twin
   const t = useTranslations("Baza.save");
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<{ answer: SaveResult; name: string } | null>(null);
+  const twinsHintId = useId();
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -39,14 +40,14 @@ export function SaveFilter({ search, twins = false }: { search: BazaSearch; twin
           maxLength={SAVED_FILTER_NAME_MAX_LENGTH}
           autoComplete="off"
           disabled={twins}
-          aria-describedby={twins ? "savedFilterTwins" : undefined}
+          aria-describedby={twins ? twinsHintId : undefined}
         />
         <Button type="submit" variant="outline" disabled={pending || twins}>
           {t("submit")}
         </Button>
       </div>
       {twins && (
-        <p id="savedFilterTwins" className="text-muted-foreground text-sm">
+        <p id={twinsHintId} className="text-muted-foreground text-sm">
           {t("twinsHint")}
         </p>
       )}

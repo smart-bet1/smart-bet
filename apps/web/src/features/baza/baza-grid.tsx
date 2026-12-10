@@ -17,7 +17,7 @@ import {
 } from "@smart-bet/ui";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import { useDataGridLabels } from "../../components/use-data-grid-labels.ts";
 import { formatDateTime, formatOdds } from "../../i18n/format.ts";
 import {
@@ -28,6 +28,7 @@ import {
   modeOf,
   nameOf,
   resultOf,
+  type SearchMode,
   twinMarketsOf,
   withFilters,
   withGridFilters,
@@ -42,6 +43,9 @@ const TYPING_DELAY_MS = 500;
 
 type Filter = (change: Parameters<typeof withFilters>[1]) => void;
 
+/** The search's mode and the markets a twins search compares. */
+type TwinsView = { mode: SearchMode; markets: readonly string[] };
+
 /** The column of the row action that searches a match's twins. */
 const TWINS_COLUMN = "twins";
 
@@ -49,18 +53,19 @@ function useColumns(
   filter: Filter,
   findTwins: (row: MatchGridRow) => void,
   timeZone: string,
-  /** The markets a twins search compares; null in corridor mode, where every column filters. */
-  twinMarkets: readonly string[] | null,
-  /** The markets the row action fills from a match's prices. */
-  actionMarkets: readonly string[],
+  twins: TwinsView,
+  /** Id of the hidden reason a row action without the prices it needs is described by. */
+  noPriceId: string,
 ): readonly DataGridColumn<MatchGridRow>[] {
   const t = useTranslations("Baza");
   // Stable while the markets' content is: the columns re-render the whole grid.
-  const twinKey = twinMarkets?.join(",") ?? null;
-  const actionKey = actionMarkets.join(",");
+  const { mode } = twins;
+  const marketsKey = twins.markets.join(",");
   return useMemo(() => {
-    const filtered = twinKey?.split(",") ?? null;
-    const filled = actionKey.split(",") as (typeof matchGridColumns)[number][];
+    const markets = marketsKey.split(",");
+    // Corridor: every odds column filters, and the row action fills 1X2.
+    const filtered = mode === "twins" ? markets : null;
+    const filled = (mode === "twins" ? markets : DEFAULT_TWIN_MARKETS) as readonly string[];
     const filterButton = (label: string, title: string, onClick: () => void) => (
       <button
         type="button"
@@ -116,16 +121,20 @@ function useColumns(
         header: t("columns.twins"),
         value: () => "",
         render: (row) => {
-          const priced = filled.every((market) => (row.odds[market] ?? null) !== null);
+          const priced = filled.every(
+            (market) => (row.odds[market as (typeof matchGridColumns)[number]] ?? null) !== null,
+          );
           const match = { home: row.home.name, away: row.away.name };
+          // Unavailable, not disabled: it stays focusable and its reason is read out.
           return (
             <Button
               variant="outline"
               size="sm"
-              disabled={!priced}
               aria-label={t("twins.action", match)}
-              title={priced ? t("twins.action", match) : t("twins.noPrice")}
-              onClick={() => findTwins(row)}
+              aria-disabled={priced ? undefined : true}
+              aria-describedby={priced ? undefined : noPriceId}
+              className={priced ? undefined : "cursor-not-allowed opacity-50"}
+              onClick={priced ? () => findTwins(row) : undefined}
             >
               {t("twins.button")}
             </Button>
@@ -152,7 +161,7 @@ function useColumns(
         }),
       ),
     ];
-  }, [t, filter, findTwins, timeZone, twinKey, actionKey]);
+  }, [t, filter, findTwins, timeZone, mode, marketsKey, noPriceId]);
 }
 
 const isSide = (value: string): value is TeamSide =>
@@ -228,14 +237,19 @@ export function BazaGrid({
   const t = useTranslations("Baza");
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  // The URL this grid last asked for: a URL change that is not it came from elsewhere.
+  const sentHref = useRef<string | null>(null);
   const go = useCallback(
-    (next: BazaSearch) => startTransition(() => router.replace(bazaHref(next), { scroll: false })),
+    (next: BazaSearch) => {
+      const href = bazaHref(next);
+      sentHref.current = href;
+      startTransition(() => router.replace(href, { scroll: false }));
+    },
     [router],
   );
 
   // The filter row is edited here and sent after a pause in typing; until then the URL lags.
   const fromUrl = useMemo(() => gridFiltersOf(search), [search]);
-  const urlKey = JSON.stringify(fromUrl);
   const [filters, setFilters] = useState<DataGridFilterValues>(fromUrl);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // What a delayed send or a click reads: the latest search and filter row, never a render's copy.
@@ -243,13 +257,19 @@ export function BazaGrid({
   useEffect(() => {
     latest.current.search = search;
   }, [search]);
-  // Back, forward or a link changed the URL: the filter row follows unless a change is waiting.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: urlKey stands for fromUrl's content.
+  // Back, forward, a mode link or the markets picker changed the URL: the filter row follows, and
+  // typing still waiting is dropped. The grid's own earlier send keeps the typing that followed it.
+  const href = bazaHref(search);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: href stands for the search.
   useEffect(() => {
-    if (timer.current !== undefined) return;
+    if (timer.current !== undefined) {
+      if (href === sentHref.current) return;
+      clearTimeout(timer.current);
+      timer.current = undefined;
+    }
     latest.current.filters = fromUrl;
     setFilters(fromUrl);
-  }, [urlKey]);
+  }, [href]);
   useEffect(() => () => clearTimeout(timer.current), []);
 
   /** Sends the filter row now, with the other filters changed as asked. */
@@ -278,13 +298,14 @@ export function BazaGrid({
     },
     [go],
   );
-  const twins = modeOf(search) === "twins";
+  const mode = modeOf(search);
+  const noPriceId = useId();
   const columns = useColumns(
     send,
     findTwins,
     timeZone,
-    twins ? twinMarketsOf(search) : null,
-    twins ? twinMarketsOf(search) : DEFAULT_TWIN_MARKETS,
+    { mode, markets: twinMarketsOf(search) },
+    noPriceId,
   );
   const labels = useDataGridLabels();
 
@@ -309,6 +330,9 @@ export function BazaGrid({
   return (
     <div className="flex flex-col gap-3" aria-busy={pending || undefined}>
       <OtherFilters rows={rows} search={search} filter={send} />
+      <span id={noPriceId} className="sr-only">
+        {t("twins.noPrice")}
+      </span>
       <DataGrid
         label={t("gridLabel")}
         columns={columns}

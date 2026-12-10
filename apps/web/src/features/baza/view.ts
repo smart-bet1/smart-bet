@@ -94,13 +94,26 @@ function withoutOtherOdds(search: BazaSearch, markets: readonly string[]): BazaS
   return next;
 }
 
-/** The columns whose odds values a switch to a twins search on these markets drops. */
-export function droppedBySwitchOf(
-  search: BazaSearch,
-  markets: readonly string[] = DEFAULT_TWIN_MARKETS,
-): MatchGridColumn[] {
+/** The columns whose odds values a switch to a twins search (1X2) drops. */
+export function droppedBySwitchOf(search: BazaSearch): MatchGridColumn[] {
   return matchGridColumns.filter(
-    (column) => search[column] !== undefined && !markets.includes(column),
+    (column) =>
+      search[column] !== undefined && !(DEFAULT_TWIN_MARKETS as readonly string[]).includes(column),
+  );
+}
+
+/**
+ * The columns whose odds a twins link carried outside its markets: `bazaSearchFrom` drops them,
+ * as the API refuses them, and the page says so.
+ */
+export function droppedFromLinkOf(
+  params: Readonly<Record<string, string | string[] | undefined>>,
+): MatchGridColumn[] {
+  const read = bazaSearchFrom(params);
+  if (modeOf(read) !== "twins") return [];
+  const raw = bazaSearchFrom({ ...params, mode: undefined });
+  return matchGridColumns.filter(
+    (column) => raw[column] !== undefined && read[column] === undefined,
   );
 }
 
@@ -189,15 +202,10 @@ export function summaryQueryOf(search: BazaSearch, timeZone: string): Record<str
 /**
  * The state a saved filter keeps for the search: the summary's filters, days as instants in the
  * user's zone, without the asOf moment, the page or the chart, so it replays as of any moment.
- * Saved filters keep corridor searches only: the mode and markets are not part of them.
+ * Saved filters keep corridor searches only; `saveFilter` refuses a twins search.
  */
 export function savedFilterStateOf(search: BazaSearch, timeZone: string): SavedFilterState {
-  const {
-    asOf: _moment,
-    mode: _mode,
-    markets: _markets,
-    ...filters
-  } = summaryQueryOf(search, timeZone);
+  const { asOf: _moment, ...filters } = summaryQueryOf(search, timeZone);
   return { version: SAVED_FILTER_STATE_VERSION, filters };
 }
 
