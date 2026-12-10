@@ -24,7 +24,6 @@ const entitlements = core.createEntitlements({
   db,
   flags,
   webOrigin: accessConfig.webOrigin,
-  adminOrigin: accessConfig.adminOrigin,
   requirePermission: access.requirePermission,
   listAccounts: access.listAccounts,
 });
@@ -32,7 +31,6 @@ const feedback = core.createFeedback({
   db,
   flags,
   webOrigin: accessConfig.webOrigin,
-  adminOrigin: accessConfig.adminOrigin,
   requirePermission: access.requirePermission,
 });
 const matchGrid = core.createMatchGrid({
@@ -62,6 +60,7 @@ const probeDb = createProbeDb(config.databaseUrl);
 const isReady = createReadinessProbe(async () => probeDb.$queryRaw`SELECT 1`);
 const app = createApp({
   flags,
+  adminOrigin: accessConfig.adminOrigin,
   log,
   isReady,
   access,

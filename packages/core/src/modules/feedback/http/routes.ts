@@ -49,8 +49,6 @@ export type FeedbackRoutesDeps = {
   flagGate: MiddlewareHandler;
   /** Refuses cookie-authenticated writes from another origin than web's, or not as JSON. */
   sameOriginJson: MiddlewareHandler;
-  /** The same for /api/admin/*, which only the admin origin may write to. */
-  adminSameOriginJson: MiddlewareHandler;
   requirePermission: (permission: Permission) => MiddlewareHandler;
   submit: (input: Parameters<typeof submitFeedback>[1]) => Promise<{ id: string }>;
   list: Tail<typeof listFeedback>;
@@ -177,7 +175,6 @@ const reportBody = (report: FeedbackReport): FeedbackReportBody => ({
 export const createFeedbackRoutes = ({
   flagGate,
   sameOriginJson,
-  adminSameOriginJson,
   requirePermission,
   submit,
   list,
@@ -191,28 +188,31 @@ export const createFeedbackRoutes = ({
     asMiddleware(sameOriginJson),
     asMiddleware(bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => c.json(tooLarge, 413) })),
   );
-  // Admin writes come only from the admin origin (docs/adr/007-admin-app.md, "Sessions"). The
-  // access module applies the same to /api/admin/*; repeated on purpose, so these routes are
-  // guarded however the app is composed.
-  for (const path of [ADMIN_PATH, `${ADMIN_PATH}/*`])
-    app.use(path, asMiddleware(flagGate), asMiddleware(adminSameOriginJson));
-  return app
+
+  const inbox = listRoute(requirePermission);
+  const report = reportRoute(requirePermission);
+  const status = statusRoute(requirePermission);
+  const adminGates = createOpenApiRoutes();
+  for (const route of [inbox, report, status])
+    adminGates.use(route.getRoutingPath(), asMiddleware(flagGate));
+
+  const routes = app
     .openapi(feedbackRoute(requirePermission), async (c) => {
       const { id } = await submit({ authorId: c.get("user").id, request: c.req.valid("json") });
       return c.json({ id }, 201);
     })
-    .openapi(listRoute(requirePermission), async (c) => {
+    .openapi(inbox, async (c) => {
       const { cursor, limit = FEEDBACK_PAGE_DEFAULT, ...filter } = c.req.valid("query");
       const { reports, more } = await list({ filter, cursor, limit });
       const rows = reports.map(reportBody);
       const last = rows.at(-1);
       return c.json({ reports: rows, nextCursor: more && last ? feedbackCursor(last) : null }, 200);
     })
-    .openapi(reportRoute(requirePermission), async (c) => {
+    .openapi(report, async (c) => {
       const report = await get(c.req.valid("param").id);
       return report ? c.json(reportBody(report), 200) : c.json(notFound, 404);
     })
-    .openapi(statusRoute(requirePermission), async (c) => {
+    .openapi(status, async (c) => {
       try {
         const { from, status } = c.req.valid("json");
         const changed = await changeStatus({
@@ -226,4 +226,5 @@ export const createFeedbackRoutes = ({
         return refusalResponse(c, error, statusRefusal);
       }
     });
+  return { routes, adminGates };
 };

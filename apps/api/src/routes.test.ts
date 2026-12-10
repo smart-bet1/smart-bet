@@ -1,8 +1,10 @@
 import { createRoute } from "@hono/zod-openapi";
 import {
+  asMiddleware,
   isMiddleware,
   needsEntitlement,
   noEntitlement,
+  publicRoute,
   type RoutePolicy,
   routeEntitlement,
   routePolicy,
@@ -21,11 +23,14 @@ import { createTestApp } from "./test-access.ts";
 
 type Routes = Hono["routes"];
 
+const isUse = ({ method, handler }: Routes[number]) => method === "ALL" && isMiddleware(handler);
+
 /** Problems found in the route table, as "METHOD path: problem". */
 function undeclared(routes: Routes): string[] {
   const byRoute = new Map<string, unknown[]>();
-  for (const { method, path, handler } of routes) {
-    if (method === "ALL" && isMiddleware(handler)) continue;
+  for (const route of routes) {
+    if (isUse(route)) continue;
+    const { method, path, handler } = route;
     const key = `${method} ${path}`;
     byRoute.set(key, [...(byRoute.get(key) ?? []), handler]);
   }
@@ -44,6 +49,106 @@ function undeclared(routes: Routes): string[] {
 
 const policyOf = (routes: Routes) =>
   routes.map((route) => routePolicy(route.handler)).filter((p): p is RoutePolicy => !!p);
+
+type ModuleRoutes = {
+  routes: { routes: Routes };
+  adminGates?: { routes: Routes };
+};
+
+// These legacy namespaces are intentionally scoped to their owning modules; admin gates
+// instead name each owned route and leave the shared prefix to the composition root.
+const legacyScopes: Readonly<Record<string, readonly string[]>> = {
+  access: ["/api/auth/*"],
+  entitlements: ["/api/me/*"],
+  savedFilters: ["/api/saved-filters/*"],
+};
+
+function moduleMiddlewareProblems(
+  { routes: { routes }, adminGates }: ModuleRoutes,
+  allowedScopes: readonly string[] = [],
+): string[] {
+  const ownedPaths = new Set(routes.filter((route) => !isUse(route)).map(({ path }) => path));
+  const supportedScopes = allowedScopes.filter((scope) =>
+    [...ownedPaths].some((path) => path.startsWith(scope.slice(0, -1))),
+  );
+  const outside = (table: Routes, scopes: readonly string[] = []) => [
+    ...new Set(
+      table
+        .filter(isUse)
+        .map(({ path }) => path)
+        .filter((path) => (path.includes("*") ? !scopes.includes(path) : !ownedPaths.has(path))),
+    ),
+  ];
+  const gates = adminGates?.routes ?? [];
+  // This sub-app is mounted before the origin guard and must not contain endpoints.
+  const misplaced = new Set(
+    gates.filter((route) => !isUse(route)).map(({ method, path }) => `${method} ${path}`),
+  );
+  return [
+    ...outside(routes, supportedScopes).map((path) => `routes: ${path}`),
+    ...outside(gates).map((path) => `adminGates: ${path}`),
+    ...[...misplaced].map((route) => `adminGates: ${route} is not middleware`),
+  ];
+}
+
+describe("module middleware scope", () => {
+  it("registers middleware only on the paths owned by each API module", () => {
+    const { modules } = createTestApp({ databaseUrl: "postgres://none@localhost:1/none" });
+
+    for (const [name, module] of Object.entries(modules)) {
+      expect(moduleMiddlewareProblems(module, legacyScopes[name]), name).toEqual([]);
+    }
+  });
+
+  const gate = () => asMiddleware((_c, next) => next());
+  const itemPath = "/api/admin/feedback/:id";
+
+  it("accepts an owned route pattern in both the module routes and its separate gates", () => {
+    const routes = new Hono().use(itemPath, gate()).get(itemPath, (c) => c.text("ok"));
+    const adminGates = new Hono().use(itemPath, gate());
+    expect(moduleMiddlewareProblems({ routes, adminGates })).toEqual([]);
+  });
+
+  it("rejects an endpoint with a declared policy in the middleware-only admin gates", () => {
+    const routes = new Hono().get(itemPath, (c) => c.text("ok"));
+    const adminGates = new Hono().post(itemPath, publicRoute(), (c) => c.text("ok"));
+    expect(moduleMiddlewareProblems({ routes, adminGates })).toEqual([
+      `adminGates: POST ${itemPath} is not middleware`,
+    ]);
+  });
+
+  it.each([
+    ["/api/auth/*", "/api/auth/*"],
+    ["/api/me/*", "/api/me/entitlements"],
+    ["/api/saved-filters/*", "/api/saved-filters/:id"],
+  ])("accepts legacy scope %s with an owned route %s", (scope, path) => {
+    const routes = new Hono().use(scope, gate()).get(path, (c) => c.text("ok"));
+    expect(moduleMiddlewareProblems({ routes }, [scope])).toEqual([]);
+  });
+
+  it("does not treat an actual ALL route as use()", () => {
+    const routes = new Hono().all("/api/auth/*", publicRoute(), (c) => c.text("ok"));
+    expect(moduleMiddlewareProblems({ routes })).toEqual([]);
+  });
+
+  it.each(["/api/admin/users", "/api/admin/*", "/*", "/api/other/*"])(
+    "rejects out-of-scope middleware on %s in either app",
+    (path) => {
+      const routes = new Hono().use(path, gate()).get(itemPath, (c) => c.text("ok"));
+      const adminGates = new Hono().use(path, gate());
+      expect(moduleMiddlewareProblems({ routes, adminGates })).toEqual([
+        `routes: ${path}`,
+        `adminGates: ${path}`,
+      ]);
+    },
+  );
+
+  it("does not let middleware establish ownership of a legacy scope", () => {
+    const scope = "/api/me/*";
+    const routes = new Hono().use(scope, gate()).get(itemPath, (c) => c.text("ok"));
+    expect(moduleMiddlewareProblems({ routes }, [scope])).toEqual([`routes: ${scope}`]);
+  });
+});
 
 describe("route policies", () => {
   it("every api route declares exactly one permission or public, first", () => {

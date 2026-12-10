@@ -185,7 +185,6 @@ export function createTestApp({
     db,
     flags,
     webOrigin: WEB_ORIGIN,
-    adminOrigin: ADMIN_ORIGIN,
     requirePermission: access.requirePermission,
     listAccounts: access.listAccounts,
     now,
@@ -194,7 +193,6 @@ export function createTestApp({
     db,
     flags,
     webOrigin: WEB_ORIGIN,
-    adminOrigin: ADMIN_ORIGIN,
     requirePermission: access.requirePermission,
   });
   const matchGrid = core.createMatchGrid({
@@ -222,16 +220,7 @@ export function createTestApp({
     savedFilterLimit: SAVED_FILTER_LIMIT,
   });
   const isReady = createReadinessProbe(async () => db.$queryRaw`SELECT 1`);
-  const app = createApp({
-    flags,
-    log,
-    isReady,
-    access,
-    entitlements,
-    feedback,
-    matchGrid,
-    dataHealth,
-    savedFilters,
-  });
-  return { app, db, access, entitlements, matchGrid, mails };
+  const modules = { access, entitlements, feedback, matchGrid, dataHealth, savedFilters };
+  const app = createApp({ flags, adminOrigin: ADMIN_ORIGIN, log, isReady, ...modules });
+  return { app, db, access, entitlements, matchGrid, mails, modules };
 }

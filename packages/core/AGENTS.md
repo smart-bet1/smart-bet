@@ -67,10 +67,11 @@ point to the ADRs rather than restate them.
    `noEntitlement()`; admin-only and public routes declare none (ADR-006).
    `apps/api/src/routes.test.ts` fails on a route that leaves out a required one.
 4. A route behind a feature flag gets the flag gate from `platform/flags` in the module's
-   `http/` (ADR-004 section 3). A cookie-authenticated write gets `sameOriginJson` for its
-   origin: web's, or admin's for `/api/admin/*`. Attach both with
-   `app.use(path, asMiddleware(...))` (`asMiddleware` from access), as the feedback routes do;
-   only the permission and the entitlement go in `createRoute({ middleware })`.
+   `http/` (ADR-004 section 3). Use `app.use(path, asMiddleware(...))` only on paths the
+   module owns. Admin write flags go in the module's `adminGates` sub-app, mounted before
+   the shared `/api/admin/*` origin check in `apps/api/src/app.ts`. Other cookie-authenticated
+   writes attach `sameOriginJson` for the web origin locally, as feedback submission does.
+   Only the permission and the entitlement go in `createRoute({ middleware })`.
 5. The handler calls one use case and maps application `Refusal`s with `onRefusal` and
    `refusalResponse` from `platform/http`; `errorResponse` declares the response in the route.
    No rules or queries in the handler.

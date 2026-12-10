@@ -41,8 +41,6 @@ export type EntitlementsDeps = {
   listAccounts: Access["listAccounts"];
   /** The only origin allowed to send cookie-authenticated writes, outside /api/admin/*. */
   webOrigin: string;
-  /** The only origin allowed to send cookie-authenticated writes to /api/admin/*. */
-  adminOrigin: string;
   now?: Clock;
 };
 
@@ -52,7 +50,6 @@ export function createEntitlements({
   requirePermission,
   listAccounts,
   webOrigin,
-  adminOrigin,
   now = () => new Date(),
 }: EntitlementsDeps) {
   const deps = { store: createPrismaEntitlementStore(db), now };
@@ -61,10 +58,9 @@ export function createEntitlements({
     checkEntitlement(deps, user, feature),
   );
 
-  const routes = createEntitlementRoutes({
+  const { routes, adminGates } = createEntitlementRoutes({
     flagGate: requireFlag(flags, "accounts"),
     sameOriginJson: sameOriginJson(webOrigin),
-    adminSameOriginJson: sameOriginJson(adminOrigin),
     requirePermission,
     entitlementsOf: (user) => entitlementsOf(deps, user),
     listUsers: (page) => listUsers({ listAccounts, now }, page),
@@ -79,7 +75,7 @@ export function createEntitlements({
   const changeUserAccess = (input: { email: string; change: ChangeAccessInput["change"] }) =>
     changeAccess(deps, { ...input, actorId: null });
 
-  return { routes, requireEntitlement, changeAccess: changeUserAccess };
+  return { routes, adminGates, requireEntitlement, changeAccess: changeUserAccess };
 }
 
 export type Entitlements = ReturnType<typeof createEntitlements>;

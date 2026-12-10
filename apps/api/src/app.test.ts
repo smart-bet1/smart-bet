@@ -5,6 +5,7 @@ import { createLogger } from "@smart-bet/core/platform/logger";
 import { describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.ts";
 import { createReadinessProbe } from "./readiness.ts";
+import { ADMIN_ORIGIN, createTestApp, WEB_ORIGIN } from "./test-access.ts";
 
 const list = {
   newBacktestEngine: { webVisible: true, removeWith: "https://linear.app/smart-bet/issue/SMA-0" },
@@ -14,6 +15,7 @@ const list = {
 const setup = (query: () => Promise<unknown> = async () => {}) =>
   createApp({
     flags: createFlags(list, { newBacktestEngine: true, newProvider: true }),
+    adminOrigin: ADMIN_ORIGIN,
     log: createLogger({ service: "api", level: "silent" }),
     isReady: createReadinessProbe(query),
     access: { routes: createOpenApiRoutes() },
@@ -33,6 +35,51 @@ describe("GET /health", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ status: "ok" });
     expect(query).not.toHaveBeenCalled();
+  });
+});
+
+describe("admin origin policy", () => {
+  // These requests terminate without querying the database.
+  const databaseUrl = "postgres://none@localhost:1/none";
+
+  it.each([
+    "/api/admin/invites",
+    "/api/admin/users/test/access",
+    "/api/admin/feedback/test/status",
+  ])("returns 404 before checking origin for disabled POST %s", async (path) => {
+    const { app } = createTestApp({ databaseUrl, accounts: false });
+    const res = await app.request(path, { method: "POST" });
+
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ code: "NOT_FOUND", message: "Not found" });
+  });
+
+  it("checks independent admin writes without inheriting the access flag, and leaves reads alone", async () => {
+    const { modules } = createTestApp({ databaseUrl, accounts: false });
+    const path = "/api/admin/independent";
+    const routes = createOpenApiRoutes();
+    routes.get(path, (c) => c.text("read"));
+    routes.post(path, (c) => c.text("write"));
+    const app = createApp({
+      flags: createFlags(list, {}),
+      adminOrigin: ADMIN_ORIGIN,
+      log: createLogger({ service: "api", level: "silent" }),
+      isReady: async () => true,
+      ...modules,
+      dataHealth: { routes },
+    });
+    const post = (headers: Record<string, string>) =>
+      app.request(path, { method: "POST", headers });
+
+    expect((await app.request(path)).status).toBe(200);
+    expect((await post({ "content-type": "application/json" })).status).toBe(403);
+    expect((await post({ origin: WEB_ORIGIN, "content-type": "application/json" })).status).toBe(
+      403,
+    );
+    expect((await post({ origin: ADMIN_ORIGIN, "content-type": "text/plain" })).status).toBe(415);
+    const accepted = await post({ origin: ADMIN_ORIGIN, "content-type": "application/json" });
+    expect(accepted.status).toBe(200);
+    expect(await accepted.text()).toBe("write");
   });
 });
 
