@@ -12,7 +12,8 @@ point to the ADRs rather than restate them.
   packages/core/src/<path>` for one area's unit tests.
 - `pnpm boundaries`: dependency-cruiser checks the layering below.
 - `pnpm db:up`, then `pnpm test:integration`: behaviour against PostgreSQL. Module tests live in
-  `apps/api/src/*.int.test.ts`, next to the routes they call; platform tests next to their code.
+  `apps/api/src/*.int.test.ts`, next to the routes they call, or next to the store for a module
+  without routes; platform tests next to their code.
 - `pnpm db:migrate:new <name>` (needs `pnpm db:up`) creates a migration from
   `prisma/schema.prisma` without applying it; `pnpm db:migrate` applies pending ones.
   `src/generated/` is Prisma's output: never edit it.
@@ -50,8 +51,8 @@ point to the ADRs rather than restate them.
 3. Use another module only through its `index.ts`, and take what it gives as a dependency of
    `createX` (e.g. `requirePermission` from access).
 4. Export `createX` and its types from `src/index.ts`.
-5. Wire it in `apps/api/src/main.ts`, `createApp`'s `AppDeps` (`apps/api/src/app.ts`) and
-   `createTestApp` (`apps/api/src/test-access.ts`).
+5. When the module has routes, wire it in `apps/api/src/main.ts`, `createApp`'s `AppDeps`
+   (`apps/api/src/app.ts`) and `createTestApp` (`apps/api/src/test-access.ts`).
 6. Run `pnpm check` (it includes `pnpm boundaries`) and `pnpm test:integration`.
 
 ### Add an endpoint
@@ -81,6 +82,15 @@ point to the ADRs rather than restate them.
    the route has — 403 for a role without the permission (every admin route answers 403 to
    `user`), 403 `ACCESS_EXPIRED` after the access date when it needs an entitlement, 404 while its
    flag is off, 403 for a write from the other origin.
+
+### Write fixtures data
+
+1. Price and result rows are insert-only, and the database sets their `available_at` from the
+   fixture's kickoff; do not pass or compute it.
+2. Each such write locks its fixture row (`FOR SHARE`, in a trigger), and a kickoff change locks it
+   `FOR UPDATE`. A transaction that touches several fixtures first locks them in id order
+   (`SELECT … FROM fixture WHERE id IN (…) ORDER BY id FOR UPDATE`), or writes one fixture per
+   transaction, so two writers cannot deadlock.
 
 ### Add a migration
 
@@ -149,6 +159,9 @@ Format and upkeep: root `AGENTS.md`, "Library Rules".
   with the write, and a lock it takes cannot wait on the writer's own transaction.
 - Better Auth 1.7 paths: log request paths through `loggablePath` (apps/api), not `c.req.path`
   raw — `GET /reset-password/:token` carries a live token in the path.
+- @prisma/adapter-pg 7: pass `options: "-c TimeZone=UTC"` to `PrismaPg` (`platform/db`), not
+  rely on the server's TimeZone — the adapter sends Dates without an offset, so a non-UTC session
+  shifts every timestamp written and compared.
 - Prisma 7.10 partial index: write `@@index([...], where: raw("…"))` with
   `previewFeatures = ["partialIndexes"]` in the generator, not hand-edited migration SQL — the
   next `db:migrate:new` would see the hand-written index as drift and drop it.

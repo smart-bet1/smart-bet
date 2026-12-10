@@ -7,7 +7,8 @@
 Amends [ADR-002](002-technology-stack.md):
 
 - "Decision" and "Enforcement": the stack and its checks bind this repository only; the ingestion
-  service below keeps its own stack.
+  service below keeps its own stack;
+- "Consequences": the odds price table starts unpartitioned (see "Storage" below).
 
 Amends [ADR-003](003-architecture-principles.md):
 
@@ -46,7 +47,8 @@ averages over several bookmakers, taken at an unstated time before kickoff; it n
 The Asian handicap 0 prices are one bookmaker's closing prices.
 
 Nothing in this repository reads that data yet. Two questions block the canonical schema
-([SMA-35](https://linear.app/smart-bet/issue/SMA-35)) and the historical match grid:
+([SMA-35](https://linear.app/smart-bet/issue/SMA-35)), its import
+([SMA-128](https://linear.app/smart-bet/issue/SMA-128)) and the historical match grid:
 
 1. Where ingestion lives, and how this repository reads what it collects.
 2. When an archived price counts as known. Under ADR-003 a record is visible as of `asOf` only if
@@ -111,9 +113,15 @@ pre-match too.
 - A pre-match price: `availableAt` is the earlier of its `receivedAt` and the fixture's kickoff.
   A price received before kickoff is known from then; one received later, like the whole archive,
   is known at kickoff.
-- A result: known after the match has ended. The rule that sets that moment for results received
-  after the match is decided with [SMA-35](https://linear.app/smart-bet/issue/SMA-35), and its PR
-  writes it into this section.
+- A result is the final score of regular time: 90 minutes plus stoppage time, without extra
+  time or penalties (product owner decision, 2026-12-10). It is known from when it was received, and at the latest 3 hours
+  after kickoff: `availableAt` is the earlier of its `receivedAt` and kickoff + 3 hours. A result
+  received at or before kickoff is rejected. When a fixture has several results, the same order
+  as for prices decides (product owner decision, 2026-12-10).
+- When a fixture's kickoff changes, `availableAt` of its prices and results is recomputed from the
+  new kickoff.
+- The database sets `availableAt` from the fixture's current kickoff, with triggers on the price,
+  result and fixture tables, so no writer stores a value of its own.
 - Fixtures, teams and championships are not filtered by `asOf`; a fixture carries its latest known
   kickoff.
 
@@ -123,8 +131,8 @@ pre-match too.
   outcome of a fixture, the match grid and twins use its latest pre-match price available as of
   `asOf`.
 - Among prices for one market, line and outcome, the latest `availableAt` wins; on a tie, one fixed
-  source order decides, then the latest `receivedAt`. The source order is decided with
-  [SMA-35](https://linear.app/smart-bet/issue/SMA-35), and its PR writes it into this section.
+  source order decides, then the latest `receivedAt`. The source order is PrimaTips first, then
+  Odds History (product owner decision, 2026-12-10).
 - A backtest decides each fixture at its kickoff, at its latest pre-match price: the fixture's own
   prices count as known then (`availableAt` ≤ kickoff), and other records only if their
   `availableAt` is before it. Earlier bet moments, such as a time-to-kickoff filter, apply only to
@@ -132,6 +140,14 @@ pre-match too.
 - CLV and odds movement are not computed from archived prices: each has one price per outcome.
 - Each stored price keeps its source and, if known, its bookmaker. The UI does not label a price
   as an average or as a single bookmaker's (product owner decision, 2026-12-10).
+
+### Storage
+
+- [ADR-002](002-technology-stack.md), "Consequences", partitions the odds snapshot table by time
+  from the start. `odds_price` starts unpartitioned instead: a partitioned table needs the
+  partition key in every unique key, which breaks the source-record key the import is idempotent
+  on, and the current volume is tens of thousands of rows. A new ADR revisits partitioning before
+  a move to TimescaleDB, or when volume demands it.
 
 ### Delivery
 
@@ -151,6 +167,12 @@ pre-match too.
 - Negative: a backtest of a past date can change after an import: a corrected or reloaded archive
   price is known at kickoff too, and an imported price keeps the collector's earlier
   `received_at`.
+- Negative: the latest `availableAt` wins before the source order, so an archived price, known at
+  kickoff, replaces a price collected before kickoff for the same market, line and outcome. Today
+  the sources share no market (PrimaTips: 1X2, totals, both teams to score, double chance; Odds
+  History: Asian handicap 0), so the source order decides nothing yet.
+- Negative: a late correction of a result counts as known from kickoff + 3 hours, before it was
+  actually received.
 - Negative: archived prices are averages over several bookmakers, not prices one could bet at, so
   flat profit on them is approximate.
 - Negative: no price collected before kickoff had been seen yet when this was written; the
@@ -160,12 +182,14 @@ pre-match too.
 
 - `analytics-reviewer` checks every query that feeds analytics for `availableAt < asOf` and the
   pre-match price rule above.
-- Integration tests, added with the import
+- Store integration tests, added with the canonical tables
   ([SMA-35](https://linear.app/smart-bet/issue/SMA-35)): an archived price is invisible as of a
   moment before its fixture's kickoff, visible to that fixture's own bet at kickoff, and visible
   to other fixtures' bets after it; a price received before kickoff is visible from its
-  `receivedAt`. They run against a copy of the collector's table definitions kept
-  in this repository and updated when the collector changes them.
+  `receivedAt`; a result follows its own rule and the choice order.
+- Import integration tests, added with the import
+  ([SMA-128](https://linear.app/smart-bet/issue/SMA-128)), run against a copy of the collector's
+  table definitions kept in this repository and updated when the collector changes them.
 - A repository test, added with the import adapter, fails when `odds_collector` appears outside
   that adapter, the test copy of the collector's table definitions and the grants in `infra/`.
 - The runtime role's grants are in `infra/`, so a superuser connection is visible in review.

@@ -82,7 +82,8 @@ implements; changing it needs an ADR (`docs/adr/TEMPLATE.md`).
 - **Received at** — the moment the ingestion service stored a record; it sets "available at" for
   prices collected before kickoff, and is kept for audit.
 - **Available at** — the moment a price or result became known: for a pre-match price, the earlier
-  of its received-at time and the kickoff; for a result, after the match has ended. It decides what
+  of its received-at time and the kickoff; for a result, the earlier of its received-at time and
+  3 hours after kickoff (a result is known when received, and at the latest then). It decides what
   an `asOf` query sees ([ADR-011](adr/011-odds-collector-ingestion.md), "When a record counts as
   known").
 
