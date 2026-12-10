@@ -329,3 +329,20 @@ model OddsPrice {
   @@index([fixtureId, market, line, outcome, availableAt])
   @@map("odds_price")
 }
+
+// Each odds-collector capture the import has handled, written with the batch that handled it. The
+// import reads only captures without a row here, or with a retryable rejection.
+model CollectedCaptureImport {
+  captureId  BigInt   @id @map("capture_id")
+  // "imported" or "rejected" (CHECK in the migration).
+  outcome    String
+  // Why it was rejected; null when imported.
+  reason     String?
+  // A rejection whose cause can go away (e.g. the provider's capture arrives later).
+  retryable  Boolean  @default(false)
+  // What failed, for a rejection: validation issues or the values that did not fit.
+  issues     Json?
+  importedAt DateTime @default(now()) @map("imported_at") @db.Timestamptz(3)
+
+  @@map("collected_capture_import")
+}

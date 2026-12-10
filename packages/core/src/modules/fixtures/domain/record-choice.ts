@@ -3,7 +3,7 @@
 // receivedAt. A later correction therefore replaces the record it corrects once it is visible.
 
 /** Sources in the order that decides between records tied on availableAt (product owner). */
-const SOURCE_ORDER = ["primatips", "odds_history"] as const;
+export const SOURCE_ORDER = ["primatips", "odds_history"] as const;
 
 type RecordCandidate = { availableAt: Date; source: string; receivedAt: Date };
 

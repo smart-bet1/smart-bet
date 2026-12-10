@@ -61,12 +61,19 @@ export const createPrismaFixtureRecords = (db: Db): FixtureRecords => ({
     return chooseShownResults(present(rows));
   },
 
-  // The fixture_kickoff_moved trigger recomputes availableAt in the same statement.
-  moveKickoff: async (fixtureId, kickoffAt) => {
-    await db.fixture.update({
-      where: { id: fixtureId },
-      data: { kickoffAt },
-      select: { id: true },
-    });
-  },
+  moveKickoff: (fixtureId, kickoffAt) => moveKickoff(db, fixtureId, kickoffAt),
 });
+
+/** FixtureRecords.moveKickoff, also callable inside a writer's own transaction. */
+export async function moveKickoff(
+  db: Db | Prisma.TransactionClient,
+  fixtureId: string,
+  kickoffAt: Date,
+): Promise<void> {
+  // The fixture_kickoff_moved trigger recomputes availableAt in the same statement.
+  await db.fixture.update({
+    where: { id: fixtureId },
+    data: { kickoffAt },
+    select: { id: true },
+  });
+}
