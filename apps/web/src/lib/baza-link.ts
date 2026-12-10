@@ -30,7 +30,7 @@ export function kickoffBoundOf(instant: string, bound: "from" | "to", timeZone: 
   return calendarDayAt(bound === "from" ? ms : ms - 1, timeZone);
 }
 
-// Every filter a saved filter keeps, in the URL's order: a filter added to the contract and not
+// Every filter a saved filter keeps: a filter added to the contract and not
 // here fails to type-check, so no link silently drops one.
 const LINK_KEYS = {
   championshipId: true,

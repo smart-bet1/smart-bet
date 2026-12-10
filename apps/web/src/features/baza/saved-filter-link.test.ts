@@ -10,7 +10,10 @@ import { apiQueryOf, type BazaSearch, bazaSearchFrom, savedFilterStateOf } from 
 /** What the page keeps in its URL but a saved filter does not: the page, the moment, the chart. */
 const PAGE_ONLY = ["cursor", "asOf", "chart"];
 
-/** Every key bazaSearchFrom reads from the URL, found by watching it read. */
+/**
+ * Every key bazaSearchFrom reads from the URL, found by watching it read. Every key read on this
+ * empty URL is found; a key read only when another one has some value would be missed.
+ */
 function urlKeys(): string[] {
   const read: string[] = [];
   const watched = new Proxy(
@@ -23,7 +26,7 @@ function urlKeys(): string[] {
     },
   );
   bazaSearchFrom(watched);
-  return read;
+  return [...new Set(read)];
 }
 
 const VALUES: Record<string, string> = {
