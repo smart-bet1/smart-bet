@@ -33,6 +33,10 @@ implements; changing it needs an ADR (`docs/adr/TEMPLATE.md`).
   to two decimals are equal (1.735 and 1.730 are exact twins). Finer decimals are ignored.
 - **Odds corridor** (коэффициентный коридор) — a bucket of matches grouped by one or more odds
   ranges, e.g. home odds 2.10–2.19, or all three 1X2 odds truncated to tenths.
+- **Odds filter** (фильтр по коэффициенту) — a value typed into an odds column of the match grid.
+  It matches the prices within 0.001 of the value, both ends included, whatever precision the
+  value is typed with: `2` matches 1.999–2.001, `2.1` matches 2.099–2.101, `2.15` matches
+  2.149–2.151. It is not a prefix (product owner decision, 2026-12-10).
 - **Trend** (тренд) — outcome frequency or profit inside a corridor across a time window.
 - **Edge** (плюсовая ставка, математическое преимущество) — historical outcome frequency higher
   than the fair implied probability; positive expected value.

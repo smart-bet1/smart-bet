@@ -41,11 +41,10 @@ flowchart LR
 
 ## Filters and Pages
 
-- **Odds prefix filter.** Typing a prefix into an odds column selects a range: every price that
-  starts with it, so `2.1` keeps prices from 2.1 up to, not including, 2.2. The range applies to
-  the price the cell shows as of `asOf`, not to any price ever stored: a fixture whose earlier
-  price was in the range but whose later one is not does not match. Several column filters must
-  all match.
+- **Odds filter.** A value typed into an odds column matches the prices near it, as
+  [GLOSSARY.md](../GLOSSARY.md), "Odds filter", defines. The window applies to the price the cell
+  shows as of `asOf`, not to any price ever stored: a fixture whose earlier price was in the window
+  but whose later one is not does not match. Several column filters must all match.
 - **Championship and team filters.** A team filter matches the team at home or away.
 - **Pages.** Rows come newest kickoff first, then by fixture ID, and pages continue from a cursor
   holding the last row's kickoff and ID (ADR-003, "API Conventions").
@@ -55,6 +54,6 @@ flowchart LR
 The choice depends on `asOf`, so a view or a materialised view cannot hold the answer: a
 materialised view would hold one moment only and need a refresh after every import. The grid is a
 plain query that first finds the fixtures of the page, using an index on market, line, outcome and
-price for a prefix filter and the fixture indexes for the others, then picks the chosen price of
+price for an odds filter and the fixture indexes for the others, then picks the chosen price of
 each column for those fixtures only. Revisit this when the query plan of a production-sized
 volume says otherwise.
