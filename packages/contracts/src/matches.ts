@@ -96,7 +96,7 @@ const oddsFilters = Object.fromEntries(
 const matchSearchModes = ["corridor", "twins"] as const;
 
 /** The markets a twins search compares when it names none: 1X2. */
-const DEFAULT_TWIN_MARKETS = ["home", "draw", "away"] as const satisfies MatchGridColumn[];
+export const DEFAULT_TWIN_MARKETS = ["home", "draw", "away"] as const satisfies MatchGridColumn[];
 
 /** Odds columns as a comma-separated list, each named once, e.g. `home,draw,away`. */
 const twinMarketsSchema = z

@@ -14,7 +14,7 @@ import {
   type SaveFilterErrorKey,
   saveFilterErrorKey,
 } from "./errors.ts";
-import { apiQueryOf, type BazaSearch, savedFilterStateOf, summaryQueryOf } from "./view.ts";
+import { apiQueryOf, type BazaSearch, modeOf, savedFilterStateOf, summaryQueryOf } from "./view.ts";
 
 // Server side: the База page's calls, GET /api/matches and its summary, with the browser's cookie
 // and address.
@@ -100,6 +100,8 @@ export async function saveFilter(
   input: { name: string; search: BazaSearch },
   deps: Deps,
 ): Promise<SaveResult> {
+  // Saved filters keep corridor searches only; the page offers no save for twins.
+  if (modeOf(input.search) !== "corridor") return saving.failed("invalid");
   const body = savedFilterCreateSchema.safeParse({
     name: input.name,
     mode: "corridor",
