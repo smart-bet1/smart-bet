@@ -2,16 +2,16 @@ import { type RateCard, RateCardGrid } from "@smart-bet/ui";
 import { useTranslations } from "next-intl";
 import { useRateView } from "./rate.tsx";
 
-/** An outcome of the corridor's markets: 1X2, or a total with its line ("2.5"). */
-export type CorridorOutcome =
-  | { outcome: "home" | "draw" | "away" }
-  | { outcome: "over" | "under"; line: string };
-
-export type CorridorOutcomeResult = CorridorOutcome & {
+/** One outcome's flat-stake result: a stake unit on it in every match with a price. */
+export type CorridorOutcomeResult = {
+  /** Stable key, e.g. the grid column "over2_5". */
+  id: string;
+  /** Card caption, e.g. "ТБ 2.5". */
+  title: string;
   /** Flat profit in stake units, as a decimal string computed by the API; null if not computed. */
   flatProfit: string | null;
-  /** Matches behind this outcome's profit. */
-  sampleSize: number;
+  /** Bets behind this outcome's profit: matches with a price for it, voids included. */
+  bets: number;
 };
 
 export type CorridorSummaryProps = {
@@ -37,24 +37,19 @@ export function CorridorSummary({
   const t = useTranslations("CorridorSummary");
   const toView = useRateView();
   const common = { smallSampleThreshold, asOf, timeZone };
-  const outcomeCards = outcomes.map((result): RateCard => {
-    const id = "line" in result ? `${result.outcome}-${result.line}` : result.outcome;
-    const title =
-      "line" in result
-        ? t(`outcomes.${result.outcome}`, { line: result.line })
-        : t(`outcomes.${result.outcome}`);
-    return {
-      id,
-      title,
+  const outcomeCards = outcomes.map(
+    (result): RateCard => ({
+      id: result.id,
+      title: result.title,
       rate: toView({
         ...common,
         kind: "units",
         profitUnits: result.flatProfit,
-        sample: "matches",
-        sampleSize: result.sampleSize,
+        sample: "bets",
+        sampleSize: result.bets,
       }),
-    };
-  });
+    }),
+  );
   const matchesCard: RateCard = {
     id: "matches",
     title: t("matches"),

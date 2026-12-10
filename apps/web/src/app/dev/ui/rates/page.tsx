@@ -52,22 +52,29 @@ const CASES: [CaseKey, RateProps][] = [
   ["matchesEmpty", { ...common, kind: "matches", sampleSize: 0 }],
 ];
 
-const OUTCOMES: CorridorOutcomeResult[] = [
-  { outcome: "home", flatProfit: "12.4", sampleSize: 142 },
-  { outcome: "draw", flatProfit: "-8.15", sampleSize: 142 },
-  { outcome: "away", flatProfit: "-3", sampleSize: 142 },
-  { outcome: "over", line: "2.5", flatProfit: "0.004", sampleSize: 142 },
-  { outcome: "under", line: "2.5", flatProfit: "-2.31", sampleSize: 142 },
+type DemoOutcome = Omit<CorridorOutcomeResult, "title"> & {
+  id: "home" | "draw" | "away" | "over2_5" | "under2_5";
+};
+
+const OUTCOMES: DemoOutcome[] = [
+  { id: "home", flatProfit: "12.4", bets: 142 },
+  { id: "draw", flatProfit: "-8.15", bets: 142 },
+  { id: "away", flatProfit: "-3", bets: 142 },
+  { id: "over2_5", flatProfit: "0.004", bets: 138 },
+  { id: "under2_5", flatProfit: "-2.31", bets: 138 },
 ];
 
-const SMALL_OUTCOMES: CorridorOutcomeResult[] = [
-  { outcome: "home", flatProfit: "3.2", sampleSize: 12 },
-  { outcome: "draw", flatProfit: "-1.5", sampleSize: 12 },
-  { outcome: "away", flatProfit: "-4.7", sampleSize: 12 },
+const SMALL_OUTCOMES: DemoOutcome[] = [
+  { id: "home", flatProfit: "3.2", bets: 12 },
+  { id: "draw", flatProfit: "-1.5", bets: 12 },
+  { id: "away", flatProfit: "-4.7", bets: 12 },
 ];
 
 async function ThemePanel({ theme, title }: { theme: "light" | "dark"; title: string }) {
   const t = await getTranslations("DevUiRatesPage");
+  const tColumns = await getTranslations("Baza.columns");
+  const titled = (outcomes: DemoOutcome[]) =>
+    outcomes.map((outcome) => ({ ...outcome, title: tColumns(outcome.id) }));
   return (
     <section
       className={`${theme} flex flex-col gap-6 rounded-lg border border-border bg-background p-4 text-foreground`}
@@ -85,8 +92,8 @@ async function ThemePanel({ theme, title }: { theme: "light" | "dark"; title: st
       </div>
 
       <h3 className="font-medium">{t("corridor")}</h3>
-      <CorridorSummary matchesCount={142} outcomes={OUTCOMES} {...common} />
-      <CorridorSummary matchesCount={12} outcomes={SMALL_OUTCOMES} {...common} />
+      <CorridorSummary matchesCount={142} outcomes={titled(OUTCOMES)} {...common} />
+      <CorridorSummary matchesCount={12} outcomes={titled(SMALL_OUTCOMES)} {...common} />
 
       <h3 className="font-medium">{t("history")}</h3>
       <HistoryNote />

@@ -1,4 +1,10 @@
-import { type MatchGridColumn, type MatchGridRow, matchGridColumns } from "@smart-bet/contracts";
+import {
+  type MatchGridColumn,
+  type MatchGridRow,
+  type MatchSummary,
+  matchGridColumns,
+  matchGridCursorSchema,
+} from "@smart-bet/contracts";
 import type { DataGridFilterValues } from "@smart-bet/ui";
 
 // What the База page keeps in its URL and sends to GET /api/matches, apart from how it is drawn.
@@ -16,7 +22,9 @@ const FILTER_KEYS = [
   "to",
   ...matchGridColumns,
 ] as const;
-const SEARCH_KEYS = ["cursor", ...FILTER_KEYS] as const;
+/** Which outcome's equity curve the page draws: the page's own choice, never sent to the API. */
+export const CHART_KEY = "chart";
+const SEARCH_KEYS = ["cursor", ...FILTER_KEYS, CHART_KEY] as const;
 type SearchKey = (typeof SEARCH_KEYS)[number];
 
 /**
@@ -56,8 +64,19 @@ export function nextDay(date: string): string {
 
 /** The query of GET /api/matches: the search as typed, with `to` moved to the next day (excluded). */
 export function apiQueryOf(search: BazaSearch): Record<string, string> {
-  const { to, ...rest } = search;
+  const { to, [CHART_KEY]: _chart, ...rest } = search;
   return to === undefined ? { ...rest } : { ...rest, to: nextDay(to) };
+}
+
+/**
+ * The query of GET /api/matches/summary: the grid's filters without its page. On a later page it
+ * is read as of the moment the cursor carries, the one every page of the grid is read as of.
+ */
+export function summaryQueryOf(search: BazaSearch): Record<string, string> {
+  const { cursor, ...query } = apiQueryOf(search);
+  if (cursor === undefined || query.asOf !== undefined) return query;
+  const parsed = matchGridCursorSchema.safeParse(cursor);
+  return parsed.success ? { ...query, asOf: parsed.data.asOf.toISOString() } : query;
 }
 
 /** The search without its page: what a filter change or a page link keeps. */
@@ -81,7 +100,7 @@ export function gridFiltersOf(search: BazaSearch): DataGridFilterValues {
 /** The search with the grid's filter row replaced, from the first page. */
 export function withGridFilters(search: BazaSearch, grid: DataGridFilterValues): BazaSearch {
   const next: BazaSearch = {};
-  for (const key of ["asOf", "championshipId", "teamId", "side"] as const) {
+  for (const key of ["asOf", "championshipId", "teamId", "side", CHART_KEY] as const) {
     if (search[key] !== undefined) next[key] = search[key];
   }
   const kickoff = grid[KICKOFF_COLUMN];
@@ -173,4 +192,47 @@ export function nameOf(
     if (kind === "team" && row.away.id === id) return row.away.name;
   }
   return null;
+}
+
+const isGridColumnId = (value: string | undefined): value is MatchGridColumn =>
+  value !== undefined && (matchGridColumns as readonly string[]).includes(value);
+
+/** The outcome whose equity curve is drawn: the one in the URL, else the first grid column. */
+export function chartOutcomeOf(search: BazaSearch): MatchGridColumn {
+  const chosen = search[CHART_KEY];
+  return isGridColumnId(chosen) ? chosen : matchGridColumns[0];
+}
+
+/** One bet of an equity curve: its number, its match's kickoff and the total profit after it. */
+export type EquityPoint = { bet: number; kickoffAt: string; profit: string };
+
+/**
+ * An outcome's equity curve with each point's kickoff. Profits stay the API's decimal strings;
+ * null if the curve names a match the summary lacks, which the API never sends.
+ */
+export function equityPointsOf(
+  summary: MatchSummary,
+  outcome: MatchGridColumn,
+): EquityPoint[] | null {
+  const { match, profit } = summary.outcomes[outcome].equityCurve;
+  if (match.length !== profit.length) return null;
+  const points: EquityPoint[] = [];
+  for (const [k, index] of match.entries()) {
+    const kickoffAt = summary.matches[index]?.kickoffAt;
+    const total = profit[k];
+    if (kickoffAt === undefined || total === undefined) return null;
+    points.push({ bet: k + 1, kickoffAt, profit: total });
+  }
+  return points;
+}
+
+/** The summary's cards: one per grid column, its flat profit over its bets; none on no bets. */
+export function summaryCardsOf(
+  summary: MatchSummary,
+): { column: MatchGridColumn; profit: string | null; bets: number }[] {
+  return matchGridColumns.map((column) => {
+    const { bets, profit } = summary.outcomes[column];
+    // An empty sample has no value (the Rate refuses one), even though the API sums it to 0.
+    return { column, profit: bets === 0 ? null : profit, bets };
+  });
 }

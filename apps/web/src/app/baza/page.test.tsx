@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const requireWebFlag = vi.hoisted(() => vi.fn());
 const requireActiveAccount = vi.hoisted(() => vi.fn());
 const searchMatches = vi.hoisted(() => vi.fn());
+const summarizeMatches = vi.hoisted(() => vi.fn());
+const BazaSummary = vi.hoisted(() => vi.fn(() => "summary"));
 const BazaScreen = vi.hoisted(() =>
   vi.fn(({ search }: { search: Record<string, string> }) => JSON.stringify(search)),
 );
@@ -15,7 +17,8 @@ vi.mock("../../config.ts", () => ({
 }));
 vi.mock("../../flags.ts", () => ({ requireWebFlag }));
 vi.mock("../../features/access/session.ts", () => ({ requireActiveAccount }));
-vi.mock("../../features/baza/api.ts", () => ({ searchMatches }));
+vi.mock("../../features/baza/api.ts", () => ({ searchMatches, summarizeMatches }));
+vi.mock("../../features/baza/baza-summary.tsx", () => ({ BazaSummary }));
 vi.mock("../../features/baza/baza-screen.tsx", () => ({ BazaScreen }));
 
 const { default: BazaPage } = await import("./page.tsx");
@@ -31,6 +34,7 @@ beforeEach(() => {
   requireWebFlag.mockReset().mockResolvedValue(undefined);
   requireActiveAccount.mockReset().mockResolvedValue({ user: { email: "u@example.com" } });
   searchMatches.mockReset().mockResolvedValue({ ok: true, page: { rows: [] } });
+  summarizeMatches.mockReset().mockResolvedValue({ ok: false, error: "unavailable" });
 });
 
 describe("the База page", () => {
@@ -41,6 +45,7 @@ describe("the База page", () => {
     await expect(render({})).rejects.toThrow(NOT_FOUND);
     expect(requireActiveAccount).not.toHaveBeenCalled();
     expect(searchMatches).not.toHaveBeenCalled();
+    expect(summarizeMatches).not.toHaveBeenCalled();
   });
 
   it("is not found while the accounts flag is off", async () => {
@@ -61,6 +66,20 @@ describe("the База page", () => {
     const html = await render({ home: "2,1", unknown: "x" });
     expect(searchMatches).toHaveBeenCalledWith({ home: "2,1" }, expect.anything());
     expect(html).toContain("title");
+    expect(BazaScreen).toHaveBeenCalled();
+  });
+
+  it("asks for the summary with the same search and still shows the grid when it fails", async () => {
+    const html = await render({ home: "2,1", chart: "draw" });
+    expect(summarizeMatches).toHaveBeenCalledWith(
+      { home: "2,1", chart: "draw" },
+      expect.anything(),
+    );
+    expect(BazaSummary).toHaveBeenCalledWith(
+      expect.objectContaining({ result: { ok: false, error: "unavailable" } }),
+      undefined,
+    );
+    expect(html).toContain("summary");
     expect(BazaScreen).toHaveBeenCalled();
   });
 });

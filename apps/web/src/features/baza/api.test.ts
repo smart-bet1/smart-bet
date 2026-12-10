@@ -1,5 +1,6 @@
+import { matchGridColumns } from "@smart-bet/contracts";
 import { describe, expect, it, vi } from "vitest";
-import { searchMatches } from "./api.ts";
+import { searchMatches, summarizeMatches } from "./api.ts";
 
 const request = {
   cookie: "session=s",
@@ -89,5 +90,69 @@ describe("searchMatches", () => {
       throw new TypeError("fetch failed");
     });
     expect(await search(failing)).toEqual({ ok: false, error: "unavailable" });
+  });
+});
+
+const SUMMARY = {
+  asOf: "2026-12-10T10:00:00.000Z",
+  smallSampleThreshold: 10,
+  matchCount: 0,
+  matches: [],
+  outcomes: Object.fromEntries(
+    matchGridColumns.map((column) => [
+      column,
+      {
+        bets: 0,
+        wins: 0,
+        losses: 0,
+        voids: 0,
+        profit: "0",
+        smallSample: true,
+        equityCurve: { match: [], profit: [] },
+      },
+    ]),
+  ),
+};
+
+const summarize = (fetch: typeof globalThis.fetch, query = {}) =>
+  summarizeMatches(query, { apiUrl: "http://api.test", request, fetch });
+
+describe("summarizeMatches", () => {
+  it("sends the grid's filters without its page or chart choice", async () => {
+    const fetch = answering(200, SUMMARY);
+    expect(await summarize(fetch, { home: "2,1", to: "2025-03-31", chart: "draw" })).toEqual({
+      ok: true,
+      summary: SUMMARY,
+    });
+    const [url, init] = fetch.mock.calls[0] ?? [];
+    const sent = new URL(String(url));
+    expect(sent.pathname).toBe("/api/matches/summary");
+    expect(Object.fromEntries(sent.searchParams)).toEqual({ home: "2,1", to: "2025-04-01" });
+    expect(new Headers(init?.headers).get("cookie")).toBe("session=s");
+  });
+
+  it("reports refused filters without naming them: the grid does", async () => {
+    expect(await summarize(answering(400, { code: "BAD_REQUEST" }), { home: "x" })).toEqual({
+      ok: false,
+      error: "invalid",
+    });
+  });
+
+  it.each([
+    [401, "signedOut"],
+    [403, "forbidden"],
+    [404, "unavailable"],
+    [500, "unavailable"],
+  ])("maps %i to %s", async (status, error) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await summarize(answering(status, { code: "X" }))).toEqual({ ok: false, error });
+  });
+
+  it("reports another shape as unexpected", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await summarize(answering(200, { asOf: "x" }))).toEqual({
+      ok: false,
+      error: "unexpected",
+    });
   });
 });
