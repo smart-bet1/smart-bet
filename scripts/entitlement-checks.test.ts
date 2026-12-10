@@ -17,7 +17,7 @@ const SKIP = new Set(["node_modules", "generated", ".next", "dist"]);
 
 const COMPARES =
   /\baccessUntil\b[^;]*?(?:\s[<>]=?\s|\.getTime\(|\.valueOf\()|\s[<>]=?\s[^;]*\baccessUntil\b/;
-const EXPIRED_CODE = /["'`]ACCESS_EXPIRED["'`]/;
+const EXPIRED_CODE = /["'`]ACCESS_EXPIRED["'`]|\bAPI_ERROR_CODES\.ACCESS_EXPIRED\b/;
 
 /** Lines that decide access outside the entitlements module, as "line: text". */
 const violations = (source: string): string[] =>
@@ -46,9 +46,14 @@ const workspaceSources = () =>
 describe("access decisions", () => {
   it("are made only in the entitlements module", () => {
     const found = workspaceSources().flatMap((path) => {
-      const file = relative(repo, path);
+      const file = relative(repo, path).replaceAll("\\", "/");
       if (file.startsWith(OWNER) || ALLOWED.has(file)) return [];
-      return violations(readFileSync(path, "utf8")).map((v) => `${file}:${v}`);
+      const source = readFileSync(path, "utf8");
+      const checked =
+        file === "packages/contracts/src/errors.ts"
+          ? source.replace(/^ {2}ACCESS_EXPIRED: "ACCESS_EXPIRED",\r?$/m, "")
+          : source;
+      return violations(checked).map((v) => `${file}:${v}`);
     });
     expect(found).toEqual([]);
   });
@@ -58,6 +63,7 @@ describe("access decisions", () => {
     "const open = now >= session.user.accessUntil;",
     "const ended = row.accessUntil.getTime() <= Date.now();",
     'return c.json({ code: "ACCESS_EXPIRED", message: "x" }, 403);',
+    'return c.json({ code: API_ERROR_CODES.ACCESS_EXPIRED, message: "x" }, 403);',
   ])("flags %s", (line) => {
     expect(violations(line)).toHaveLength(1);
   });

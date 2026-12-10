@@ -1,0 +1,9 @@
+// HTTP refusal responses belong in the shared mapper. This syntax-only rule recognizes bare and
+// dotted PascalCase *Refused names, plus Refusal and AccessUntilInvalid; it may match unrelated
+// names and miss renamed aliases, computed properties, or subclasses with other names.
+language js
+
+`$error instanceof $constructor` as $check where {
+  $constructor <: r"^(?:[A-Za-z_$][A-Za-z0-9_$]*\s*\.\s*)*(?:[A-Z][A-Za-z0-9]*Refused|Refusal|AccessUntilInvalid)$",
+  register_diagnostic(span=$check, message="Use the shared refusal response mapper from platform/http instead of checking refusals with instanceof.")
+}

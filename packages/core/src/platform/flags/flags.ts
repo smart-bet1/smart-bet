@@ -1,4 +1,10 @@
-import type { ApiError, FlagList, FlagName, WebFlags } from "@smart-bet/contracts";
+import {
+  API_ERROR_CODES,
+  type ApiError,
+  type FlagList,
+  type FlagName,
+  type WebFlags,
+} from "@smart-bet/contracts";
 import type { MiddlewareHandler } from "hono";
 
 // Resolves flag values (docs/adr/004-platform-code-and-flag-delivery.md, "Feature flags end to
@@ -29,7 +35,7 @@ export function createFlags<L extends FlagList>(
   };
 }
 
-const notFound: ApiError = { code: "NOT_FOUND", message: "Not found" };
+const notFound: ApiError = { code: API_ERROR_CODES.NOT_FOUND, message: "Not found" };
 
 /** Answers 404 while the flag is off, as if the route did not exist. */
 export const requireFlag =

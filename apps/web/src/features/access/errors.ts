@@ -1,3 +1,6 @@
+import { AUTH_ERROR_CODES, type AuthErrorCode } from "@smart-bet/contracts";
+import { authErrorKey as sharedAuthErrorKey } from "@smart-bet/web-platform";
+
 // Maps an answer of the auth API to a message key under "Access.errors" in messages/ru.json.
 
 export type AuthErrorKey =
@@ -13,20 +16,17 @@ export type AuthErrorKey =
   | "blocked"
   | "unexpected";
 
-const BY_CODE: Readonly<Record<string, AuthErrorKey>> = {
-  INVALID_EMAIL_OR_PASSWORD: "invalidCredentials",
-  INVITE_INVALID: "inviteInvalid",
-  PASSWORD_TOO_SHORT: "passwordTooShort",
-  PASSWORD_TOO_LONG: "passwordTooLong",
-  INVALID_TOKEN: "resetLinkInvalid",
-  USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "alreadyRegistered",
-  USER_ALREADY_EXISTS: "alreadyRegistered",
-  USER_BLOCKED: "blocked",
+const BY_CODE: Readonly<Record<AuthErrorCode, AuthErrorKey>> = {
+  [AUTH_ERROR_CODES.INVALID_EMAIL_OR_PASSWORD]: "invalidCredentials",
+  [AUTH_ERROR_CODES.INVITE_INVALID]: "inviteInvalid",
+  [AUTH_ERROR_CODES.PASSWORD_TOO_SHORT]: "passwordTooShort",
+  [AUTH_ERROR_CODES.PASSWORD_TOO_LONG]: "passwordTooLong",
+  [AUTH_ERROR_CODES.INVALID_TOKEN]: "resetLinkInvalid",
+  [AUTH_ERROR_CODES.USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL]: "alreadyRegistered",
+  [AUTH_ERROR_CODES.USER_ALREADY_EXISTS]: "alreadyRegistered",
+  [AUTH_ERROR_CODES.USER_BLOCKED]: "blocked",
 };
 
 export function authErrorKey(status: number, body: unknown): AuthErrorKey {
-  if (status === 429) return "tooManyRequests";
-  const code =
-    typeof body === "object" && body !== null && "code" in body ? String(body.code) : undefined;
-  return (code !== undefined && Object.hasOwn(BY_CODE, code) && BY_CODE[code]) || "unexpected";
+  return sharedAuthErrorKey(BY_CODE, status, body);
 }
