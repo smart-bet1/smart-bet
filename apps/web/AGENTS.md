@@ -99,6 +99,6 @@ Format and upkeep: root `AGENTS.md`, "Library Rules".
   writes its own `AGENTS.md` into the app.
 - Playwright WebKit on macOS: press `Alt+Tab` to move focus to buttons, not `Tab` — it follows
   Safari's default, where Tab skips buttons.
-- Playwright on a server-rendered page: wait until React owns the field (a `__reactFiber` key on
-  it, see `e2e/baza.spec.ts`) before typing, not only until it is visible — text typed before
-  hydration stays in the field but never reaches React's state.
+- Playwright on a server-rendered page: type inside `expect(...).toPass()` until the typing's
+  effect shows (`typeUntil` in `e2e/baza.spec.ts`), not once after the field is visible or has a
+  `__reactFiber` key — text typed before React commits the hydration is lost, in WebKit too.

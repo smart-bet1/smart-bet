@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { apiQueryOf, bazaSearchFrom } from "../src/features/baza/view.ts";
 import { bazaSeed, E2E_API_PORT } from "./baza-data.ts";
 import { ru } from "./support.ts";
@@ -38,6 +38,18 @@ async function waitForGrid(page: Page) {
           check();
         }),
     );
+}
+
+/**
+ * Types a value and waits for its effect, typing again if it never came: a `__reactFiber` key can
+ * appear before React commits the hydration, and text typed in between is lost (seen in WebKit).
+ */
+async function typeUntil(field: Locator, value: string, effect: () => Promise<void>) {
+  await expect(async () => {
+    await field.fill("");
+    await field.fill(value);
+    await effect();
+  }).toPass({ intervals: [1_000, 2_000], timeout: 20_000 });
 }
 
 /** Each shown row as "home – away score", in order. */
@@ -81,8 +93,10 @@ test.beforeEach(async ({ page }) => {
 
 test("odds and team filters show the API's rows and survive a reload", async ({ page }) => {
   const [alpha] = teams;
-  await grid(page).getByRole("textbox", { name: ru.Baza.columns.home, exact: true }).fill("2,1");
-  await expect(page).toHaveURL(/[?&]home=2%2C1(?:&|$)/);
+  const home = grid(page).getByRole("textbox", { name: ru.Baza.columns.home, exact: true });
+  await typeUntil(home, "2,1", () =>
+    expect(page).toHaveURL(/[?&]home=2%2C1(?:&|$)/, { timeout: 3_000 }),
+  );
   await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(5);
 
   await grid(page).getByRole("button", { name: alpha.name, exact: true }).first().click();
@@ -104,8 +118,9 @@ test("odds and team filters show the API's rows and survive a reload", async ({ 
 
 test("an odds value the API refuses is shown under its column", async ({ page }) => {
   const field = grid(page).getByRole("textbox", { name: ru.Baza.columns.draw, exact: true });
-  await field.fill("1");
-  await expect(field).toHaveAttribute("aria-invalid", "true");
+  await typeUntil(field, "1", () =>
+    expect(field).toHaveAttribute("aria-invalid", "true", { timeout: 3_000 }),
+  );
   await expect(grid(page).getByText(ru.Baza.errors.odds)).toBeVisible();
   await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(0);
 
