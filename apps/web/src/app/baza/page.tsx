@@ -7,8 +7,8 @@ import { searchMatches } from "../../features/baza/api.ts";
 import { BazaScreen } from "../../features/baza/baza-screen.tsx";
 import { bazaSearchFrom } from "../../features/baza/view.ts";
 import { requireWebFlag } from "../../flags.ts";
-import { requestTimeZone } from "../../i18n/request-time-zone.ts";
-import { TimeZoneCookie } from "../../i18n/time-zone-cookie.tsx";
+import { requestTimeZone } from "../../lib/request-time-zone.ts";
+import { TimeZoneCookie } from "../../lib/time-zone-cookie.tsx";
 
 // База: settled matches with their odds as of a moment. Filters and the page's cursor are in the
 // URL, so a reload or a shared link shows the same view.

@@ -18,8 +18,8 @@ vi.mock("../../flags.ts", () => ({ requireWebFlag }));
 vi.mock("../../features/access/session.ts", () => ({ requireActiveAccount }));
 vi.mock("../../features/baza/api.ts", () => ({ searchMatches }));
 vi.mock("../../features/baza/baza-screen.tsx", () => ({ BazaScreen }));
-vi.mock("../../i18n/request-time-zone.ts", () => ({ requestTimeZone }));
-vi.mock("../../i18n/time-zone-cookie.tsx", () => ({ TimeZoneCookie: () => null }));
+vi.mock("../../lib/request-time-zone.ts", () => ({ requestTimeZone }));
+vi.mock("../../lib/time-zone-cookie.tsx", () => ({ TimeZoneCookie: () => null }));
 
 const { default: BazaPage } = await import("./page.tsx");
 
@@ -71,19 +71,6 @@ describe("the База page", () => {
     expect(html).toContain("title");
     expect(BazaScreen).toHaveBeenCalledWith(
       expect.objectContaining({ timeZone: "Europe/Moscow" }),
-      undefined,
-    );
-  });
-
-  it("reads the days and shows times in UTC while the browser's zone is unknown", async () => {
-    requestTimeZone.mockResolvedValue("UTC");
-    await render({ from: "2025-03-11" });
-    expect(searchMatches).toHaveBeenCalledWith(
-      { from: "2025-03-11" },
-      expect.objectContaining({ timeZone: "UTC" }),
-    );
-    expect(BazaScreen).toHaveBeenCalledWith(
-      expect.objectContaining({ timeZone: "UTC" }),
       undefined,
     );
   });

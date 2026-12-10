@@ -1,6 +1,6 @@
 // The user's time zone: the browser's IANA zone, which the page learns from a cookie the browser
-// sets (time-zone-cookie.tsx) and the server reads (request-time-zone.ts). Pure, so both sides and
-// the tests share it.
+// sets (time-zone-cookie.tsx) and the server reads (request-time-zone.ts), and calendar days in
+// it. Pure, so both sides and the tests share it.
 
 /** The cookie that carries the browser's zone to the server. */
 export const TIME_ZONE_COOKIE = "tz";
@@ -12,18 +12,30 @@ export const FALLBACK_TIME_ZONE = "UTC";
 // is refused before Intl sees it.
 const ZONE_NAME = /^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+){0,2}$/;
 
-/** The zone if Intl knows it, else null. The cookie is user input, so it is always checked. */
+/**
+ * The zone's canonical name if Intl knows it ("europe/moscow" → "Europe/Moscow"), else null. The
+ * cookie is user input, so it is always checked.
+ */
 export function validTimeZone(value: string | undefined): string | null {
   if (value === undefined || value.length > 64 || !ZONE_NAME.test(value)) return null;
   try {
-    new Intl.DateTimeFormat("en", { timeZone: value });
-    return value;
+    return new Intl.DateTimeFormat("en", { timeZone: value }).resolvedOptions().timeZone;
   } catch {
     return null;
   }
 }
 
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** Midnight UTC of a calendar date `YYYY-MM-DD` in ms; null for anything that is not one. */
+export function calendarDate(date: string): number | null {
+  const match = DATE.exec(date);
+  if (match === null) return null;
+  const [, year, month, day] = match.map(Number) as [number, number, number, number];
+  const midnightUtc = Date.UTC(year, month - 1, day);
+  // Date rolls an impossible date such as 2026-02-30 over; it is refused instead.
+  return new Date(midnightUtc).toISOString().slice(0, 10) === date ? midnightUtc : null;
+}
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 
@@ -69,12 +81,8 @@ function wallClock(instant: number, timeZone: string): { date: string; offsetMs:
  * skips, the moment the clocks jump.
  */
 export function startOfDay(date: string, timeZone: string): string | null {
-  const match = DATE.exec(date);
-  if (match === null) return null;
-  const [, year, month, day] = match.map(Number) as [number, number, number, number];
-  const midnightUtc = Date.UTC(year, month - 1, day);
-  // Date rolls an impossible date such as 2026-02-30 over; it is refused instead.
-  if (new Date(midnightUtc).toISOString().slice(0, 10) !== date) return null;
+  const midnightUtc = calendarDate(date);
+  if (midnightUtc === null) return null;
   // The zone's offsets around that day: at most one change falls within a day either side. Each
   // gives a candidate; the earliest that falls on the day is its start.
   const offsets = new Set(

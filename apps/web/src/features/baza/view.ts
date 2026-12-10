@@ -1,6 +1,6 @@
 import { type MatchGridColumn, type MatchGridRow, matchGridColumns } from "@smart-bet/contracts";
 import type { DataGridFilterValues } from "@smart-bet/ui";
-import { startOfDay } from "../../i18n/time-zone.ts";
+import { calendarDate, startOfDay } from "../../lib/time-zone.ts";
 
 // What the База page keeps in its URL and sends to GET /api/matches, apart from how it is drawn.
 // Pure, so every rule is unit-tested. Values travel as typed: the API validates them and says
@@ -41,18 +41,12 @@ export function bazaSearchFrom(
   return search;
 }
 
-const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
-
 /** The day after a calendar date `YYYY-MM-DD`; anything else as it is, for the API to refuse. */
 export function nextDay(date: string): string {
-  const match = DATE.exec(date);
-  if (match === null) return date;
-  const [, year, month, day] = match.map(Number);
-  const parsed = new Date(Date.UTC(year ?? 0, (month ?? 1) - 1, day ?? 1));
+  const midnightUtc = calendarDate(date);
   // An impossible date such as 2026-02-30 is passed on as typed, not rolled over.
-  if (parsed.toISOString().slice(0, 10) !== date) return date;
-  parsed.setUTCDate(parsed.getUTCDate() + 1);
-  return parsed.toISOString().slice(0, 10);
+  if (midnightUtc === null) return date;
+  return new Date(midnightUtc + 24 * 3_600_000).toISOString().slice(0, 10);
 }
 
 /**
@@ -64,7 +58,8 @@ export function apiQueryOf(search: BazaSearch, timeZone: string): Record<string,
   const { from, to, ...rest } = search;
   const query: Record<string, string> = { ...rest };
   if (from !== undefined) query.from = startOfDay(from, timeZone) ?? from;
-  if (to !== undefined) query.to = startOfDay(nextDay(to), timeZone) ?? to;
+  if (to !== undefined)
+    query.to = calendarDate(to) === null ? to : (startOfDay(nextDay(to), timeZone) ?? to);
   return query;
 }
 

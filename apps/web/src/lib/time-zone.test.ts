@@ -27,7 +27,16 @@ describe("the start of a calendar day in a zone", () => {
 });
 
 describe("a time zone from the cookie", () => {
-  it.each(["Europe/Moscow", "America/Argentina/Buenos_Aires", "UTC", "Etc/GMT+3", "Asia/Tokyo"])(
+  it.each([
+    ["europe/moscow", "Europe/Moscow"],
+    ["utc", "UTC"],
+    // ICU's canonical name for a link; both have the same rules.
+    ["America/Argentina/Buenos_Aires", "America/Buenos_Aires"],
+  ])("gives %s its canonical name, %s", (zone, canonical) => {
+    expect(validTimeZone(zone)).toBe(canonical);
+  });
+
+  it.each(["Europe/Moscow", "America/North_Dakota/New_Salem", "UTC", "Etc/GMT+3", "Asia/Tokyo"])(
     "accepts %s",
     (zone) => {
       expect(validTimeZone(zone)).toBe(zone);
