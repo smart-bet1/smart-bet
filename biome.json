@@ -36,6 +36,10 @@
         "packages/**/*.{ts,tsx}",
         "!packages/core/src/platform/http/**"
       ]
+    },
+    {
+      "path": "./biome-plugins/no-manual-refusal.grit",
+      "includes": ["packages/core/src/modules/*/http/**"]
     }
   ],
   "linter": {

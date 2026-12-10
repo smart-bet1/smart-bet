@@ -1,7 +1,6 @@
 import { createRoute } from "@hono/zod-openapi";
 import {
   API_ERROR_CODES,
-  type ApiError,
   type ApiErrorCode,
   AUDIT_PAGE_DEFAULT,
   type AuditPage,
@@ -15,19 +14,21 @@ import {
   inviteResponseSchema,
   resendInviteRequestSchema,
 } from "@smart-bet/contracts";
-import type { MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import { z } from "zod";
 import {
   createOpenApiRoutes,
   errorResponse,
   jsonContent,
+  onRefusal,
+  refusalResponse,
   sameOriginJson,
 } from "../../../platform/http/index.ts";
 import type { AuditSearch } from "../application/audit.ts";
 import { type BlockProblem, BlockRefused } from "../application/blocks.ts";
-import { type InviteProblem, InviteRefused } from "../application/invites.ts";
+import { AccessUntilInvalid, type InviteProblem, InviteRefused } from "../application/invites.ts";
 import type { AuditCursor, AuditListing } from "../application/ports.ts";
-import { AccessUntilInvalid, type Invite } from "../domain/invite.ts";
+import type { AccessUntilProblem, Invite } from "../domain/invite.ts";
 import type { Permission } from "../domain/permissions.ts";
 import { asMiddleware, publicRoute } from "./policy.ts";
 
@@ -109,13 +110,24 @@ const resendRoute = (requirePermission: AccessRoutesDeps["requirePermission"]) =
     },
   });
 
-const inviteRefusals: Record<InviteProblem, { status: 404 | 409; code: ApiErrorCode }> = {
+const inviteRefusals = {
   notFound: { status: 404, code: API_ERROR_CODES.INVITE_NOT_FOUND },
   used: { status: 409, code: API_ERROR_CODES.INVITE_USED },
   replaced: { status: 409, code: API_ERROR_CODES.INVITE_REPLACED },
   otherRole: { status: 409, code: API_ERROR_CODES.INVITE_ROLE_NOT_ALLOWED },
   accountExists: { status: 409, code: API_ERROR_CODES.ACCOUNT_EXISTS },
-};
+} satisfies Record<InviteProblem, { status: 404 | 409; code: ApiErrorCode }>;
+
+const inviteAccountExists = onRefusal(InviteRefused, {
+  accountExists: inviteRefusals.accountExists,
+});
+const resendRefusal = onRefusal(InviteRefused, inviteRefusals);
+const invalidAccessUntil = { status: 400, code: API_ERROR_CODES.ACCESS_UNTIL_INVALID } as const;
+const accessUntilRefusal = onRefusal(AccessUntilInvalid, {
+  required: invalidAccessUntil,
+  inPast: invalidAccessUntil,
+  notAllowed: invalidAccessUntil,
+} satisfies Record<AccessUntilProblem, typeof invalidAccessUntil>);
 
 const inviteBody = (invite: Pick<Invite, "id" | "email" | "expiresAt" | "accessUntil">) => ({
   id: invite.id,
@@ -163,6 +175,7 @@ const blockRefusals: Record<BlockProblem, { status: 404 | 409; code: ApiErrorCod
   alreadyBlocked: { status: 409, code: API_ERROR_CODES.USER_ALREADY_BLOCKED },
   notBlocked: { status: 409, code: API_ERROR_CODES.USER_NOT_BLOCKED },
 };
+const blockRefusal = onRefusal(BlockRefused, blockRefusals);
 
 // Read-only on purpose: the audit table is append-only (ADR-003, "Users, Access and Billing"), so
 // no route edits or deletes a record.
@@ -228,16 +241,14 @@ export function createAccessRoutes({
   app.on(["GET", "POST"], "/api/auth/*", publicRoute(), (c) => handleAuth(c.req.raw));
 
   const blocking =
-    (write: AccessRoutesDeps["blockUser"]) => async (userId: string, actorId: string) => {
+    (write: AccessRoutesDeps["blockUser"]) =>
+    async (c: Pick<Context, "json">, userId: string, actorId: string) => {
       try {
         const { blockedAt } = await write({ userId, actorId });
         const body: BlockResponse = { id: userId, blockedAt: blockedAt?.toISOString() ?? null };
-        return { ok: true as const, body };
+        return c.json(body, 200);
       } catch (error) {
-        if (!(error instanceof BlockRefused)) throw error;
-        const { status, code } = blockRefusals[error.problem];
-        const refused: ApiError = { code, message: error.message };
-        return { ok: false as const, status, refused };
+        return refusalResponse(c, error, blockRefusal);
       }
     };
   const block = blocking(blockUser);
@@ -260,19 +271,7 @@ export function createAccessRoutes({
         const invite = await inviteUser({ ...c.req.valid("json"), actorId: c.get("user").id });
         return c.json(inviteBody(invite), 201);
       } catch (error) {
-        if (error instanceof InviteRefused && error.problem === "accountExists") {
-          const refused: ApiError = {
-            code: API_ERROR_CODES.ACCOUNT_EXISTS,
-            message: error.message,
-          };
-          return c.json(refused, 409);
-        }
-        if (!(error instanceof AccessUntilInvalid)) throw error;
-        const refused: ApiError = {
-          code: API_ERROR_CODES.ACCESS_UNTIL_INVALID,
-          message: error.message,
-        };
-        return c.json(refused, 400);
+        return refusalResponse(c, error, inviteAccountExists, accessUntilRefusal);
       }
     })
     .openapi(resendRoute(requirePermission), async (c) => {
@@ -284,25 +283,13 @@ export function createAccessRoutes({
         });
         return c.json(inviteBody(invite), 200);
       } catch (error) {
-        if (error instanceof AccessUntilInvalid) {
-          const refused: ApiError = {
-            code: API_ERROR_CODES.ACCESS_UNTIL_INVALID,
-            message: error.message,
-          };
-          return c.json(refused, 400);
-        }
-        if (!(error instanceof InviteRefused)) throw error;
-        const { status, code } = inviteRefusals[error.problem];
-        const refused: ApiError = { code, message: error.message };
-        return c.json(refused, status);
+        return refusalResponse(c, error, accessUntilRefusal, resendRefusal);
       }
     })
-    .openapi(blockRoute(requirePermission, "block"), async (c) => {
-      const result = await block(c.req.valid("param").id, c.get("user").id);
-      return result.ok ? c.json(result.body, 200) : c.json(result.refused, result.status);
-    })
-    .openapi(blockRoute(requirePermission, "unblock"), async (c) => {
-      const result = await unblock(c.req.valid("param").id, c.get("user").id);
-      return result.ok ? c.json(result.body, 200) : c.json(result.refused, result.status);
-    });
+    .openapi(blockRoute(requirePermission, "block"), (c) =>
+      block(c, c.req.valid("param").id, c.get("user").id),
+    )
+    .openapi(blockRoute(requirePermission, "unblock"), (c) =>
+      unblock(c, c.req.valid("param").id, c.get("user").id),
+    );
 }

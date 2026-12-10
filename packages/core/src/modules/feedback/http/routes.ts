@@ -17,7 +17,13 @@ import {
 import type { MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
-import { createOpenApiRoutes, errorResponse, jsonContent } from "../../../platform/http/index.ts";
+import {
+  createOpenApiRoutes,
+  errorResponse,
+  jsonContent,
+  onRefusal,
+  refusalResponse,
+} from "../../../platform/http/index.ts";
 import { asMiddleware, type Permission } from "../../access/index.ts";
 import { noEntitlement } from "../../entitlements/index.ts";
 import {
@@ -146,6 +152,7 @@ const statusRefusals: Record<FeedbackStatusProblem, { status: 404 | 409; code: A
   unchanged: { status: 409, code: API_ERROR_CODES.FEEDBACK_STATUS_UNCHANGED },
   conflict: { status: 409, code: API_ERROR_CODES.FEEDBACK_STATUS_CONFLICT },
 };
+const statusRefusal = onRefusal(FeedbackStatusRefused, statusRefusals);
 
 const reportBody = (report: FeedbackReport): FeedbackReportBody => ({
   id: report.id,
@@ -216,10 +223,7 @@ export const createFeedbackRoutes = ({
         });
         return c.json(changed, 200);
       } catch (error) {
-        if (!(error instanceof FeedbackStatusRefused)) throw error;
-        const { status, code } = statusRefusals[error.problem];
-        const refused: ApiError = { code, message: error.message };
-        return c.json(refused, status);
+        return refusalResponse(c, error, statusRefusal);
       }
     });
 };

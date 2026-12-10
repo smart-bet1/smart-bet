@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { Refusal } from "../../../platform/errors/index.ts";
 import {
   AccessChangeRefused,
   changeAccess,
@@ -90,6 +91,7 @@ describe("changeAccess", () => {
     const { store, audit } = memoryStore([ann, root]);
     const refused = changeAccess(deps(store), { email, change, actorId: null });
     await expect(refused).rejects.toBeInstanceOf(AccessChangeRefused);
+    await expect(refused).rejects.toBeInstanceOf(Refusal);
     await expect(refused).rejects.toMatchObject({ problem });
     expect(audit).toEqual([]);
   });

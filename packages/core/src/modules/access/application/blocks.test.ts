@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { Refusal } from "../../../platform/errors/index.ts";
 import { assertMaySignIn, BlockRefused, blockUser, SignInBlocked, unblockUser } from "./blocks.ts";
 import type { AuditEntry, BlockStore, BlockTarget } from "./ports.ts";
 
@@ -70,6 +71,7 @@ describe("blockUser and unblockUser", () => {
     ]);
     const refused = write(deps(store), { userId, actorId: "root" });
     await expect(refused).rejects.toBeInstanceOf(BlockRefused);
+    await expect(refused).rejects.toBeInstanceOf(Refusal);
     await expect(refused).rejects.toMatchObject({ problem });
     expect(audit).toEqual([]);
   });
