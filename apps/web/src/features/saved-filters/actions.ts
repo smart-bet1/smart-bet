@@ -15,8 +15,10 @@ const deps = async () => {
 
 /** Renames one of the user's saved filters. */
 export async function renameFilter(id: unknown, name: unknown): Promise<ChangeResult> {
-  // Anyone can call an action with any values: only strings go on, checked again in api.ts.
-  if (typeof id !== "string" || typeof name !== "string") return { ok: false, error: "invalid" };
+  // Anyone can call an action with any values: only strings go on, checked again in api.ts. No
+  // filter of the user's has an ID that is not a string, so such an ID is not found.
+  if (typeof id !== "string") return { ok: false, error: "notFound" };
+  if (typeof name !== "string") return { ok: false, error: "invalid" };
   return renameSavedFilter({ id, name }, await deps());
 }
 

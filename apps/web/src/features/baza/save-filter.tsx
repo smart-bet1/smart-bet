@@ -6,12 +6,10 @@ import { buttonVariants } from "@smart-bet/ui/components/button";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useState, useTransition } from "react";
+import { SAVED_FILTERS_PATH } from "../../lib/paths.ts";
 import { saveBazaFilter } from "./actions.ts";
 import type { SaveResult } from "./api.ts";
 import type { BazaSearch } from "./view.ts";
-
-/** The "Мои фильтры" page, where saved filters are listed, renamed and deleted. */
-const MY_FILTERS_PATH = "/saved-filters";
 
 /** Saves the page's filters under a name the user types. */
 export function SaveFilter({ search }: { search: BazaSearch }) {
@@ -44,7 +42,7 @@ export function SaveFilter({ search }: { search: BazaSearch }) {
         <Button type="submit" variant="outline" disabled={pending}>
           {t("submit")}
         </Button>
-        <Link href={MY_FILTERS_PATH} className={buttonVariants({ variant: "ghost" })}>
+        <Link href={SAVED_FILTERS_PATH} className={buttonVariants({ variant: "ghost" })}>
           {t("myFilters")}
         </Link>
       </div>

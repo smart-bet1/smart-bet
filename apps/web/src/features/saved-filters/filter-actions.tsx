@@ -16,9 +16,10 @@ import {
 } from "@smart-bet/ui";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { type FormEvent, useState, useTransition } from "react";
+import { type FormEvent, useEffect, useRef, useState, useTransition } from "react";
 import { deleteFilter, renameFilter } from "./actions.ts";
 import type { ChangeResult } from "./api.ts";
+import { SAVED_FILTERS_HEADING_ID } from "./view.ts";
 
 type Outcome = { kind: "renamed"; name: string } | { kind: "failed"; answer: ChangeResult };
 
@@ -33,6 +34,21 @@ export function FilterActions({ id, name }: { id: string; name: string }) {
   const [confirming, setConfirming] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const fieldId = `rename-${id}`;
+  const renameButton = useRef<HTMLButtonElement>(null);
+  // Set when the form closes, so focus goes back to the button that opened it, not the page.
+  const refocus = useRef(false);
+  const deleted = useRef(false);
+
+  useEffect(() => {
+    if (renaming || !refocus.current) return;
+    refocus.current = false;
+    renameButton.current?.focus();
+  }, [renaming]);
+
+  const closeForm = () => {
+    refocus.current = true;
+    setRenaming(false);
+  };
 
   const rename = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -40,7 +56,7 @@ export function FilterActions({ id, name }: { id: string; name: string }) {
     startTransition(async () => {
       const answer = await renameFilter(id, next).catch(() => UNAVAILABLE);
       if (!answer.ok) return setOutcome({ kind: "failed", answer });
-      setRenaming(false);
+      closeForm();
       setOutcome({ kind: "renamed", name: next });
       router.refresh();
     });
@@ -49,6 +65,7 @@ export function FilterActions({ id, name }: { id: string; name: string }) {
   const remove = () => {
     startTransition(async () => {
       const answer = await deleteFilter(id).catch(() => UNAVAILABLE);
+      deleted.current = answer.ok || answer.error === "notFound";
       setConfirming(false);
       // A filter already gone is gone either way: the list is read again and drops it.
       if (answer.ok || answer.error === "notFound") router.refresh();
@@ -77,13 +94,20 @@ export function FilterActions({ id, name }: { id: string; name: string }) {
           <Button type="submit" disabled={pending}>
             {t("rename.submit")}
           </Button>
-          <Button variant="outline" onClick={() => setRenaming(false)}>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setOutcome(null);
+              closeForm();
+            }}
+          >
             {t("rename.cancel")}
           </Button>
         </form>
       ) : (
         <div className="flex flex-wrap gap-2">
           <Button
+            ref={renameButton}
             variant="outline"
             size="sm"
             aria-label={t("rename.openLabel", { name })}
@@ -100,7 +124,15 @@ export function FilterActions({ id, name }: { id: string; name: string }) {
                 {t("delete.open")}
               </Button>
             </DialogTrigger>
-            <DialogContent closeLabel={t("delete.close")}>
+            <DialogContent
+              closeLabel={t("delete.close")}
+              onCloseAutoFocus={(event) => {
+                // The row and its button leave the list: focus goes to the page's heading.
+                if (!deleted.current) return;
+                event.preventDefault();
+                document.getElementById(SAVED_FILTERS_HEADING_ID)?.focus();
+              }}
+            >
               <DialogHeader>
                 <DialogTitle>{t("delete.title", { name })}</DialogTitle>
                 <DialogDescription>{t("delete.description")}</DialogDescription>

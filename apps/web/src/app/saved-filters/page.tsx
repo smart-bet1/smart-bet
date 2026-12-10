@@ -5,7 +5,7 @@ import { webConfig } from "../../config.ts";
 import { requireActiveAccount } from "../../features/access/session.ts";
 import { listSavedFilters } from "../../features/saved-filters/api.ts";
 import { SavedFiltersScreen } from "../../features/saved-filters/saved-filters-screen.tsx";
-import { cursorFrom } from "../../features/saved-filters/view.ts";
+import { cursorFrom, SAVED_FILTERS_HEADING_ID } from "../../features/saved-filters/view.ts";
 import { requireWebFlag } from "../../flags.ts";
 import { requestTimeZone } from "../../lib/request-time-zone.ts";
 import { TimeZoneCookie } from "../../lib/time-zone-cookie.tsx";
@@ -31,7 +31,14 @@ export default async function SavedFiltersPage({ searchParams }: PageProps<"/sav
   ]);
   return (
     <main className="flex flex-col gap-4 p-6">
-      <h1 className="font-semibold text-2xl">{t("title")}</h1>
+      {/* Focusable from script only: focus lands here once a deleted filter leaves the list. */}
+      <h1
+        id={SAVED_FILTERS_HEADING_ID}
+        tabIndex={-1}
+        className="font-semibold text-2xl outline-none"
+      >
+        {t("title")}
+      </h1>
       <SavedFiltersScreen result={result} cursor={cursor} timeZone={timeZone} />
       <TimeZoneCookie />
     </main>

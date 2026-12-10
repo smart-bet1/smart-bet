@@ -141,10 +141,21 @@ test("a filter is renamed in place and deleted after confirming", async ({ page 
     () => rename.click(),
     () => expect(field).toBeVisible({ timeout: 2_000 }),
   );
+  // Cancelling closes the form and gives focus back to the button that opened it.
+  await item(page, name).getByRole("button", { name: ru.SavedFilters.rename.cancel }).click();
+  await expect(field).toBeHidden();
+  await expect(rename).toBeFocused();
+
+  await rename.click();
   await field.fill(renamed);
   await item(page, name).getByRole("button", { name: ru.SavedFilters.rename.submit }).click();
   await expect(item(page, renamed)).toBeVisible();
   await expect(item(page, name)).toHaveCount(0);
+  await expect(
+    page.getByRole("button", {
+      name: ru.SavedFilters.rename.openLabel.replace("{name}", renamed),
+    }),
+  ).toBeFocused();
   await expect(
     item(page, renamed).getByText(ru.SavedFilters.rename.done.replace("{name}", renamed)),
   ).toBeVisible();
@@ -171,6 +182,7 @@ test("a filter is renamed in place and deleted after confirming", async ({ page 
   // The open dialog hides the list from the accessibility tree: the list counts only after it.
   await expect(dialog).toBeHidden();
   await expect(item(page, renamed)).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
 
   const res = await page.request.get(`${API_URL}/api/saved-filters?limit=100`);
   const { filters } = (await res.json()) as { filters: SavedFilter[] };

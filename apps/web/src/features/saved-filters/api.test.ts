@@ -143,7 +143,7 @@ describe("deleteSavedFilter", () => {
 describe("the server actions", () => {
   it.each([
     ["a rename without string arguments", () => renameFilter(ID, { name: "x" }), "invalid"],
-    ["a rename of no string ID", () => renameFilter(42, "New"), "invalid"],
+    ["a rename of no string ID", () => renameFilter(42, "New"), "notFound"],
     ["a delete of no string ID", () => deleteFilter({ id: ID }), "notFound"],
   ])("refuse %s before asking the API", async (_, act, error) => {
     expect(await act()).toEqual({ ok: false, error });

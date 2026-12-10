@@ -1,10 +1,9 @@
 import { type MatchGridColumn, matchGridColumns, type TeamSide } from "@smart-bet/contracts";
 import { kickoffBoundOf, type StoredFilters } from "../../lib/baza-link.ts";
+import { SAVED_FILTERS_PATH } from "../../lib/paths.ts";
 
 // What the "Мои фильтры" page shows of a saved filter, apart from how it is drawn. Pure, so every
 // rule is unit-tested.
-
-export const SAVED_FILTERS_PATH = "/saved-filters";
 
 /** A kickoff bound as shown: a calendar day in the user's zone, or a moment within one. */
 export type KickoffBound = { day: string } | { instant: string };
@@ -35,7 +34,7 @@ export function conditionsOf(filters: StoredFilters, timeZone: string): Conditio
   const conditions: Condition[] = [];
   for (const column of matchGridColumns) {
     const value = filters[column];
-    // Kept as typed, so "2,1" is shown as the decimal it means.
+    // Saved as the user typed it: "2,1" is shown with a dot, as the decimal it means.
     if (value !== undefined)
       conditions.push({ kind: "odds", column, value: value.replace(",", ".") });
   }
@@ -51,6 +50,9 @@ export function conditionsOf(filters: StoredFilters, timeZone: string): Conditio
     });
   return conditions;
 }
+
+/** The page heading's id: focus goes there once a deleted filter leaves the list. */
+export const SAVED_FILTERS_HEADING_ID = "saved-filters-title";
 
 /** The page's URL for a page of the list: the first one without a cursor. */
 export function savedFiltersHref(cursor?: string): string {
