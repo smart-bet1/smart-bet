@@ -1,5 +1,6 @@
 import { type MatchGridColumn, type MatchGridRow, matchGridColumns } from "@smart-bet/contracts";
 import type { DataGridFilterValues } from "@smart-bet/ui";
+import { startOfDay } from "../../i18n/time-zone.ts";
 
 // What the База page keeps in its URL and sends to GET /api/matches, apart from how it is drawn.
 // Pure, so every rule is unit-tested. Values travel as typed: the API validates them and says
@@ -54,10 +55,17 @@ export function nextDay(date: string): string {
   return parsed.toISOString().slice(0, 10);
 }
 
-/** The query of GET /api/matches: the search as typed, with `to` moved to the next day (excluded). */
-export function apiQueryOf(search: BazaSearch): Record<string, string> {
-  const { to, ...rest } = search;
-  return to === undefined ? { ...rest } : { ...rest, to: nextDay(to) };
+/**
+ * The query of GET /api/matches: the search as typed, except its days. The URL keeps calendar
+ * days; the API gets instants in the user's zone: the start of `from` and the start of the day
+ * after `to` (excluded). A value that is not a date goes as typed, for the API to refuse.
+ */
+export function apiQueryOf(search: BazaSearch, timeZone: string): Record<string, string> {
+  const { from, to, ...rest } = search;
+  const query: Record<string, string> = { ...rest };
+  if (from !== undefined) query.from = startOfDay(from, timeZone) ?? from;
+  if (to !== undefined) query.to = startOfDay(nextDay(to), timeZone) ?? to;
+  return query;
 }
 
 /** The search without its page: what a filter change or a page link keeps. */

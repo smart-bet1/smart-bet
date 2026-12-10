@@ -20,7 +20,7 @@ describe("the URL and the API query", () => {
     ).toEqual({ home: "2,1", teamId: TEAM });
   });
 
-  it("sends odds as typed, comma included, and the last day as the next day, excluded", () => {
+  it("sends odds as typed, comma included, and the days as instants in the user's zone", () => {
     const search = bazaSearchFrom({
       home: "2,1",
       over2_5: "1.9",
@@ -30,20 +30,37 @@ describe("the URL and the API query", () => {
       from: "2025-03-01",
       to: "2025-03-31",
     });
-    expect(apiQueryOf(search)).toEqual({
+    expect(apiQueryOf(search, "Europe/Moscow")).toEqual({
       home: "2,1",
       over2_5: "1.9",
       championshipId: CHAMPIONSHIP,
       teamId: TEAM,
       side: "away",
-      from: "2025-03-01",
-      to: "2025-04-01",
+      from: "2025-02-28T21:00:00.000Z",
+      to: "2025-03-31T21:00:00.000Z",
+    });
+  });
+
+  it.each([
+    ["UTC", "2025-03-01T00:00:00.000Z", "2025-04-01T00:00:00.000Z"],
+    ["Europe/Moscow", "2025-02-28T21:00:00.000Z", "2025-03-31T21:00:00.000Z"],
+    ["Asia/Tokyo", "2025-02-28T15:00:00.000Z", "2025-03-31T15:00:00.000Z"],
+    // 9 March 2025 is the spring DST change: EST before, EDT after.
+    ["America/New_York", "2025-03-01T05:00:00.000Z", "2025-04-01T04:00:00.000Z"],
+  ])("reads the days of 1–31 March 2025 in %s", (timeZone, from, to) => {
+    expect(apiQueryOf({ from: "2025-03-01", to: "2025-03-31" }, timeZone)).toEqual({ from, to });
+  });
+
+  it("sends a value that is not a date as typed, for the API to refuse", () => {
+    expect(apiQueryOf({ from: "31.03.2025", to: "2025-02-30" }, "Europe/Moscow")).toEqual({
+      from: "31.03.2025",
+      to: "2025-02-30",
     });
   });
 
   it("passes the cursor and asOf on as they are", () => {
     const cursor = `2026-12-10T10:00:00.000Z_2025-03-01T18:00:00.000Z_${TEAM}`;
-    expect(apiQueryOf({ cursor, asOf: "2026-12-10T10:00:00.000Z" })).toEqual({
+    expect(apiQueryOf({ cursor, asOf: "2026-12-10T10:00:00.000Z" }, "Europe/Moscow")).toEqual({
       cursor,
       asOf: "2026-12-10T10:00:00.000Z",
     });

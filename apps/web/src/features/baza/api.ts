@@ -6,7 +6,10 @@ import { apiQueryOf, type BazaSearch } from "./view.ts";
 
 // Server side: the База page's one call, GET /api/matches, with the browser's cookie and address.
 
-export type Deps = ApiCallDeps;
+export type Deps = ApiCallDeps & {
+  /** The user's IANA zone, in which the search's days are read. */
+  timeZone: string;
+};
 
 export type SearchResult =
   | { ok: true; page: MatchGridPage }
@@ -32,7 +35,7 @@ export async function searchMatches(search: BazaSearch, deps: Deps): Promise<Sea
   const { requestId } = deps.request;
   const result = await calling(call, deps.request, "read", async (options) => {
     const res = await apiClient<MatchGridClient>(deps.apiUrl, deps.fetch).api.matches.$get(
-      { query: apiQueryOf(search) },
+      { query: apiQueryOf(search, deps.timeZone) },
       options,
     );
     // Values are sent as typed: a 400 names the fields the API refused, shown by their filters.
