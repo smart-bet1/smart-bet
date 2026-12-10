@@ -2,7 +2,6 @@ import { createRoute } from "@hono/zod-openapi";
 import {
   type AccessChangeResponse,
   API_ERROR_CODES,
-  type ApiError,
   type ApiErrorCode,
   accessChangeRequestSchema,
   accessChangeResponseSchema,
@@ -16,7 +15,13 @@ import {
 } from "@smart-bet/contracts";
 import type { MiddlewareHandler } from "hono";
 import { z } from "zod";
-import { createOpenApiRoutes, errorResponse, jsonContent } from "../../../platform/http/index.ts";
+import {
+  createOpenApiRoutes,
+  errorResponse,
+  jsonContent,
+  onRefusal,
+  refusalResponse,
+} from "../../../platform/http/index.ts";
 import {
   type AccountCursor,
   asMiddleware,
@@ -119,6 +124,7 @@ const accessRefusals: Record<AccessChangeProblem, { status: 400 | 404 | 409; cod
     alreadyEnded: { status: 409, code: API_ERROR_CODES.ACCESS_ALREADY_ENDED },
     conflict: { status: 409, code: API_ERROR_CODES.ACCESS_CHANGE_CONFLICT },
   };
+const accessRefusal = onRefusal(AccessChangeRefused, accessRefusals);
 
 const userRow = (user: UserListing): UsersPage["users"][number] => ({
   id: user.id,
@@ -177,10 +183,7 @@ export const createEntitlementRoutes = ({
         };
         return c.json(changed, 200);
       } catch (error) {
-        if (!(error instanceof AccessChangeRefused)) throw error;
-        const { status, code } = accessRefusals[error.problem];
-        const refused: ApiError = { code, message: error.message };
-        return c.json(refused, status);
+        return refusalResponse(c, error, accessRefusal);
       }
     });
 };

@@ -1,6 +1,7 @@
+import { Refusal } from "../../../platform/errors/index.ts";
 import type { Mailer } from "../../../platform/mail/index.ts";
 import {
-  AccessUntilInvalid,
+  type AccessUntilProblem,
   accessUntilProblem,
   canRegisterWith,
   inviteExpiresAt,
@@ -17,6 +18,21 @@ import type {
   Random,
 } from "./ports.ts";
 import { hashToken, systemRandom } from "./tokens.ts";
+
+/** Refuses an invite whose access-until date the account could not use. */
+export class AccessUntilInvalid extends Refusal<AccessUntilProblem> {
+  override name = "AccessUntilInvalid";
+  constructor(problem: AccessUntilProblem) {
+    super(
+      problem,
+      {
+        required: "An invite needs an access-until date",
+        inPast: "The access-until date has already passed",
+        notAllowed: "Access for this role never ends; it takes no access-until date",
+      }[problem],
+    );
+  }
+}
 
 export type InviteDeps = {
   store: InviteStore;
@@ -104,11 +120,11 @@ export async function sendInvite(deps: SendInviteDeps, input: IssueInviteInput) 
 export type InviteProblem = "notFound" | "used" | "replaced" | "otherRole" | "accountExists";
 
 /** Refuses an invite that could not register anyone, or not through this route. */
-export class InviteRefused extends Error {
+export class InviteRefused extends Refusal<InviteProblem> {
   override name = "InviteRefused";
-  readonly problem: InviteProblem;
   constructor(problem: InviteProblem) {
     super(
+      problem,
       {
         notFound: "No invite has this ID",
         // A revoked invite is marked used too, and nothing stored tells the two apart.
@@ -118,7 +134,6 @@ export class InviteRefused extends Error {
         accountExists: "This email address already has an account",
       }[problem],
     );
-    this.problem = problem;
   }
 }
 

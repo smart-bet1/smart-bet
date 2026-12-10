@@ -1,4 +1,5 @@
 import { type FeedbackStatus, isFeedbackPagePath } from "@smart-bet/contracts";
+import { Refusal } from "../../../platform/errors/index.ts";
 import type { FeedbackCursor, FeedbackFilter, FeedbackListing, FeedbackStore } from "./ports.ts";
 
 // The admin feedback inbox: reading reports and moving them between statuses.
@@ -53,18 +54,17 @@ export async function getFeedback(deps: InboxDeps, id: string): Promise<Feedback
 
 export type FeedbackStatusProblem = "notFound" | "unchanged" | "conflict";
 
-export class FeedbackStatusRefused extends Error {
+export class FeedbackStatusRefused extends Refusal<FeedbackStatusProblem> {
   override name = "FeedbackStatusRefused";
-  readonly problem: FeedbackStatusProblem;
   constructor(problem: FeedbackStatusProblem) {
     super(
+      problem,
       {
         notFound: "No feedback report has this ID",
         unchanged: "The report already has this status",
         conflict: "The report's status changed since it was read; read it again",
       }[problem],
     );
-    this.problem = problem;
   }
 }
 
