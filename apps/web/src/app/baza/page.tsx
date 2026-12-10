@@ -7,6 +7,8 @@ import { searchMatches } from "../../features/baza/api.ts";
 import { BazaScreen } from "../../features/baza/baza-screen.tsx";
 import { bazaSearchFrom } from "../../features/baza/view.ts";
 import { requireWebFlag } from "../../flags.ts";
+import { requestTimeZone } from "../../lib/request-time-zone.ts";
+import { TimeZoneCookie } from "../../lib/time-zone-cookie.tsx";
 
 // База: settled matches with their odds as of a moment. Filters and the page's cursor are in the
 // URL, so a reload or a shared link shows the same view.
@@ -18,14 +20,18 @@ export default async function BazaPage({ searchParams }: PageProps<"/baza">) {
   await requireActiveAccount();
   const search = bazaSearchFrom(await searchParams);
   const { apiUrl, clientIp } = webConfig();
+  // Kickoffs are shown, and the date filter's days read, in the browser's zone; UTC until the
+  // browser has told it (TimeZoneCookie), or without JS.
+  const timeZone = await requestTimeZone();
   const [result, t] = await Promise.all([
-    searchMatches(search, { apiUrl, request: await apiRequest(clientIp) }),
+    searchMatches(search, { apiUrl, request: await apiRequest(clientIp), timeZone }),
     getTranslations("Baza"),
   ]);
   return (
     <main className="flex flex-col gap-4 p-6">
       <h1 className="font-semibold text-2xl">{t("title")}</h1>
-      <BazaScreen result={result} search={search} />
+      <BazaScreen result={result} search={search} timeZone={timeZone} />
+      <TimeZoneCookie />
     </main>
   );
 }

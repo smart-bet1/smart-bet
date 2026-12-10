@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const requireWebFlag = vi.hoisted(() => vi.fn());
 const requireActiveAccount = vi.hoisted(() => vi.fn());
 const searchMatches = vi.hoisted(() => vi.fn());
+const requestTimeZone = vi.hoisted(() => vi.fn());
 const BazaScreen = vi.hoisted(() =>
   vi.fn(({ search }: { search: Record<string, string> }) => JSON.stringify(search)),
 );
@@ -17,6 +18,8 @@ vi.mock("../../flags.ts", () => ({ requireWebFlag }));
 vi.mock("../../features/access/session.ts", () => ({ requireActiveAccount }));
 vi.mock("../../features/baza/api.ts", () => ({ searchMatches }));
 vi.mock("../../features/baza/baza-screen.tsx", () => ({ BazaScreen }));
+vi.mock("../../lib/request-time-zone.ts", () => ({ requestTimeZone }));
+vi.mock("../../lib/time-zone-cookie.tsx", () => ({ TimeZoneCookie: () => null }));
 
 const { default: BazaPage } = await import("./page.tsx");
 
@@ -31,6 +34,8 @@ beforeEach(() => {
   requireWebFlag.mockReset().mockResolvedValue(undefined);
   requireActiveAccount.mockReset().mockResolvedValue({ user: { email: "u@example.com" } });
   searchMatches.mockReset().mockResolvedValue({ ok: true, page: { rows: [] } });
+  requestTimeZone.mockReset().mockResolvedValue("Europe/Moscow");
+  BazaScreen.mockClear();
 });
 
 describe("the База page", () => {
@@ -59,8 +64,14 @@ describe("the База page", () => {
 
   it("asks the API with the URL's search and shows it", async () => {
     const html = await render({ home: "2,1", unknown: "x" });
-    expect(searchMatches).toHaveBeenCalledWith({ home: "2,1" }, expect.anything());
+    expect(searchMatches).toHaveBeenCalledWith(
+      { home: "2,1" },
+      expect.objectContaining({ timeZone: "Europe/Moscow" }),
+    );
     expect(html).toContain("title");
-    expect(BazaScreen).toHaveBeenCalled();
+    expect(BazaScreen).toHaveBeenCalledWith(
+      expect.objectContaining({ timeZone: "Europe/Moscow" }),
+      undefined,
+    );
   });
 });
