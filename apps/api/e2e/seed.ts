@@ -70,9 +70,17 @@ try {
     });
   const fixtureIds = MATCHES.map((_, index) => `${championship.id.slice(0, -3)}${100 + index}`);
   await db.$transaction(async (tx) => {
-    await tx.oddsPrice.deleteMany({ where: { fixtureId: { in: fixtureIds } } });
-    await tx.fixtureResult.deleteMany({ where: { fixtureId: { in: fixtureIds } } });
-    await tx.fixture.deleteMany({ where: { id: { in: fixtureIds } } });
+    // The seed's championship is its own: a match another checkout's seed added to it goes too,
+    // or the tests on this one would count it.
+    const stale = await tx.fixture.findMany({
+      where: { championshipId: championship.id },
+      select: { id: true },
+    });
+    const replaced = [...new Set([...fixtureIds, ...stale.map(({ id }) => id)])];
+    await tx.fixtureRef.deleteMany({ where: { fixtureId: { in: replaced } } });
+    await tx.oddsPrice.deleteMany({ where: { fixtureId: { in: replaced } } });
+    await tx.fixtureResult.deleteMany({ where: { fixtureId: { in: replaced } } });
+    await tx.fixture.deleteMany({ where: { id: { in: replaced } } });
     await tx.championship.upsert({
       where: { id: championship.id },
       create: championship,

@@ -33,6 +33,9 @@ Format and upkeep: root `AGENTS.md`, "Library Rules".
 - shadcn CLI 4 `add` in packages/ui: write the file from `--view` output with `cn` imported from
   `../lib/utils.ts`, not apply it as generated — it emits `import { cn } from "cn"` and would
   install an unrelated `cn` package.
+- shadcn CLI 4 `add chart`: write only `chart.tsx`, with its selectors that match a stroke colour
+  by value made unconditional token utilities, not the generated file and its `card` dependency —
+  `pnpm check:colors` refuses the hex values in them, and the chart does not use the card.
 - TanStack Table 9 sorting: give a sortable column an `accessorFn` (or key) and set
   `sortDescFirst` explicitly, not rely on `enableSorting` alone — `getCanSort()` is false without
   an accessor, and the first direction is otherwise guessed from the first row's value.

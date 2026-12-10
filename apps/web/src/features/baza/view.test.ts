@@ -1,11 +1,17 @@
+import { type MatchSummary, matchGridColumns } from "@smart-bet/contracts";
 import { describe, expect, it } from "vitest";
 import {
   apiQueryOf,
   bazaHref,
   bazaSearchFrom,
+  chartOutcomeOf,
+  equityPointsOf,
   gridFiltersOf,
   nextDay,
   refusalsOf,
+  summaryCardsOf,
+  summaryQueryOf,
+  summarySearchOf,
   withFilters,
   withGridFilters,
 } from "./view.ts";
@@ -154,5 +160,117 @@ describe("refused fields", () => {
       columns: { home: "odds", kickoff: "kickoff" },
       others: ["team", "link"],
     });
+  });
+});
+
+const FIXTURE = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e";
+const OTHER_FIXTURE = "3c4d5e6f-7a8b-4c9d-8e0f-2a3b4c5d6e7f";
+
+const noBets = {
+  bets: 0,
+  wins: 0,
+  losses: 0,
+  voids: 0,
+  profit: "0",
+  smallSample: true,
+  equityCurve: { match: [], profit: [] },
+};
+
+function summaryWith(outcomes: Partial<MatchSummary["outcomes"]>): MatchSummary {
+  return {
+    asOf: "2026-12-10T10:00:00.000Z",
+    smallSampleThreshold: 30,
+    matchCount: 2,
+    matches: [
+      { id: FIXTURE, kickoffAt: "2025-03-01T15:00:00.000Z" },
+      { id: OTHER_FIXTURE, kickoffAt: "2025-03-08T18:30:00.000Z" },
+    ],
+    outcomes: {
+      ...Object.fromEntries(matchGridColumns.map((column) => [column, noBets])),
+      ...outcomes,
+    } as MatchSummary["outcomes"],
+  };
+}
+
+describe("the summary and its chart", () => {
+  it("keeps the chosen outcome in the URL but never sends it to the API", () => {
+    const search = bazaSearchFrom({ home: "2,1", chart: "draw" });
+    expect(search).toEqual({ home: "2,1", chart: "draw" });
+    expect(apiQueryOf(search, "UTC")).toEqual({ home: "2,1" });
+    expect(bazaHref(search)).toBe("/baza?home=2%2C1&chart=draw");
+  });
+
+  it("keeps the chosen outcome when the grid's filters change", () => {
+    expect(withGridFilters({ chart: "draw", home: "2" }, { home: "3" })).toEqual({
+      chart: "draw",
+      home: "3",
+    });
+    expect(withFilters({ chart: "draw" }, { teamId: TEAM })).toEqual({
+      chart: "draw",
+      teamId: TEAM,
+    });
+  });
+
+  it("asks for the summary with the grid's filters, without its page", () => {
+    const search = { home: "2,1", to: "2025-03-31", chart: "draw", cursor: "c" };
+    const { cursor: _page, ...grid } = apiQueryOf(search, "Europe/Moscow");
+    expect(summaryQueryOf(search, "Europe/Moscow")).toEqual(grid);
+    expect(grid).toEqual({ home: "2,1", to: "2025-03-31T21:00:00.000Z" });
+  });
+
+  it("reads the summary as of the moment the grid's page shows, first page or later", () => {
+    const asOf = "2026-12-10T10:00:00.000Z";
+    const cursor = `${asOf}_2025-03-01T15:00:00.000Z_${FIXTURE}`;
+    expect(summaryQueryOf(summarySearchOf({ home: "2" }, asOf), "UTC")).toEqual({
+      home: "2",
+      asOf,
+    });
+    expect(summaryQueryOf(summarySearchOf({ cursor, home: "2" }, asOf), "UTC")).toEqual({
+      home: "2",
+      asOf,
+    });
+  });
+
+  it("draws the outcome in the URL, or the first column for none or an unknown one", () => {
+    expect(chartOutcomeOf({ chart: "over2_5" })).toBe("over2_5");
+    expect(chartOutcomeOf({})).toBe("home");
+    expect(chartOutcomeOf({ chart: "nope" })).toBe("home");
+  });
+
+  it("gives each point of the curve its bet number and kickoff, profits as the API sent them", () => {
+    const summary = summaryWith({
+      draw: {
+        ...noBets,
+        bets: 2,
+        wins: 1,
+        losses: 1,
+        profit: "1.25",
+        equityCurve: { match: [0, 1], profit: ["-1", "1.25"] },
+      },
+    });
+    expect(equityPointsOf(summary, "draw")).toEqual([
+      { bet: 1, kickoffAt: "2025-03-01T15:00:00.000Z", profit: "-1" },
+      { bet: 2, kickoffAt: "2025-03-08T18:30:00.000Z", profit: "1.25" },
+    ]);
+    expect(equityPointsOf(summary, "home")).toEqual([]);
+  });
+
+  it("refuses a curve that names a match the summary lacks", () => {
+    const summary = summaryWith({
+      draw: { ...noBets, bets: 1, equityCurve: { match: [5], profit: ["-1"] } },
+    });
+    expect(equityPointsOf(summary, "draw")).toBeNull();
+  });
+
+  it("gives a card per grid column, with no value for an outcome without bets", () => {
+    const summary = summaryWith({ away: { ...noBets, bets: 2, profit: "-2" } });
+    const cards = summaryCardsOf(summary);
+    expect(cards.map((card) => card.column)).toEqual([...matchGridColumns]);
+    expect(cards.find((card) => card.column === "away")).toEqual({
+      column: "away",
+      profit: "-2",
+      bets: 2,
+    });
+    expect(cards[0]).toEqual({ column: "home", profit: null, bets: 0 });
   });
 });

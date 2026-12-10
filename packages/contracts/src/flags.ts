@@ -18,10 +18,10 @@ export const flags = {
   /** The worker's hourly import of collected fixtures, results and odds (ADR-011). */
   importCollectedOdds: {
     webVisible: false,
-    removeWith: "https://linear.app/smart-bet/issue/SMA-131",
+    removeWith: "https://linear.app/smart-bet/issue/SMA-134",
   },
   /** The historical match grid, GET /api/matches, over the imported data (ADR-011, "Delivery"). */
-  matchGrid: { webVisible: true, removeWith: "https://linear.app/smart-bet/issue/SMA-131" },
+  matchGrid: { webVisible: true, removeWith: "https://linear.app/smart-bet/issue/SMA-134" },
 } as const satisfies FlagList;
 
 export type FlagName = keyof typeof flags & string;

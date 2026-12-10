@@ -1,10 +1,16 @@
-import { type MatchGridPage, matchGridPageSchema } from "@smart-bet/contracts";
+import {
+  type MatchGridPage,
+  type MatchSummary,
+  matchGridPageSchema,
+  matchSummarySchema,
+} from "@smart-bet/contracts";
 import type { MatchGridClient } from "@smart-bet/core";
 import { type ApiCallDeps, apiCalls, apiClient } from "@smart-bet/web-platform/server";
 import { type BazaErrorKey, bazaErrorKey } from "./errors.ts";
-import { apiQueryOf, type BazaSearch } from "./view.ts";
+import { apiQueryOf, type BazaSearch, summaryQueryOf } from "./view.ts";
 
-// Server side: the База page's one call, GET /api/matches, with the browser's cookie and address.
+// Server side: the База page's calls, GET /api/matches and its summary, with the browser's cookie
+// and address.
 
 export type Deps = ApiCallDeps & {
   /** The user's IANA zone, in which the search's days are read. */
@@ -50,4 +56,30 @@ export async function searchMatches(search: BazaSearch, deps: Deps): Promise<Sea
   if (!result.ok) return result;
   if ("page" in result) return { ok: true, page: result.page };
   return { ok: false, error: "invalid", fields: result.refused };
+}
+
+export type SummaryResult =
+  | { ok: true; summary: MatchSummary }
+  /** The API refused the filters; the grid's own call says which. */
+  | { ok: false; error: "invalid" }
+  | { ok: false; error: BazaErrorKey };
+
+/** GET /api/matches/summary: flat-stake results over every match the grid's filters match. */
+export async function summarizeMatches(search: BazaSearch, deps: Deps): Promise<SummaryResult> {
+  const call = "GET /api/matches/summary";
+  const { requestId } = deps.request;
+  const result = await calling(call, deps.request, "read", async (options) => {
+    const res = await apiClient<MatchGridClient>(deps.apiUrl, deps.fetch).api.matches.summary.$get(
+      { query: summaryQueryOf(search, deps.timeZone) },
+      options,
+    );
+    // Refused filters are the grid's to show, by its own call; the summary only stays empty.
+    if (res.status === 400) return { ok: true, refused: true } as const;
+    if (res.status !== 200) return refusal(res, call, requestId);
+    const body = await readBody(res, matchSummarySchema, call, requestId);
+    return body.ok ? { ok: true, summary: body.data } : body;
+  });
+  if (!result.ok) return result;
+  if ("summary" in result) return { ok: true, summary: result.summary };
+  return { ok: false, error: "invalid" };
 }

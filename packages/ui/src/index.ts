@@ -4,6 +4,12 @@ export { AuthCard } from "./components/auth-card.tsx";
 export { Badge } from "./components/badge.tsx";
 export { Button } from "./components/button.tsx";
 export {
+  type ChartConfig,
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+} from "./components/chart.tsx";
+export {
   DataGrid,
   type DataGridCellTone,
   type DataGridColumn,

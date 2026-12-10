@@ -130,14 +130,21 @@ describe("CorridorSummary", () => {
         {...common}
         matchesCount={142}
         outcomes={[
-          { outcome: "home", flatProfit: "12.4", sampleSize: 142 },
-          { outcome: "over", line: "2.5", flatProfit: "-3", sampleSize: 142 },
+          { id: "home", title: "П1", flatProfit: "12.4", bets: 142 },
+          { id: "over2_5", title: "ТБ 2.5", flatProfit: "-3", bets: 140 },
         ]}
       />,
     );
-    const order = ["Матчи", "142 матча", "П1", "+12.40", "ТБ 2.5", "-3.00"].map((text) =>
-      html.indexOf(text),
-    );
+    const order = [
+      "Матчи",
+      "142 матча",
+      "П1",
+      "+12.40",
+      "142 ставки",
+      "ТБ 2.5",
+      "-3.00",
+      "140 ставок",
+    ].map((text) => html.indexOf(text));
     expect(order.every((index) => index >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(html.match(/data-slot="rate"/g)).toHaveLength(3);
@@ -148,7 +155,7 @@ describe("CorridorSummary", () => {
       <CorridorSummary
         {...common}
         matchesCount={12}
-        outcomes={[{ outcome: "draw", flatProfit: "-1.5", sampleSize: 12 }]}
+        outcomes={[{ id: "draw", title: "X", flatProfit: "-1.5", bets: 12 }]}
       />,
     );
     expect(html.match(/data-small-sample="true"/g)).toHaveLength(2);

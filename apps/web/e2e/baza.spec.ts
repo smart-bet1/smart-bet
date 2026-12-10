@@ -1,10 +1,13 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { apiQueryOf, bazaSearchFrom } from "../src/features/baza/view.ts";
+import { displayProfit } from "@smart-bet/analytics";
+import { type MatchSummary, matchGridColumns } from "@smart-bet/contracts";
+import { apiQueryOf, bazaSearchFrom, summaryQueryOf } from "../src/features/baza/view.ts";
 import { bazaSeed, E2E_API_PORT } from "./baza-data.ts";
 import { ru } from "./support.ts";
 
 // База against the real API and the seeded test database (playwright.config.ts): filters typed
-// into the grid show exactly the rows the API returns for the same query, and live in the URL.
+// into the grid show exactly the rows the API returns for the same query, and live in the URL; the
+// summary above the grid is the API's summary for the same filters.
 
 const { championship, teams, user } = bazaSeed;
 const API_URL = `http://127.0.0.1:${E2E_API_PORT}`;
@@ -137,6 +140,91 @@ test("an odds value the API refuses is shown under its column", async ({ page })
   await field.fill("");
   await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(MATCH_COUNT);
   await expect(field).not.toHaveAttribute("aria-invalid", "true");
+});
+
+const summaryCards = (page: Page) =>
+  page.getByRole("region", { name: ru.CorridorSummary.label }).locator('[data-slot="rate-card"]');
+
+/** Each summary card as "title|value|sample count|small", the matches card first. */
+async function shownSummary(page: Page): Promise<string[]> {
+  return summaryCards(page).evaluateAll((cards) =>
+    cards.map((card) => {
+      const text = (slot: string) =>
+        card.querySelector(`[data-slot="${slot}"]`)?.textContent?.replace(/\s+/g, " ").trim();
+      const rate = card.querySelector('[data-slot="rate"]');
+      const sample = text("rate-sample") ?? text("rate-value") ?? "";
+      const value = text("rate-sample") === undefined ? "" : (text("rate-value") ?? "");
+      const small = rate?.getAttribute("data-small-sample") === "true";
+      return `${card.querySelector("p")?.textContent}|${value}|${sample.replace(/\D/g, "")}|${small}`;
+    }),
+  );
+}
+
+/** The API's summary for the page's query, read as of the moment the grid shows, as cards. */
+async function apiSummary(page: Page): Promise<string[]> {
+  const asOf = await page.locator("time[datetime]").first().getAttribute("datetime");
+  const search = bazaSearchFrom(Object.fromEntries(new URL(page.url()).searchParams));
+  const query = new URLSearchParams({ ...summaryQueryOf(search, ZONE), asOf: asOf ?? "" });
+  const res = await page.request.get(`${API_URL}/api/matches/summary?${query}`);
+  expect(res.status()).toBe(200);
+  const body = (await res.json()) as MatchSummary;
+  const matches = `${ru.CorridorSummary.matches}||${body.matchCount}|${body.matchCount < body.smallSampleThreshold}`;
+  return [
+    matches,
+    ...matchGridColumns.map((column) => {
+      const { bets, profit, smallSample } = body.outcomes[column];
+      const value = bets === 0 ? ru.Rate.noValue : `${displayProfit(profit)}${ru.Rate.unit.units}`;
+      return `${ru.Baza.columns[column]}|${value}|${bets}|${smallSample}`;
+    }),
+  ];
+}
+
+const chartSelect = (page: Page) => page.getByLabel(ru.Baza.summary.chartOutcome);
+const chartTitle = (column: (typeof matchGridColumns)[number]) =>
+  ru.Baza.summary.chartTitle.replace("{outcome}", ru.Baza.columns[column]);
+
+test("the summary is the API's for the grid's filters, flags a small sample and survives a reload", async ({
+  page,
+}) => {
+  await expect.poll(() => shownSummary(page)).toEqual(await apiSummary(page));
+  await expect(page.getByRole("heading", { name: chartTitle("home") })).toBeVisible();
+  await expect(page.locator(".recharts-line-curve")).toHaveCount(1);
+  await expect(page.getByText(ru.HistoryNote.label)).toBeVisible();
+
+  const home = grid(page).getByRole("textbox", { name: ru.Baza.columns.home, exact: true });
+  await typeUntil(home, "2,1", () =>
+    expect(page).toHaveURL(/[?&]home=2%2C1(?:&|$)/, { timeout: 3_000 }),
+  );
+  await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(5);
+  // Five matches at a threshold of five: no card is flagged.
+  await expect.poll(() => shownSummary(page)).toEqual(await apiSummary(page));
+  await expect(summaryCards(page).locator('[data-small-sample="true"]')).toHaveCount(0);
+
+  await expect(async () => {
+    await chartSelect(page).selectOption("home");
+    await chartSelect(page).selectOption("draw");
+    await expect(page).toHaveURL(/[?&]chart=draw(?:&|$)/, { timeout: 3_000 });
+  }).toPass({ intervals: [1_000, 2_000], timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: chartTitle("draw") })).toBeVisible();
+
+  const [alpha] = teams;
+  await grid(page).getByRole("button", { name: alpha.name, exact: true }).first().click();
+  await expect(page).toHaveURL(new RegExp(`[?&]teamId=${alpha.id}(?:&|$)`));
+  await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(3);
+  // Three matches: every card is a small sample, and so is the chart's outcome.
+  const small = await apiSummary(page);
+  await expect.poll(() => shownSummary(page)).toEqual(small);
+  expect(small.every((card) => card.endsWith("|true"))).toBe(true);
+  const curve = page.getByTestId("equity-curve");
+  await expect(curve.getByRole("button", { name: ru.Rate.smallSample })).toBeVisible();
+  await expect(page).toHaveURL(/[?&]chart=draw(?:&|$)/);
+
+  await page.reload();
+  await waitForGrid(page);
+  await expect(chartSelect(page)).toHaveValue("draw");
+  await expect(page.getByRole("heading", { name: chartTitle("draw") })).toBeVisible();
+  await expect(page.locator(".recharts-line-curve")).toHaveCount(1);
+  expect(await shownSummary(page)).toEqual(small);
 });
 
 test("kickoffs and the date filter are in the browser's zone", async ({ page }) => {
