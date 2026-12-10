@@ -1,15 +1,29 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, type Request, test } from "@playwright/test";
 import ru from "../messages/ru.json" with { type: "json" };
 import { adminSeed } from "../playwright.config.ts";
 
 // The data health screen over the seeded test database: the import job's last success and its
 // failure with the stored error, and the stale warning (the API calls data stale after 1 s).
 
+/**
+ * Signs in and waits for the API's answer, however long a cold `next dev` takes to compile the
+ * auth route. A click before hydration submits the form natively (a page reload) instead of
+ * sending the API request, so the form is filled and submitted again until the request goes out.
+ */
 async function signIn(page: Page) {
   await page.goto("/sign-in");
-  await page.getByLabel(ru.Access.fields.email).fill(adminSeed.admin.email);
-  await page.getByLabel(ru.Access.fields.password).fill(adminSeed.admin.password);
-  await page.getByRole("button", { name: ru.Access.signIn.submit }).click();
+  let sent: Request | undefined;
+  await expect(async () => {
+    await page.getByLabel(ru.Access.fields.email).fill(adminSeed.admin.email);
+    await page.getByLabel(ru.Access.fields.password).fill(adminSeed.admin.password);
+    // Awaited together: if the click throws (a native submit reloads the page), the wait is
+    // still handled, so its later timeout cannot fail the test as an unhandled rejection.
+    [sent] = await Promise.all([
+      page.waitForRequest("**/api/auth/sign-in/email", { timeout: 2_000 }),
+      page.getByRole("button", { name: ru.Access.signIn.submit }).click(),
+    ]);
+  }).toPass({ intervals: [1_000, 2_000], timeout: 20_000 });
+  expect((await sent?.response())?.status()).toBe(200);
   await expect(page.getByRole("heading", { name: ru.AdminHome.title, exact: true })).toBeVisible();
 }
 
