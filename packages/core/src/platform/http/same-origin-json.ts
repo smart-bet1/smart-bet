@@ -1,14 +1,17 @@
-import type { ApiError } from "@smart-bet/contracts";
+import { API_ERROR_CODES, type ApiError } from "@smart-bet/contracts";
 import type { MiddlewareHandler } from "hono";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 const unsupportedMediaType: ApiError = {
-  code: "UNSUPPORTED_MEDIA_TYPE",
+  code: API_ERROR_CODES.UNSUPPORTED_MEDIA_TYPE,
   message: "Send the body as application/json",
 };
 
-const crossOrigin: ApiError = { code: "FORBIDDEN", message: "Cross-origin request refused" };
+const crossOrigin: ApiError = {
+  code: API_ERROR_CODES.FORBIDDEN,
+  message: "Cross-origin request refused",
+};
 
 /**
  * For every route that authenticates with the session cookie outside Better Auth: a write must

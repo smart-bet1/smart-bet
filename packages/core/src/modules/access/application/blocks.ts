@@ -1,3 +1,4 @@
+import { Refusal } from "../../../platform/errors/index.ts";
 import { hasPermission } from "../domain/permissions.ts";
 import type { BlockStore, Clock, SignInGate } from "./ports.ts";
 
@@ -5,11 +6,11 @@ export type BlockDeps = { store: BlockStore; now: Clock };
 
 export type BlockProblem = "noAccount" | "self" | "admin" | "alreadyBlocked" | "notBlocked";
 
-export class BlockRefused extends Error {
+export class BlockRefused extends Refusal<BlockProblem> {
   override name = "BlockRefused";
-  readonly problem: BlockProblem;
   constructor(problem: BlockProblem) {
     super(
+      problem,
       {
         noAccount: "No account has this ID",
         self: "An admin cannot block themselves",
@@ -18,7 +19,6 @@ export class BlockRefused extends Error {
         notBlocked: "This account is not blocked",
       }[problem],
     );
-    this.problem = problem;
   }
 }
 

@@ -1,4 +1,4 @@
-import type { ApiError, Feature } from "@smart-bet/contracts";
+import { API_ERROR_CODES, type ApiError, type Feature } from "@smart-bet/contracts";
 import type { MiddlewareHandler } from "hono";
 import {
   hasPermission,
@@ -39,7 +39,7 @@ export const needsEntitlement = (policy: RoutePolicy | undefined): boolean =>
   );
 
 export const ACCESS_EXPIRED: ApiError = {
-  code: "ACCESS_EXPIRED",
+  code: API_ERROR_CODES.ACCESS_EXPIRED,
   message: "Your access has ended",
 };
 

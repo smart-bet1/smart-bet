@@ -1,4 +1,5 @@
 import { type Feature, features, type UserStatus } from "@smart-bet/contracts";
+import { Refusal } from "../../../platform/errors/index.ts";
 import {
   type AccountCursor,
   type AccountEntry,
@@ -52,12 +53,12 @@ export async function entitlementsOf(
 
 export type AccessChangeProblem = ChangeProblem | "noAccount" | "conflict";
 
-export class AccessChangeRefused extends Error {
+export class AccessChangeRefused extends Refusal<AccessChangeProblem> {
   override name = "AccessChangeRefused";
-  readonly problem: AccessChangeProblem;
   /** `message` replaces the default one, e.g. for a lookup by ID rather than email. */
   constructor(problem: AccessChangeProblem, message?: string) {
     super(
+      problem,
       message ??
         {
           noAccount: "No account has this email address",
@@ -67,7 +68,6 @@ export class AccessChangeRefused extends Error {
           conflict: "The access changed at the same time; try again",
         }[problem],
     );
-    this.problem = problem;
   }
 }
 

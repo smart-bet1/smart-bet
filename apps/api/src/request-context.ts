@@ -1,4 +1,9 @@
-import type { ApiError } from "@smart-bet/contracts";
+import {
+  API_ERROR_CODES,
+  type ApiError,
+  type ApiErrorCode,
+  httpExceptionFallbackCode,
+} from "@smart-bet/contracts";
 import { CENSOR, type LogContext, type Logger } from "@smart-bet/core/platform/logger";
 import type { ErrorHandler, MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -50,25 +55,26 @@ export const requestLogger =
     );
   };
 
-const CODES: Readonly<Record<number, string>> = {
-  400: "BAD_REQUEST",
-  401: "UNAUTHORIZED",
-  403: "FORBIDDEN",
-  404: "NOT_FOUND",
-  405: "METHOD_NOT_ALLOWED",
-  409: "CONFLICT",
-  413: "PAYLOAD_TOO_LARGE",
-  415: "UNSUPPORTED_MEDIA_TYPE",
-  422: "UNPROCESSABLE_ENTITY",
-  429: "TOO_MANY_REQUESTS",
-  500: "INTERNAL_ERROR",
-  502: "BAD_GATEWAY",
-  503: "SERVICE_UNAVAILABLE",
-  504: "GATEWAY_TIMEOUT",
+const CODES: Readonly<Partial<Record<number, ApiErrorCode>>> = {
+  400: API_ERROR_CODES.BAD_REQUEST,
+  401: API_ERROR_CODES.UNAUTHORIZED,
+  403: API_ERROR_CODES.FORBIDDEN,
+  404: API_ERROR_CODES.NOT_FOUND,
+  405: API_ERROR_CODES.METHOD_NOT_ALLOWED,
+  409: API_ERROR_CODES.CONFLICT,
+  413: API_ERROR_CODES.PAYLOAD_TOO_LARGE,
+  415: API_ERROR_CODES.UNSUPPORTED_MEDIA_TYPE,
+  422: API_ERROR_CODES.UNPROCESSABLE_ENTITY,
+  429: API_ERROR_CODES.TOO_MANY_REQUESTS,
+  500: API_ERROR_CODES.INTERNAL_ERROR,
+  502: API_ERROR_CODES.BAD_GATEWAY,
+  503: API_ERROR_CODES.SERVICE_UNAVAILABLE,
+  504: API_ERROR_CODES.GATEWAY_TIMEOUT,
 };
 
 const codeFor = (status: number) =>
-  CODES[status] ?? (status >= 500 ? "INTERNAL_ERROR" : `HTTP_${status}`);
+  CODES[status] ??
+  (status >= 500 ? API_ERROR_CODES.INTERNAL_ERROR : httpExceptionFallbackCode(status));
 
 /**
  * Answers every error in the one error shape (ADR-003, "API Conventions"). Unexpected errors and
@@ -83,13 +89,16 @@ export const errorHandler =
     if (err instanceof HTTPException) {
       const status = err.status;
       if (status >= 500) log.error(context, "request failed");
-      const body: ApiError = {
+      const body = {
         code: codeFor(status),
         message: status >= 500 ? "Internal server error" : err.message || "Request failed",
       };
       return c.json(body, status);
     }
     log.error(context, "request failed");
-    const body: ApiError = { code: "INTERNAL_ERROR", message: "Internal server error" };
+    const body: ApiError = {
+      code: API_ERROR_CODES.INTERNAL_ERROR,
+      message: "Internal server error",
+    };
     return c.json(body, 500);
   };

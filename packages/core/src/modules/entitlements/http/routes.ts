@@ -1,7 +1,8 @@
 import { createRoute } from "@hono/zod-openapi";
 import {
   type AccessChangeResponse,
-  type ApiError,
+  API_ERROR_CODES,
+  type ApiErrorCode,
   accessChangeRequestSchema,
   accessChangeResponseSchema,
   type EntitlementsResponse,
@@ -14,7 +15,13 @@ import {
 } from "@smart-bet/contracts";
 import type { MiddlewareHandler } from "hono";
 import { z } from "zod";
-import { createOpenApiRoutes, errorResponse, jsonContent } from "../../../platform/http/index.ts";
+import {
+  createOpenApiRoutes,
+  errorResponse,
+  jsonContent,
+  onRefusal,
+  refusalResponse,
+} from "../../../platform/http/index.ts";
 import {
   type AccountCursor,
   asMiddleware,
@@ -109,13 +116,15 @@ const accessRoute = (requirePermission: RequirePermission) =>
     },
   });
 
-const accessRefusals: Record<AccessChangeProblem, { status: 400 | 404 | 409; code: string }> = {
-  noAccount: { status: 404, code: "USER_NOT_FOUND" },
-  inPast: { status: 400, code: "ACCESS_UNTIL_INVALID" },
-  permanent: { status: 409, code: "ACCESS_PERMANENT" },
-  alreadyEnded: { status: 409, code: "ACCESS_ALREADY_ENDED" },
-  conflict: { status: 409, code: "ACCESS_CHANGE_CONFLICT" },
-};
+const accessRefusals: Record<AccessChangeProblem, { status: 400 | 404 | 409; code: ApiErrorCode }> =
+  {
+    noAccount: { status: 404, code: API_ERROR_CODES.USER_NOT_FOUND },
+    inPast: { status: 400, code: API_ERROR_CODES.ACCESS_UNTIL_INVALID },
+    permanent: { status: 409, code: API_ERROR_CODES.ACCESS_PERMANENT },
+    alreadyEnded: { status: 409, code: API_ERROR_CODES.ACCESS_ALREADY_ENDED },
+    conflict: { status: 409, code: API_ERROR_CODES.ACCESS_CHANGE_CONFLICT },
+  };
+const accessRefusal = onRefusal(AccessChangeRefused, accessRefusals);
 
 const userRow = (user: UserListing): UsersPage["users"][number] => ({
   id: user.id,
@@ -174,10 +183,7 @@ export const createEntitlementRoutes = ({
         };
         return c.json(changed, 200);
       } catch (error) {
-        if (!(error instanceof AccessChangeRefused)) throw error;
-        const { status, code } = accessRefusals[error.problem];
-        const refused: ApiError = { code, message: error.message };
-        return c.json(refused, status);
+        return refusalResponse(c, error, accessRefusal);
       }
     });
 };

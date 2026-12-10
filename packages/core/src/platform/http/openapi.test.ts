@@ -57,5 +57,12 @@ describe("createOpenApiRoutes", () => {
     const doc = app.getOpenAPI31Document({ openapi: "3.1.0", info: { title: "t", version: "1" } });
     expect(Object.keys(doc.paths ?? {})).toEqual(["/things/{id}"]);
     expect(Object.keys(doc.paths?.["/things/{id}"]?.post?.responses ?? {})).toEqual(["201", "400"]);
+    expect(doc.paths?.["/things/{id}"]?.post?.responses?.["400"]).toMatchObject({
+      content: {
+        "application/json": {
+          schema: { properties: { code: { enum: expect.arrayContaining(["BAD_REQUEST"]) } } },
+        },
+      },
+    });
   });
 });

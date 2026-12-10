@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { AccessUntilInvalid, type Invite } from "../domain/invite.ts";
+import { Refusal } from "../../../platform/errors/index.ts";
+import type { Invite } from "../domain/invite.ts";
 import {
+  AccessUntilInvalid,
   checkInvite,
   InviteRefused,
   issueInvite,
@@ -140,23 +142,43 @@ describe("issueInvite", () => {
       { email: " Ann@Example.com", role: "user", accessUntil, actorId: null },
     );
     await expect(attempt).rejects.toEqual(new InviteRefused("accountExists"));
+    await expect(attempt).rejects.toBeInstanceOf(Refusal);
     expect([invites.size, audit.length]).toEqual([0, 0]);
   });
 
   it.each([
-    ["a user invite without a date", "user", null, /needs an access-until date/],
-    ["a user invite with a past date", "user", now, /already passed/],
-    ["an admin invite with a date", "admin", accessUntil, /never ends/],
-  ] as const)("refuses %s and writes nothing", async (_name, role, date, message) => {
+    [
+      "a user invite without a date",
+      "user",
+      null,
+      "required",
+      "An invite needs an access-until date",
+    ],
+    [
+      "a user invite with a past date",
+      "user",
+      now,
+      "inPast",
+      "The access-until date has already passed",
+    ],
+    [
+      "an admin invite with a date",
+      "admin",
+      accessUntil,
+      "notAllowed",
+      "Access for this role never ends; it takes no access-until date",
+    ],
+  ] as const)("refuses %s and writes nothing", async (_name, role, date, problem, message) => {
     const { store, invites, audit } = memoryStore();
-    await expect(
-      issueInvite(deps(store), {
-        email: "ann@example.com",
-        role,
-        accessUntil: date,
-        actorId: null,
-      }),
-    ).rejects.toThrow(message);
+    const attempt = issueInvite(deps(store), {
+      email: "ann@example.com",
+      role,
+      accessUntil: date,
+      actorId: null,
+    });
+    await expect(attempt).rejects.toBeInstanceOf(AccessUntilInvalid);
+    await expect(attempt).rejects.toBeInstanceOf(Refusal);
+    await expect(attempt).rejects.toMatchObject({ name: "AccessUntilInvalid", problem, message });
     expect(invites.size).toBe(0);
     expect(audit).toEqual([]);
   });
