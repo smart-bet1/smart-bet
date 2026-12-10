@@ -11,7 +11,9 @@ web and admin share) govern it. The Next.js, next-intl and Playwright rules belo
 - `pnpm --filter @smart-bet/web typecheck` runs `next typegen` first, so `PageProps<"/route">`
   and route types are current.
 - `pnpm vitest run --project unit apps/web/src/<path>` for one area's unit tests.
-- `pnpm --filter @smart-bet/web test:e2e`, or `pnpm test:e2e` for web and admin.
+- `pnpm --filter @smart-bet/web test:e2e`, or `pnpm test:e2e` for web and admin. Web's tests
+  start their own API on port 3101 over the `smartbet_test` database, which they migrate and seed
+  (`apps/api/src/e2e-seed.ts`, data in `e2e/baza-data.ts`), so they need `pnpm db:up`.
 
 ## Layout
 
@@ -96,3 +98,6 @@ Format and upkeep: root `AGENTS.md`, "Library Rules".
   writes its own `AGENTS.md` into the app.
 - Playwright WebKit on macOS: press `Alt+Tab` to move focus to buttons, not `Tab` — it follows
   Safari's default, where Tab skips buttons.
+- Playwright on a server-rendered page: wait until React owns the field (a `__reactFiber` key on
+  it, see `e2e/baza.spec.ts`) before typing, not only until it is visible — text typed before
+  hydration stays in the field but never reaches React's state.

@@ -21,7 +21,7 @@ export const flags = {
     removeWith: "https://linear.app/smart-bet/issue/SMA-46",
   },
   /** The historical match grid, GET /api/matches, over the imported data (ADR-011, "Delivery"). */
-  matchGrid: { webVisible: true, removeWith: "https://linear.app/smart-bet/issue/SMA-46" },
+  matchGrid: { webVisible: true, removeWith: "https://linear.app/smart-bet/issue/SMA-131" },
 } as const satisfies FlagList;
 
 export type FlagName = keyof typeof flags & string;

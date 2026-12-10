@@ -96,3 +96,8 @@ export function createMatchGrid({
   });
   return { routes };
 }
+
+export type MatchGrid = ReturnType<typeof createMatchGrid>;
+
+/** The match grid routes' type, for the typed Hono client in web: `hc<MatchGridClient>(apiUrl)`. */
+export type MatchGridClient = MatchGrid["routes"];

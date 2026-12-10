@@ -5,6 +5,8 @@
 export type DataGridFilter =
   /** Odds prefix, e.g. "2.1" for odds from 2.1 up to 2.2; read it with parseOddsPrefix. */
   | { type: "oddsPrefix" }
+  /** Odds as typed, e.g. "2.1" or "2,1", passed on as they are: the caller's API reads them. */
+  | { type: "odds" }
   /** Text the value contains. */
   | { type: "text" }
   | { type: "select"; options: readonly DataGridSelectOption[] }
