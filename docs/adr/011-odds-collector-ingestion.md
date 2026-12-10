@@ -20,7 +20,7 @@ Amends [ADR-003](003-architecture-principles.md):
   the provider's kickoff time counts for pre-match prices; corrections to archived prices apply to
   past dates; fixtures, teams and championships are not filtered by `asOf`;
 - section 6 "Background Work" and section 7 "External Data Providers": fetching from external
-  sources runs in that service; `apps/worker` runs only the import from it.
+  sources and ownership of the canonical match data belong to the collector.
 
 It partly fills "ingestion and providers" in ADR-003's list of detailed ADRs to follow. Where they
 disagree, this ADR wins.
@@ -46,14 +46,13 @@ All its prices are pre-match. The archive's main source states that its prices a
 averages over several bookmakers, taken at an unstated time before kickoff; it names no bookmaker.
 The Asian handicap 0 prices are one bookmaker's closing prices.
 
-Nothing in this repository reads that data yet. Two questions block the canonical schema
-([SMA-35](https://linear.app/smart-bet/issue/SMA-35)), its import
-([SMA-128](https://linear.app/smart-bet/issue/SMA-128)) and the historical match grid:
+The import in [SMA-128](https://linear.app/smart-bet/issue/SMA-128) copies collector captures into
+the canonical tables introduced by [SMA-35](https://linear.app/smart-bet/issue/SMA-35). It also
+checks provider hosts, so adding a source requires a change in both repositories. [SMA-146](https://linear.app/smart-bet/issue/SMA-146)
+moves canonical data ownership to the collector and gives Smart Bet one read contract.
 
-1. Where ingestion lives, and how this repository reads what it collects.
-2. When an archived price counts as known. Under ADR-003 a record is visible as of `asOf` only if
-   `receivedAt < asOf`. An archive loaded today has today's `receivedAt`, so every backtest of a
-   past date would see none of it.
+Archive availability still needs a rule. The receipt time of a file loaded today is today's time,
+while its pre-match prices need to be visible when backtesting past fixtures.
 
 The product compares upcoming fixtures' pre-match odds with past matches, so history must be
 pre-match too.
@@ -65,8 +64,9 @@ pre-match too.
 | Option | Trade-offs |
 |---|---|
 | Move the collector into `apps/worker` now | One codebase and stack. Rewrites a working service before the provider is chosen. |
-| This repository queries the collector's tables directly | No copy. Couples every analytics query to another repository's format: text team names, no `asOf` column, no Prisma types; any change there breaks the match grid. |
-| **The collector stays a separate service; this repository imports read-only** | The collector's tables become a source format behind one adapter. Costs an import job and a second copy of the data. |
+| Read raw captures from Smart Bet | One data store. Smart Bet would resolve provider identities and availability for every search. |
+| Keep the scheduled import into Smart Bet | Keeps the current consumer and adds a second copy to maintain. New sources require a change in each repository. |
+| **Collector-owned canonical data and a versioned PostgreSQL read schema** | Retains a queryable model with stable IDs and availability timestamps. Requires a staged transfer of table ownership and an explicit schema contract. |
 
 **When an archived price counts as known**
 
@@ -84,31 +84,36 @@ pre-match too.
   schedules, backfills the archive and collects upcoming fixtures. ADR-003's rules for this work
   (validated payloads, idempotent and resumable jobs, append-only prices, every record keeps its
   source) apply inside it, reviewed in that repository.
-- It owns the schemas `odds_collector` and `odds_collector_jobs` and manages their DDL itself.
-  The rest of the `smartbet` database belongs to this repository. Neither side writes to the
-  other's tables; the two integrate only through `odds_collector`.
-- This ADR chooses no data provider. The provider and the sources whose data reaches users are
-  recorded by their own ADR ([SMA-5](https://linear.app/smart-bet/issue/SMA-5)).
+- The collector owns raw captures in `odds_collector`, its job queue in `odds_collector_jobs`,
+  and normalized sports data in `odds_data`. It owns the schema changes, provider mapping and
+  validation. Smart Bet owns its application data and analytics.
+- This ADR chooses no provider. Record the sources whose data reaches users in their own decision
+  ([SMA-5](https://linear.app/smart-bet/issue/SMA-5)).
 
 ### Reading it here
 
-- An import job in `apps/worker` reads `odds_collector` read-only and maps it into our own tables
-  (championships, teams, fixtures, results, odds), managed by Prisma. Team and competition names
-  are mapped to our own IDs there.
-- Its adapter, in a backend module's `infrastructure/`, is the only code that knows the
-  collector's tables. It validates what it reads like any provider payload. It imports only
-  pre-match prices and rejects a capture without a kickoff or with any other phase, until an ADR
-  defines live data. API routes and analytics read only our tables.
-- An imported record keeps its original source (the capture's source page and bookmaker, if any),
-  the collector's fixture ID, the collector's `received_at` as our `receivedAt`, and the time we
-  imported it.
-- This repository's runtime role has only `SELECT` on `odds_collector` and is not a superuser.
-  Today every service connects as the database superuser, so the role and the grant are set up in
-  `infra/` by the issue that adds the import, before it ships.
+- Smart Bet reads the collector-owned PostgreSQL schema `odds_read_v1`. Its views expose
+  championships, teams, fixtures, odds prices and results using the existing canonical identifiers
+  and types. Capture processing status is available for admin data health during the transition.
+- Each price or result exposes its source, source record, source URL, receipt time and availability
+  time. Prices expose the bookmaker when known. Every published source has a unique, non-null
+  priority that the application uses in both record selection and SQL filters. During the
+  rollback window the legacy reader must also be able to read any newly published source.
+- Only a backend infrastructure adapter knows the schema. The Smart Bet runtime role receives
+  `USAGE` on the schema and `SELECT` on its views. The collector role owns the schema and writes
+  its backing relations. Incompatible read changes require a new version.
+- During the transition the views reference the original canonical tables. Transfer those tables,
+  the provider aliases, fixture references and capture processing state in place to preserve IDs
+  in saved filters and cursors. Keep one active writer. Stop the Smart Bet importer before
+  transferring writes, then start the collector writer. Revoke the Smart Bet role's existing
+  backing table and sequence privileges at transfer, and verify that the deployed runtime uses
+  the non-superuser consumer role. Move the triggers and routines with their tables and qualify
+  their storage references. Roll back by restoring ownership and the previous writer's privileges
+  on the same rows.
 
 ### When a record counts as known
 
-- Every price and result we import has an `availableAt`, the moment it became known. A record is
+- Every canonical price and result has an `availableAt`, the moment it became known. A record is
   visible as of `asOf` only if `availableAt < asOf`.
 - A pre-match price: `availableAt` is the earlier of its `receivedAt` and the fixture's kickoff.
   A price received before kickoff is known from then; one received later, like the whole archive,
@@ -132,7 +137,8 @@ pre-match too.
   `asOf`.
 - Among prices for one market, line and outcome, the latest `availableAt` wins; on a tie, one fixed
   source order decides, then the latest `receivedAt`. The source order is PrimaTips first, then
-  Odds History (product owner decision, 2026-12-10).
+  Odds History (product owner decision, 2026-12-10). Set an explicit position for each additional
+  source before publishing its data.
 - A backtest decides each fixture at its kickoff, at its latest pre-match price: the fixture's own
   prices count as known then (`availableAt` ≤ kickoff), and other records only if their
   `availableAt` is before it. Earlier bet moments, such as a time-to-kickoff filter, apply only to
@@ -151,19 +157,22 @@ pre-match too.
 
 ### Delivery
 
-- The import, and the match grid's use of its data, ship behind a feature flag, initially off
+- Introduce the contract reader behind a separate flag, initially off
   ([ADR-004](004-platform-code-and-flag-delivery.md), "Feature flags end to end").
+- With the existing importer still active, test the enabled reader on dev and compare both paths
+  at the same `asOf`. Include fixtures, filters, selected prices, results, analytics and data health.
+  Complete that comparison before transferring writes or retiring the importer.
+- After an approved transfer, confirm a new collector capture reaches Smart Bet with the legacy
+  importer stopped and verify rollback. Then remove the old importer.
 
 ## Consequences
 
-- Positive: the data path to the match grid opens with the data that already exists. A new source
-  changes the collector and the import adapter, and no other code here; a new provider still needs
-  its ADR.
+- Positive: provider format changes stay in the collector. Smart Bet depends on the versioned
+  read schema and keeps its current fixture and filter IDs.
 - Positive: look-ahead stays a query rule on `availableAt`, for collected and archived data alike;
   the only exception is a fixture's own archived price at its kickoff, stated above.
-- Negative: two repositories with two stacks, deployed separately, share one database. A change to
-  the collector's tables can break the import; the adapter's validation makes it fail loudly
-  rather than load bad data.
+- Negative: two independently deployed repositories coordinate PostgreSQL permissions and
+  contract versions. Transferring ownership needs an ordered cutover.
 - Negative: a backtest of a past date can change after an import: a corrected or reloaded archive
   price is known at kickoff too, and an imported price keeps the collector's earlier
   `received_at`.
@@ -175,8 +184,6 @@ pre-match too.
   actually received.
 - Negative: archived prices are averages over several bookmakers, not prices one could bet at, so
   flat profit on them is approximate.
-- Negative: no price collected before kickoff had been seen yet when this was written; the
-  collected leagues had no upcoming fixtures.
 
 ## Enforcement
 
@@ -187,10 +194,8 @@ pre-match too.
   moment before its fixture's kickoff, visible to that fixture's own bet at kickoff, and visible
   to other fixtures' bets after it; a price received before kickoff is visible from its
   `receivedAt`; a result follows its own rule and the choice order.
-- Import integration tests, added with the import
-  ([SMA-128](https://linear.app/smart-bet/issue/SMA-128)), run against a copy of the collector's
-  table definitions kept in this repository and updated when the collector changes them.
-- A repository test, added with the import adapter, fails when `odds_collector` appears outside
-  that adapter, the test copy of the collector's table definitions and the grants in `infra/`.
-- The runtime role's grants are in `infra/`, so a superuser connection is visible in review.
-- Inside the collector: that repository's own review; nothing here checks it.
+- Contract integration tests check the consumer's permissions, stable identifiers and equivalent
+  query results at the same `asOf`. Collector integration tests check normalization, replays and
+  changes to kickoff.
+- The repository boundary check confines access to collector schemas to the appropriate
+  infrastructure adapters and database grants. Keep the existing import checks through cutover.
