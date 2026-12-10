@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { FORWARDED_CLIENT_IP_HEADER } from "@smart-bet/contracts";
+import { AUTH_ERROR_CODES, FORWARDED_CLIENT_IP_HEADER } from "@smart-bet/contracts";
 import { type BetterAuthPlugin, betterAuth, getCurrentAdapter } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError, createAuthMiddleware } from "better-auth/api";
@@ -34,11 +34,11 @@ export type AuthDeps = {
 };
 
 export const INVITE_INVALID = {
-  code: "INVITE_INVALID",
+  code: AUTH_ERROR_CODES.INVITE_INVALID,
   message: "The invite is unknown, used, expired or meant for another address",
 };
 
-export const USER_BLOCKED = { code: "USER_BLOCKED", message: SignInBlocked.message };
+export const USER_BLOCKED = { code: AUTH_ERROR_CODES.USER_BLOCKED, message: SignInBlocked.message };
 
 const rule = ({ windowSeconds, max }: RateLimitRule) => ({ window: windowSeconds, max });
 

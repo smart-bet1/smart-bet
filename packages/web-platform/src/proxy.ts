@@ -1,4 +1,4 @@
-import { type ApiError, FORWARDED_CLIENT_IP_HEADER } from "@smart-bet/contracts";
+import { API_ERROR_CODES, type ApiError, FORWARDED_CLIENT_IP_HEADER } from "@smart-bet/contracts";
 import { resolveClientIp } from "./client-ip.ts";
 import type { WebPlatformSettings } from "./settings.ts";
 
@@ -65,11 +65,14 @@ export async function proxyToApi(
   // URL parsing resolves "..", including "%2e%2e"; the result must still be an auth route on the
   // API, whatever the incoming path looked like (a path starting with "//" names another host).
   if (target.origin !== new URL(apiUrl).origin || !target.pathname.startsWith(AUTH_PREFIX))
-    return error(404, { code: "NOT_FOUND", message: "Not found" });
+    return error(404, { code: API_ERROR_CODES.NOT_FOUND, message: "Not found" });
 
   const ip = resolveClientIp(request.headers, clientIp);
   if (!ip)
-    return error(400, { code: "CLIENT_IP_UNKNOWN", message: "The client address is unknown" });
+    return error(400, {
+      code: API_ERROR_CODES.CLIENT_IP_UNKNOWN,
+      message: "The client address is unknown",
+    });
 
   const headers = new Headers();
   for (const name of REQUEST_HEADERS) {
@@ -83,7 +86,10 @@ export async function proxyToApi(
   const hasBody = request.method !== "GET" && request.method !== "HEAD";
   const body = hasBody ? await readBody(request) : null;
   if (hasBody && body === null)
-    return error(413, { code: "PAYLOAD_TOO_LARGE", message: "Request body too large" });
+    return error(413, {
+      code: API_ERROR_CODES.PAYLOAD_TOO_LARGE,
+      message: "Request body too large",
+    });
 
   const upstream = await get(target, {
     method: request.method,

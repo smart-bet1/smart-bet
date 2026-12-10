@@ -1,6 +1,8 @@
 import { createRoute } from "@hono/zod-openapi";
 import {
+  API_ERROR_CODES,
   type ApiError,
+  type ApiErrorCode,
   FEEDBACK_PAGE_DEFAULT,
   type FeedbackReport as FeedbackReportBody,
   feedbackCursor,
@@ -15,7 +17,13 @@ import {
 import type { MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
-import { createOpenApiRoutes, errorResponse, jsonContent } from "../../../platform/http/index.ts";
+import {
+  createOpenApiRoutes,
+  errorResponse,
+  jsonContent,
+  onRefusal,
+  refusalResponse,
+} from "../../../platform/http/index.ts";
 import { asMiddleware, type Permission } from "../../access/index.ts";
 import { noEntitlement } from "../../entitlements/index.ts";
 import {
@@ -52,7 +60,10 @@ export type FeedbackRoutesDeps = {
 
 type RequirePermission = FeedbackRoutesDeps["requirePermission"];
 
-const tooLarge: ApiError = { code: "PAYLOAD_TOO_LARGE", message: "Request body too large" };
+const tooLarge: ApiError = {
+  code: API_ERROR_CODES.PAYLOAD_TOO_LARGE,
+  message: "Request body too large",
+};
 
 const feedbackRoute = (requirePermission: RequirePermission) =>
   createRoute({
@@ -132,15 +143,16 @@ const statusRoute = (requirePermission: RequirePermission) =>
   });
 
 const notFound: ApiError = {
-  code: "FEEDBACK_NOT_FOUND",
+  code: API_ERROR_CODES.FEEDBACK_NOT_FOUND,
   message: "No feedback report has this ID",
 };
 
-const statusRefusals: Record<FeedbackStatusProblem, { status: 404 | 409; code: string }> = {
+const statusRefusals: Record<FeedbackStatusProblem, { status: 404 | 409; code: ApiErrorCode }> = {
   notFound: { status: 404, code: notFound.code },
-  unchanged: { status: 409, code: "FEEDBACK_STATUS_UNCHANGED" },
-  conflict: { status: 409, code: "FEEDBACK_STATUS_CONFLICT" },
+  unchanged: { status: 409, code: API_ERROR_CODES.FEEDBACK_STATUS_UNCHANGED },
+  conflict: { status: 409, code: API_ERROR_CODES.FEEDBACK_STATUS_CONFLICT },
 };
+const statusRefusal = onRefusal(FeedbackStatusRefused, statusRefusals);
 
 const reportBody = (report: FeedbackReport): FeedbackReportBody => ({
   id: report.id,
@@ -211,10 +223,7 @@ export const createFeedbackRoutes = ({
         });
         return c.json(changed, 200);
       } catch (error) {
-        if (!(error instanceof FeedbackStatusRefused)) throw error;
-        const { status, code } = statusRefusals[error.problem];
-        const refused: ApiError = { code, message: error.message };
-        return c.json(refused, status);
+        return refusalResponse(c, error, statusRefusal);
       }
     });
 };

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { Refusal } from "../../../platform/errors/index.ts";
 import {
   changeFeedbackStatus,
   FeedbackStatusRefused,
@@ -149,6 +150,7 @@ describe("changeFeedbackStatus", () => {
     const { store, audit } = memoryStore([...rows], options);
     const change = changeFeedbackStatus({ store }, { id: "f1", from, status, actorId: "a1" });
     await expect(change).rejects.toThrow(FeedbackStatusRefused);
+    await expect(change).rejects.toBeInstanceOf(Refusal);
     await expect(change).rejects.toMatchObject({ problem });
     expect(audit).toEqual([]);
   });

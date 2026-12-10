@@ -71,8 +71,9 @@ point to the ADRs rather than restate them.
    origin: web's, or admin's for `/api/admin/*`. Attach both with
    `app.use(path, asMiddleware(...))` (`asMiddleware` from access), as the feedback routes do;
    only the permission and the entitlement go in `createRoute({ middleware })`.
-5. The handler calls one use case and answers a refusal with the one error shape (`ApiError`
-   from contracts; `errorResponse` declares it in the route). No rules or queries in the handler.
+5. The handler calls one use case and maps application `Refusal`s with `onRefusal` and
+   `refusalResponse` from `platform/http`; `errorResponse` declares the response in the route.
+   No rules or queries in the handler.
    An admin action or a change of a user's access writes its audit record in the same
    transaction (ADR-003 section 9).
 6. A list is cursor-paginated (ADR-003 section 5). Model it on the feedback inbox: the shared
@@ -129,6 +130,8 @@ point to the ADRs rather than restate them.
 
 Format and upkeep: root `AGENTS.md`, "Library Rules".
 
+- API error codes: add new codes to `packages/contracts/src/errors.ts` and use its constants,
+  not literals in routes or clients — the response schema and message maps stay in sync.
 - Prisma 7: use the `prisma-client` generator with `moduleFormat = "esm"` and
   `importFileExtension = "ts"`, not `prisma-client-js` — its generated `.ts` client then runs
   under Node 24 type stripping with no build step.

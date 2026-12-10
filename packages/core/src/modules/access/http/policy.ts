@@ -1,4 +1,4 @@
-import type { ApiError } from "@smart-bet/contracts";
+import { API_ERROR_CODES, type ApiError } from "@smart-bet/contracts";
 import type { MiddlewareHandler } from "hono";
 import { authorize } from "../application/authorize.ts";
 import type { GetSessionUser, SessionUser } from "../application/ports.ts";
@@ -44,8 +44,11 @@ export const isMiddleware = (handler: unknown): boolean =>
 export const publicRoute = (): MiddlewareHandler =>
   tag(async (_c, next) => next(), { kind: "public" });
 
-export const UNAUTHENTICATED: ApiError = { code: "UNAUTHORIZED", message: "Sign in first" };
-const forbidden: ApiError = { code: "FORBIDDEN", message: "Not allowed" };
+export const UNAUTHENTICATED: ApiError = {
+  code: API_ERROR_CODES.UNAUTHORIZED,
+  message: "Sign in first",
+};
+const forbidden: ApiError = { code: API_ERROR_CODES.FORBIDDEN, message: "Not allowed" };
 
 /** Builds the middleware that lets a request through only with a session that has `permission`. */
 export const createRequirePermission =

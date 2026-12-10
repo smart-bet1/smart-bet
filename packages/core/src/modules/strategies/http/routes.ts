@@ -1,5 +1,6 @@
 import { createRoute } from "@hono/zod-openapi";
 import {
+  API_ERROR_CODES,
   type ApiError,
   createdAtCursor,
   type Feature,
@@ -136,11 +137,14 @@ const deleteRoute = (deps: SavedFilterRoutesDeps) =>
 
 // Another user's filter is answered as missing, not forbidden: its ID tells nothing.
 const notFound: ApiError = {
-  code: "SAVED_FILTER_NOT_FOUND",
+  code: API_ERROR_CODES.SAVED_FILTER_NOT_FOUND,
   message: "You have no saved filter with this ID",
 };
 
-const tooLarge: ApiError = { code: "PAYLOAD_TOO_LARGE", message: "Request body too large" };
+const tooLarge: ApiError = {
+  code: API_ERROR_CODES.PAYLOAD_TOO_LARGE,
+  message: "Request body too large",
+};
 
 const filterBody = (filter: StoredFilter): SavedFilter => ({
   id: filter.id,
@@ -168,7 +172,7 @@ export const createSavedFilterRoutes = (deps: SavedFilterRoutesDeps) => {
       } catch (error) {
         if (!(error instanceof SavedFilterLimitReached)) throw error;
         const refused: ApiError = {
-          code: "SAVED_FILTER_LIMIT",
+          code: API_ERROR_CODES.SAVED_FILTER_LIMIT,
           message: error.message,
           details: { limit: error.limit },
         };

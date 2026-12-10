@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, type Request, test } from "@playwright/test";
 import { displayProfit } from "@smart-bet/analytics";
 import { type MatchSummary, matchGridColumns, type SavedFilterPage } from "@smart-bet/contracts";
 import { apiQueryOf, bazaSearchFrom, summaryQueryOf } from "../src/features/baza/view.ts";
@@ -15,12 +15,41 @@ const API_URL = `http://127.0.0.1:${E2E_API_PORT}`;
 const MATCH_COUNT = 9;
 const kickoffHeader = (timeZone: string) => ru.Baza.columns.kickoff.replace("{timeZone}", timeZone);
 
+/**
+ * Signs in and waits for the API's answer, however long a cold `next dev` takes to compile the
+ * auth route. A click before hydration submits the form natively (a page reload) instead of
+ * sending the API request, so the form is filled and submitted again until the request goes out.
+ */
 async function signIn(page: Page) {
   await page.goto("/sign-in");
-  await page.getByLabel(ru.Access.fields.email).fill(user.email);
-  await page.getByLabel(ru.Access.fields.password).fill(user.password);
-  await page.getByRole("button", { name: ru.Access.signIn.submit }).click();
+  let sent: Request | undefined;
+  const captureSignIn = (request: Request) => {
+    if (
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/api/auth/sign-in/email"
+    )
+      sent ??= request;
+  };
+  // WebKit can dispatch a click after the short request wait expires. Keep observing across
+  // retries and finish each click before deciding whether to submit again.
+  page.on("request", captureSignIn);
+  try {
+    await expect(async () => {
+      if (sent) return;
+      await page.getByLabel(ru.Access.fields.email).fill(user.email, { timeout: 3_000 });
+      await page.getByLabel(ru.Access.fields.password).fill(user.password, { timeout: 3_000 });
+      if (!sent)
+        await page.getByRole("button", { name: ru.Access.signIn.submit }).click({ timeout: 8_000 });
+      await expect.poll(() => sent, { timeout: 2_000 }).toBeDefined();
+    }).toPass({ intervals: [1_000, 2_000], timeout: 20_000 });
+  } finally {
+    page.off("request", captureSignIn);
+  }
+  expect((await sent?.response())?.status()).toBe(200);
   await expect(page).toHaveURL(/\/account$/);
+  await expect(
+    page.getByRole("heading", { name: ru.Access.account.title, exact: true }),
+  ).toBeVisible();
 }
 
 const grid = (page: Page) => page.getByRole("table", { name: ru.Baza.gridLabel });
