@@ -60,6 +60,12 @@ flowchart LR
   Conventions"). Every page is read as of the same moment; records imported later with an earlier
   `availableAt` ([ADR-011](../adr/011-odds-collector-ingestion.md)) can still appear. An `asOf`
   later than now is refused.
+- **Summary.** `GET /api/matches/summary` takes the same filters without a cursor and reads every
+  matching settled fixture in one statement, with the same visibility and choice rule as a page.
+  Per odds column it gives flat-stake profit in stake units ([GLOSSARY.md](../GLOSSARY.md),
+  "Profit"), the number of bets (a fixture without a price for the column is no bet), and the
+  running profit oldest kickoff first, each flagged as a small sample below the configured
+  threshold. The arithmetic is one function in `packages/analytics`.
 
 ## Why a Plain Query
 

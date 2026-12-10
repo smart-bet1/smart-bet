@@ -1,5 +1,11 @@
 // Pure analytics: metric formulas, settlement and odds math, and display rounding rules for
 // decimal values. No I/O (ADR-003, "Shape of the System" and "Data").
+export {
+  type CorridorMatch,
+  type CorridorSummary,
+  type OutcomeSummary,
+  summarizeCorridor,
+} from "./corridor/corridor-summary.ts";
 export { compareDecimal } from "./decimal/compare-decimal.ts";
 export {
   type DisplaySign,
