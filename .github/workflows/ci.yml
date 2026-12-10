@@ -51,6 +51,21 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      # Web's tests start an API over the test database (apps/web/playwright.config.ts).
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: smartbet
+          POSTGRES_PASSWORD: smartbet
+          POSTGRES_DB: smartbet_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready --host=127.0.0.1 --username=smartbet --dbname=smartbet_test"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6

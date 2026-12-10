@@ -1,9 +1,10 @@
-import { type ApiRequest, apiHeaders } from "@smart-bet/web-platform";
-import { apiReadInit } from "@smart-bet/web-platform/server";
+import { apiReadInit } from "./api-client.ts";
+import { type ApiRequest, apiHeaders } from "./api-headers.ts";
 
-// Server side: how every admin feature calls /api/admin/*, with the admin's cookie, client
-// address and, for writes, the browser's Origin: the API takes admin writes only from the admin
-// origin. Each feature passes in its own mapping of an answer to its message keys.
+// Server side: how every web and admin feature calls the API, with the user's cookie, client
+// address and, for writes, the browser's Origin: the API takes cookie-authenticated writes only
+// from the app's own origin. Each feature passes in its own mapping of an answer to its message
+// keys.
 
 export type Deps = {
   apiUrl: string;
@@ -32,7 +33,7 @@ export function apiCalls<E extends string>(errorKey: (status: number, body: unkn
 
   const failed = <K extends E | CallKey>(error: K): Failed<K> => ({ ok: false, error });
 
-  /** Turns a non-success answer into a message key, logging what the admin will not see. */
+  /** Turns a non-success answer into a message key, logging what the user will not see. */
   async function refusal(res: Answer, call: string, requestId: string): Promise<Fail> {
     const body: unknown = await res.json().catch(() => null);
     const error = errorKey(res.status, body);

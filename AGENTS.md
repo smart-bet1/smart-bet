@@ -80,8 +80,8 @@ scripts and checkers rather than in prose.
 - Routine commands live in the root `package.json` and workspace `package.json` files. Pick the
   smallest check that proves the claim. `pnpm check` is the local gate: repo checkers
   (`check:repo`), lint, typecheck, boundaries and unit tests. CI also runs `pnpm test:integration`
-  (needs `pnpm db:up` locally), `pnpm build` and `pnpm test:e2e`; run them when the change can
-  affect them.
+  and `pnpm test:e2e` (both need `pnpm db:up` locally) and `pnpm build`; run them when the change
+  can affect them.
 
 ## Architecture
 

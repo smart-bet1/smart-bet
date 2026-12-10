@@ -1,4 +1,4 @@
-import { errorKeyByCode } from "../../server-api/error-keys.ts";
+import { errorKeyByCode } from "@smart-bet/web-platform";
 
 // Maps an answer of the admin users API to a message key under "Users.errors" in
 // messages/ru.json. Status 0 means no answer arrived (a network error or a timeout).

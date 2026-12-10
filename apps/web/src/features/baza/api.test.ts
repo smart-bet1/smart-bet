@@ -1,0 +1,93 @@
+import { describe, expect, it, vi } from "vitest";
+import { searchMatches } from "./api.ts";
+
+const request = {
+  cookie: "session=s",
+  origin: null,
+  clientIp: "203.0.113.7",
+  requestId: "req-1",
+};
+const PAGE = {
+  asOf: "2026-12-10T10:00:00.000Z",
+  smallSampleThreshold: 10,
+  rows: [],
+  nextCursor: null,
+};
+
+function answering(status: number, body: unknown) {
+  return vi.fn<typeof fetch>(async () => Response.json(body, { status }));
+}
+
+const search = (fetch: typeof globalThis.fetch, query = {}) =>
+  searchMatches(query, { apiUrl: "http://api.test", request, fetch });
+
+describe("searchMatches", () => {
+  it("sends the query as the API reads it, with the browser's cookie and address", async () => {
+    const fetch = answering(200, PAGE);
+    expect(await search(fetch, { home: "2,1", to: "2025-03-31" })).toEqual({
+      ok: true,
+      page: PAGE,
+    });
+    const [url, init] = fetch.mock.calls[0] ?? [];
+    const sent = new URL(String(url));
+    expect(sent.pathname).toBe("/api/matches");
+    expect(Object.fromEntries(sent.searchParams)).toEqual({ home: "2,1", to: "2025-04-01" });
+    const headers = new Headers(init?.headers);
+    expect(headers.get("cookie")).toBe("session=s");
+    expect(headers.get("x-smart-bet-client-ip")).toBe("203.0.113.7");
+  });
+
+  it("reports the fields a 400 refused", async () => {
+    const fetch = answering(400, {
+      code: "BAD_REQUEST",
+      message: "Invalid request query",
+      details: { home: ["expected decimal odds above 1, e.g. 2.1"], to: ["bad"] },
+    });
+    expect(await search(fetch, { home: "abc" })).toEqual({
+      ok: false,
+      error: "invalid",
+      fields: ["home", "to"],
+    });
+  });
+
+  it("blames the link for a 400 that names no field", async () => {
+    expect(await search(answering(400, { code: "BAD_REQUEST" }))).toEqual({
+      ok: false,
+      error: "invalid",
+      fields: ["link"],
+    });
+  });
+
+  it.each([
+    [401, "signedOut"],
+    [403, "forbidden"],
+    [404, "unavailable"],
+    [500, "unavailable"],
+    [418, "unexpected"],
+  ])("maps %i to %s", async (status, error) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await search(answering(status, { code: "X" }))).toEqual({ ok: false, error });
+  });
+
+  it("calls nothing without a session", async () => {
+    const fetch = answering(200, PAGE);
+    const result = await searchMatches(
+      {},
+      { apiUrl: "http://api.test", request: { ...request, cookie: "" }, fetch },
+    );
+    expect(result).toEqual({ ok: false, error: "signedOut" });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("reports an answer of another shape, or none, without throwing", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await search(answering(200, { rows: "x" }))).toEqual({
+      ok: false,
+      error: "unexpected",
+    });
+    const failing = vi.fn<typeof fetch>(async () => {
+      throw new TypeError("fetch failed");
+    });
+    expect(await search(failing)).toEqual({ ok: false, error: "unavailable" });
+  });
+});

@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { bazaSeed, E2E_API_PORT } from "./e2e/baza-data.ts";
 
 // Smoke tests of critical UI paths in all three engines
 // (docs/adr/003-architecture-principles.md, "Testing"). They run against `next dev`: the /dev/ui
@@ -10,6 +11,10 @@ import { defineConfig, devices } from "@playwright/test";
 const HOST = "127.0.0.1";
 const PORT = 3100;
 const BASE_URL = `http://${HOST}:${PORT}`;
+// The API the signed-in tests use: its own port, over the test database only (never the
+// development one), with the flags those pages need. It migrates and seeds that database first.
+const API_URL = `http://${HOST}:${E2E_API_PORT}`;
+const TEST_DATABASE_URL = "postgres://smartbet:smartbet@localhost:5432/smartbet_test";
 const CI = process.env.CI !== undefined && process.env.CI !== "";
 
 export default defineConfig({
@@ -34,12 +39,38 @@ export default defineConfig({
     { name: "firefox", use: { ...devices["Desktop Firefox"] } },
     { name: "webkit", use: { ...devices["Desktop Safari"] } },
   ],
-  webServer: {
-    command: `pnpm exec next dev --hostname ${HOST} --port ${PORT}`,
-    // A tested page, not the home page: readiness then depends only on what the tests cover.
-    url: `${BASE_URL}/dev/ui/rates`,
-    reuseExistingServer: false,
-    timeout: 180_000,
-    env: { NEXT_TELEMETRY_DISABLED: "1" },
-  },
+  webServer: [
+    {
+      // The seed holds no single quote, so it passes through the shell as one argument.
+      command: `pnpm --silent --filter @smart-bet/core db:migrate && node e2e/seed.ts --seed '${JSON.stringify(bazaSeed)}' && node src/main.ts`,
+      cwd: "../api",
+      url: `${API_URL}/health`,
+      // Warnings and errors only (LOG_LEVEL), so a failed seed or start says why.
+      stdout: "pipe",
+      reuseExistingServer: false,
+      timeout: 120_000,
+      env: {
+        NODE_ENV: "development",
+        DATABASE_URL: TEST_DATABASE_URL,
+        API_PORT: String(E2E_API_PORT),
+        LOG_LEVEL: "warn",
+        WEB_ORIGIN: BASE_URL,
+        // Another host than web's, as the API requires; nothing runs there in these tests.
+        ADMIN_ORIGIN: "http://localhost:3102",
+        MAIL_TRANSPORT: "log",
+        // Every test signs in, and web reports one local client for all of them.
+        AUTH_RATE_LIMIT_SIGN_IN_MAX: "1000",
+        FLAG_ACCOUNTS: "true",
+        FLAG_MATCH_GRID: "true",
+      },
+    },
+    {
+      command: `pnpm exec next dev --hostname ${HOST} --port ${PORT}`,
+      // A tested page, not the home page: readiness then depends only on what the tests cover.
+      url: `${BASE_URL}/dev/ui/rates`,
+      reuseExistingServer: false,
+      timeout: 180_000,
+      env: { NEXT_TELEMETRY_DISABLED: "1", API_URL },
+    },
+  ],
 });

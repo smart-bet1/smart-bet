@@ -1,6 +1,6 @@
-import type { ApiRequest } from "@smart-bet/web-platform";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { apiCalls } from "./calls.ts";
+import { apiCalls } from "./api-calls.ts";
+import type { ApiRequest } from "./api-headers.ts";
 
 const request: ApiRequest = {
   cookie: "session=s",
@@ -123,7 +123,7 @@ describe("refusal", () => {
   it.each([
     { status: 503, error: "unavailable" },
     { status: 418, error: "unexpected" },
-  ] as const)("logs a $status the admin cannot act on", async ({ status, error }) => {
+  ] as const)("logs a $status the user cannot act on", async ({ status, error }) => {
     const res = answer(status, async () => ({}));
     expect(await refusal(res, "POST /x", "req-1")).toEqual(failed(error));
     expect(console.error).toHaveBeenCalledWith(`POST /x answered ${status} (requestId req-1)`);

@@ -7,8 +7,12 @@ import {
   usersPageSchema,
 } from "@smart-bet/contracts";
 import type { AccessClient, EntitlementsClient } from "@smart-bet/core";
-import { apiClient } from "@smart-bet/web-platform/server";
-import { type Answer, apiCalls, type Deps } from "../../server-api/calls.ts";
+import {
+  type Answer,
+  apiCalls,
+  apiClient,
+  type ApiCallDeps as Deps,
+} from "@smart-bet/web-platform/server";
 import { type UsersErrorKey, usersErrorKey } from "./errors.ts";
 
 // Server side: the users screen's calls to /api/admin/*.

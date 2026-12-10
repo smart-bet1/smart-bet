@@ -1,0 +1,50 @@
+import { type MatchGridPage, matchGridPageSchema } from "@smart-bet/contracts";
+import type { MatchGridClient } from "@smart-bet/core";
+import { type ApiCallDeps, apiCalls, apiClient } from "@smart-bet/web-platform/server";
+import { type BazaErrorKey, bazaErrorKey } from "./errors.ts";
+import { apiQueryOf, type BazaSearch } from "./view.ts";
+
+// Server side: the База page's one call, GET /api/matches, with the browser's cookie and address.
+
+export type Deps = ApiCallDeps;
+
+export type SearchResult =
+  | { ok: true; page: MatchGridPage }
+  /** The API refused these query fields (its 400 details), e.g. ["home", "to"]. */
+  | { ok: false; error: "invalid"; fields: string[] }
+  | { ok: false; error: BazaErrorKey };
+
+const { refusal, calling, readBody } = apiCalls(bazaErrorKey);
+
+/** The query fields a 400 answer names in its details; empty when it names none. */
+export function refusedFields(body: unknown): string[] {
+  if (typeof body !== "object" || body === null || !("details" in body)) return [];
+  const { details } = body;
+  return typeof details === "object" && details !== null ? Object.keys(details) : [];
+}
+
+// A refusal of named fields is an answer the page shows by its filters, not a failed call.
+type Answered = { ok: true; page: MatchGridPage } | { ok: true; refused: string[] };
+
+/** GET /api/matches: one page, newest kickoff first, as the search says. */
+export async function searchMatches(search: BazaSearch, deps: Deps): Promise<SearchResult> {
+  const call = "GET /api/matches";
+  const { requestId } = deps.request;
+  const result = await calling(call, deps.request, "read", async (options) => {
+    const res = await apiClient<MatchGridClient>(deps.apiUrl, deps.fetch).api.matches.$get(
+      { query: apiQueryOf(search) },
+      options,
+    );
+    // Values are sent as typed: a 400 names the fields the API refused, shown by their filters.
+    if (res.status === 400) {
+      const fields = refusedFields(await res.json().catch(() => null));
+      return { ok: true, refused: fields.length > 0 ? fields : ["link"] } satisfies Answered;
+    }
+    if (res.status !== 200) return refusal(res, call, requestId);
+    const body = await readBody(res, matchGridPageSchema, call, requestId);
+    return body.ok ? ({ ok: true, page: body.data } satisfies Answered) : body;
+  });
+  if (!result.ok) return result;
+  if ("page" in result) return { ok: true, page: result.page };
+  return { ok: false, error: "invalid", fields: result.refused };
+}

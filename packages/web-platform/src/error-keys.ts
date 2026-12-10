@@ -1,11 +1,11 @@
-// Kept apart from calls.ts, which is server-only: a feature's key list and mapping stay plain
-// modules that any code may import.
+// Kept apart from api-calls.ts, which is server-only: a feature's key list and mapping stay
+// plain modules that any code may import.
 
-/** The keys every admin feature gives for the statuses all admin calls share. */
+/** The keys every feature gives for the statuses all API calls share. */
 export type SharedErrorKey = "signedOut" | "forbidden" | "unavailable" | "unexpected";
 
 /**
- * A feature's mapping of a non-success answer to a message key: the statuses all admin calls
+ * A feature's mapping of a non-success answer to a message key: the statuses all API calls
  * share, then the answer's code looked up in the feature's own table. Status 0 means no answer
  * arrived (a network error or a timeout).
  */

@@ -35,6 +35,7 @@ import {
   type DataGridFilter,
   type DataGridFilterValue,
   type DataGridFilterValues,
+  type DateRangeFilterValue,
   dateRangeValue,
   EMPTY_DATE_RANGE,
   withFilterValue,
@@ -113,6 +114,11 @@ type BaseProps<TRow> = {
   onSortingChange?: (sorting: DataGridSorting) => void;
   /** The filter row is shown only when the caller handles it. */
   filters?: DataGridFilterValues;
+  /**
+   * Why a column's filter was refused (e.g. by the API), by column id: shown under its control,
+   * which is marked invalid. Keep the object stable, like labels.
+   */
+  filterErrors?: Readonly<Record<string, string>>;
   /** Keep it stable (useCallback) like labels: a new function re-renders the filter row. */
   onFiltersChange?: (filters: DataGridFilterValues) => void;
   /** Overrides the density chosen on this device. */
@@ -171,8 +177,17 @@ const OVERSCAN_ROWS = 10;
 const ESTIMATED_ROW_HEIGHT = 28;
 
 export function DataGrid<TRow extends RowData>(props: DataGridProps<TRow>) {
-  const { columns, labels, label, currentRowId, filters, onFiltersChange, density, className } =
-    props;
+  const {
+    columns,
+    labels,
+    label,
+    currentRowId,
+    filters,
+    filterErrors,
+    onFiltersChange,
+    density,
+    className,
+  } = props;
   const paged = props.pagination !== undefined;
 
   const table = useGridTable(props);
@@ -247,6 +262,7 @@ export function DataGrid<TRow extends RowData>(props: DataGridProps<TRow>) {
                 ariaRowIndex={virtual ? 2 : undefined}
                 columns={columns}
                 values={filters ?? EMPTY_FILTERS}
+                errors={filterErrors ?? EMPTY_ERRORS}
                 onChange={onFilterChange}
                 labels={labels}
               />
@@ -316,6 +332,7 @@ export function DataGrid<TRow extends RowData>(props: DataGridProps<TRow>) {
 }
 
 const EMPTY_FILTERS: DataGridFilterValues = {};
+const EMPTY_ERRORS: Readonly<Record<string, string>> = {};
 
 /** The TanStack table behind the grid: sorting and paging are the caller's (manual). */
 function useGridTable<TRow extends RowData>(props: DataGridProps<TRow>) {
@@ -599,6 +616,7 @@ type FilterRowProps<TRow> = {
   ariaRowIndex: number | undefined;
   columns: readonly DataGridColumn<TRow>[];
   values: DataGridFilterValues;
+  errors: Readonly<Record<string, string>>;
   onChange: (columnId: string, value: DataGridFilterValue) => void;
   labels: DataGridLabels;
 };
@@ -609,6 +627,7 @@ const FilterRow = memo(function FilterRow<TRow>({
   ariaRowIndex,
   columns,
   values,
+  errors,
   onChange,
   labels,
 }: FilterRowProps<TRow>) {
@@ -618,7 +637,8 @@ const FilterRow = memo(function FilterRow<TRow>({
         <td
           key={column.id}
           className={cn(
-            "border-border-strong border-b bg-background py-0.5 px-(--grid-cell-padding)",
+            // Top-aligned: a refused filter's reason under its field makes the row taller.
+            "border-border-strong border-b bg-background py-0.5 px-(--grid-cell-padding) align-top",
           )}
         >
           {column.filter !== undefined && (
@@ -626,6 +646,7 @@ const FilterRow = memo(function FilterRow<TRow>({
               column={column}
               filter={column.filter}
               value={values[column.id]}
+              error={errors[column.id]}
               onChange={onChange}
               labels={labels}
             />
@@ -645,12 +666,14 @@ function FilterControl<TRow>({
   column,
   filter,
   value,
+  error,
   onChange,
   labels,
 }: {
   column: DataGridColumn<TRow>;
   filter: DataGridFilter;
   value: DataGridFilterValue | undefined;
+  error: string | undefined;
   onChange: (columnId: string, value: DataGridFilterValue) => void;
   labels: DataGridLabels;
 }) {
@@ -662,12 +685,14 @@ function FilterControl<TRow>({
 
   switch (filter.type) {
     case "oddsPrefix":
+    case "odds":
     case "text":
       return (
         <TextFilter
           column={column}
-          odds={filter.type === "oddsPrefix"}
+          kind={filter.type}
           text={text}
+          error={error}
           onChange={set}
           labels={labels}
         />
@@ -690,53 +715,104 @@ function FilterControl<TRow>({
           ))}
         </select>
       );
-    case "dateRange": {
-      const range = dateRangeValue(value);
+    case "dateRange":
       return (
-        <div className="flex gap-0.5">
-          <input
-            data-grid-filter
-            type="date"
-            aria-label={`${column.header}: ${labels.dateFrom}`}
-            value={range.from}
-            max={range.to || undefined}
-            onChange={(event) => set({ ...range, from: event.target.value })}
-            onKeyDown={(event) => clearOnEscape(event, EMPTY_DATE_RANGE)}
-            className={CONTROL}
-          />
-          <input
-            data-grid-filter
-            type="date"
-            aria-label={`${column.header}: ${labels.dateTo}`}
-            value={range.to}
-            min={range.from || undefined}
-            onChange={(event) => set({ ...range, to: event.target.value })}
-            onKeyDown={(event) => clearOnEscape(event, EMPTY_DATE_RANGE)}
-            className={CONTROL}
-          />
-        </div>
+        <DateRangeFilter
+          column={column}
+          range={dateRangeValue(value)}
+          error={error}
+          onChange={set}
+          onKeyDown={(event) => clearOnEscape(event, EMPTY_DATE_RANGE)}
+          labels={labels}
+        />
       );
-    }
   }
+}
+
+/** The caller's reason for refusing a filter, under its control. */
+function FilterError({ id, message }: { id: string; message: string }) {
+  return (
+    <span id={id} className="block whitespace-normal text-negative text-xs leading-tight">
+      {message}
+    </span>
+  );
+}
+
+function DateRangeFilter<TRow>({
+  column,
+  range,
+  error,
+  onChange,
+  onKeyDown,
+  labels,
+}: {
+  column: DataGridColumn<TRow>;
+  range: DateRangeFilterValue;
+  error: string | undefined;
+  onChange: (value: DateRangeFilterValue) => void;
+  onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
+  labels: DataGridLabels;
+}) {
+  const errorId = useId();
+  const invalid = error !== undefined;
+  const common = {
+    "data-grid-filter": true,
+    type: "date",
+    "aria-invalid": invalid || undefined,
+    "aria-describedby": invalid ? errorId : undefined,
+    "aria-errormessage": invalid ? errorId : undefined,
+    onKeyDown,
+    className: CONTROL,
+  } as const;
+  return (
+    <>
+      <div className="flex gap-0.5">
+        <input
+          {...common}
+          aria-label={`${column.header}: ${labels.dateFrom}`}
+          value={range.from}
+          max={range.to || undefined}
+          onChange={(event) => onChange({ ...range, from: event.target.value })}
+        />
+        <input
+          {...common}
+          aria-label={`${column.header}: ${labels.dateTo}`}
+          value={range.to}
+          min={range.from || undefined}
+          onChange={(event) => onChange({ ...range, to: event.target.value })}
+        />
+      </div>
+      {invalid && <FilterError id={errorId} message={error} />}
+    </>
+  );
 }
 
 function TextFilter<TRow>({
   column,
-  odds,
+  kind,
   text,
+  error,
   onChange,
   labels,
 }: {
   column: DataGridColumn<TRow>;
-  /** An odds prefix: typed as a decimal and checked as one. */
-  odds: boolean;
+  /** Odds are typed as a decimal; an odds prefix is also checked as one. */
+  kind: "oddsPrefix" | "odds" | "text";
   text: string;
+  /** The caller's reason for refusing the value, shown under the field. */
+  error: string | undefined;
   onChange: (value: string) => void;
   labels: DataGridLabels;
 }) {
   const errorId = useId();
   // An unreadable prefix is not applied (the caller ignores it); the field says why.
-  const invalid = odds && parseOddsPrefix(text).kind === "invalid";
+  const message =
+    error ??
+    (kind === "oddsPrefix" && parseOddsPrefix(text).kind === "invalid"
+      ? labels.invalidOddsPrefix
+      : undefined);
+  const invalid = message !== undefined;
+  const odds = kind !== "text";
   return (
     <>
       <input
@@ -749,7 +825,7 @@ function TextFilter<TRow>({
         aria-invalid={invalid || undefined}
         aria-describedby={invalid ? errorId : undefined}
         aria-errormessage={invalid ? errorId : undefined}
-        title={invalid ? labels.invalidOddsPrefix : undefined}
+        title={message}
         value={text}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => {
@@ -757,9 +833,11 @@ function TextFilter<TRow>({
         }}
         className={cn(CONTROL, column.numeric && "text-right")}
       />
-      {invalid && (
+      {/* The caller's reason is shown; the prefix one stays in the title, as it is long. */}
+      {error !== undefined && <FilterError id={errorId} message={error} />}
+      {error === undefined && invalid && (
         <span id={errorId} className="sr-only">
-          {labels.invalidOddsPrefix}
+          {message}
         </span>
       )}
     </>
