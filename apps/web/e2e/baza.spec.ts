@@ -19,16 +19,21 @@ const kickoffHeader = (timeZone: string) => ru.Baza.columns.kickoff.replace("{ti
  * Signs in and waits for the API's answer, however long a cold `next dev` takes to compile the
  * auth route. A click before hydration submits the form natively (a page reload) instead of
  * sending the API request, so the form is filled and submitted again until the request goes out.
+ * It returns once the account page and its refresh have settled.
  */
 async function signIn(page: Page) {
-  // The form then runs router.replace("/account") and router.refresh(). In WebKit a later goto
-  // cancels the refresh's RSC fetch, and Next falls back to a full load of /account, so signIn
-  // returns only once no RSC request is in flight.
+  // The form then runs router.replace("/account") and router.refresh(), one RSC fetch each. In
+  // WebKit a later goto cancels the refresh's fetch and Next falls back to a full load of
+  // /account, so signIn returns only once both fetches have started and none is in flight.
   let rscInFlight = 0;
+  let accountFetches = 0;
   const isRsc = (request: Request) => request.headers().rsc === "1";
-  page.on("request", (request) => {
-    if (isRsc(request)) rscInFlight += 1;
-  });
+  const start = (request: Request) => {
+    if (!isRsc(request)) return;
+    rscInFlight += 1;
+    if (new URL(request.url()).pathname === "/account") accountFetches += 1;
+  };
+  page.on("request", start);
   const settle = (request: Request) => {
     if (isRsc(request)) rscInFlight -= 1;
   };
@@ -51,7 +56,10 @@ async function signIn(page: Page) {
   await expect(
     page.getByRole("heading", { name: ru.Access.account.title, exact: true }),
   ).toBeVisible();
-  await expect.poll(() => rscInFlight).toBe(0);
+  await expect.poll(() => accountFetches >= 2 && rscInFlight === 0).toBe(true);
+  page.off("request", start);
+  page.off("requestfinished", settle);
+  page.off("requestfailed", settle);
 }
 
 const grid = (page: Page) => page.getByRole("table", { name: ru.Baza.gridLabel });
