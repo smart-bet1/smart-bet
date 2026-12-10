@@ -55,7 +55,8 @@ implements; changing it needs an ADR (`docs/adr/TEMPLATE.md`).
 - **Staking rule** — how a strategy sizes stakes: **flat** (флэт; the same stake on every bet) or
   **percentage of bank** (a fixed share of the current bank).
 - **Settlement** — win, loss, void (stake returned; some bookmakers call it "push"), half-win,
-  half-loss (Asian quarter lines).
+  half-loss (Asian quarter lines). An Asian handicap 0 bet on a draw is void (product owner
+  decision, 2026-12-10).
 - **Profit** — sum of returns minus sum of stakes, over settled bets. At flat stakes it is often
   quoted in stake units (прибыль во флэтах).
 - **ROI / yield** — `profit / total staked`. Smart Bet uses one metric, **ROI**, with this

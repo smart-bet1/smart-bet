@@ -106,7 +106,11 @@ export const matchGridQuerySchema = z
     asOf: z.iso
       .datetime({ offset: true })
       .transform((value) => new Date(value))
-      .optional(),
+      .optional()
+      .meta({
+        description:
+          "The moment the search is read as of; defaults to now and may not be later than now.",
+      }),
     championshipId: z.uuid().optional(),
     teamId: z.uuid().optional(),
     side: z.enum(teamSides).optional(),

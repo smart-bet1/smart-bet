@@ -71,7 +71,7 @@ export type MatchGridDeps = {
   requireEntitlement: (feature: Feature) => MiddlewareHandler;
   /** From configuration, returned with every page. */
   smallSampleThreshold: number;
-  /** The default asOf of a search. */
+  /** Now: the default asOf of a search, and the latest asOf it accepts. */
   now?: () => Date;
 };
 
