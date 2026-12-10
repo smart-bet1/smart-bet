@@ -42,8 +42,10 @@ export type GridRow = {
 /** Keyset position: the last row of a page; the next page starts after it. */
 export type GridCursor = { kickoffAt: Date; id: string };
 
-/** Prices from `min` to `max`, both included, as exact decimal strings. */
-export type PriceWindow = { min: string; max: string };
+/**
+ * Prices from `min`, included, to `max`, included unless `maxExcluded`, as exact decimal strings.
+ */
+export type PriceWindow = { min: string; max: string; maxExcluded?: boolean };
 
 /** How far a price may be from the typed value and still match (product owner, 2026-12-10). */
 const ODDS_FILTER_TOLERANCE = new Decimal("0.001");

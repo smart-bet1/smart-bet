@@ -7,7 +7,12 @@ import type { Logger } from "../../platform/logger/index.ts";
 import type { Permission } from "../access/index.ts";
 import { readDataHealth } from "./application/data-health.ts";
 import { importCollectedOdds } from "./application/import-collected-odds.ts";
-import { searchMatches, summarizeMatches } from "./application/match-grid.ts";
+import {
+  countTwinMatches,
+  searchMatches,
+  summarizeMatches,
+  type TwinCount,
+} from "./application/match-grid.ts";
 import { createDataHealthRoutes } from "./http/data-health-routes.ts";
 import { createMatchRoutes } from "./http/routes.ts";
 import { createOddsCollectorReader } from "./infrastructure/odds-collector/reader.ts";
@@ -27,6 +32,7 @@ export {
   type GridPage,
   listMatchGrid,
   type MatchGridReader,
+  type TwinCount,
 } from "./application/match-grid.ts";
 export type {
   FixtureRecords,
@@ -99,7 +105,15 @@ export function createMatchGrid({
     now,
     smallSampleThreshold,
   });
-  return { routes };
+  return {
+    routes,
+    /**
+     * How many settled matches are exact twins of the given odds as of `asOf`: the same read as
+     * a twins search, counted. Rejects with a TypeError on an invalid value or market set, or
+     * an asOf later than now.
+     */
+    countTwins: (count: TwinCount) => countTwinMatches({ reader, now }, count),
+  };
 }
 
 export type MatchGrid = ReturnType<typeof createMatchGrid>;

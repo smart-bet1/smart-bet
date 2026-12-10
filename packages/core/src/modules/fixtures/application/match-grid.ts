@@ -14,6 +14,7 @@ import {
   oddsFilters,
   type PriceWindow,
 } from "../domain/match-grid.ts";
+import { twinFilters } from "../domain/twins.ts";
 
 /** Every filter given must match. A price window applies to the column's price as of `asOf`. */
 export type GridFilter = {
@@ -50,6 +51,8 @@ export interface MatchGridReader {
   list(page: GridPage): Promise<GridRow[]>;
   /** Every fixture the filter matches, in no set order, with what the grid would show. */
   listAll(scope: GridScope): Promise<GridRecord[]>;
+  /** How many fixtures the filter matches: the same selection as `listAll`. */
+  count(scope: GridScope): Promise<number>;
 }
 
 /** One page of the grid and whether more follow; asks for one row more than the page holds. */
@@ -73,14 +76,23 @@ export type MatchFilters = {
   filter: Omit<GridFilter, "prices" | "settledOnly">;
   /** The value typed into each filtered odds column. */
   odds: Partial<Record<GridColumn, string>>;
+  /**
+   * The markets of a twins search: the odds values then select the exact twins on them
+   * (GLOSSARY, "Exact twins"), not a corridor. Undefined for a corridor search.
+   */
+  twins?: readonly GridColumn[] | undefined;
 };
 
 export type MatchSearch = MatchFilters & Pick<GridPage, "cursor" | "limit">;
 
 /** The grid scope of settled matches the filters select. */
-const settledScope = ({ asOf, filter, odds }: MatchFilters): GridScope => ({
+const settledScope = ({ asOf, filter, odds, twins }: MatchFilters): GridScope => ({
   asOf,
-  filter: { ...filter, prices: oddsFilters(odds), settledOnly: true },
+  filter: {
+    ...filter,
+    prices: twins ? twinFilters(odds, twins) : oddsFilters(odds),
+    settledOnly: true,
+  },
 });
 
 // The reader returns only fixtures with a result as of asOf, read in the same statement.
@@ -134,4 +146,27 @@ export async function summarizeMatches(
     })),
     smallSampleThreshold: deps.smallSampleThreshold,
   });
+}
+
+/** A twins count: the odds of each chosen market, and the other filters of a search. */
+export type TwinCount = {
+  asOf: Date;
+  /** The chosen markets; each needs a value in `odds`, and no other column may have one. */
+  markets: readonly GridColumn[];
+  odds: Partial<Record<GridColumn, string>>;
+  filter?: MatchFilters["filter"] | undefined;
+};
+
+/**
+ * How many settled matches are exact twins of the given odds as of `asOf` (GLOSSARY, "Exact
+ * twins"): the twins search's selection, counted in the database. Rejects with a TypeError on an
+ * invalid value or market set, as twinFilters does, and on an asOf later than `now`: the search
+ * refuses it too, since records known later may still change.
+ */
+export async function countTwinMatches(
+  deps: { reader: MatchGridReader; now: () => Date },
+  { asOf, markets, odds, filter = {} }: TwinCount,
+): Promise<number> {
+  if (asOf > deps.now()) throw new TypeError("A twins count cannot be read as of the future");
+  return deps.reader.count(settledScope({ asOf, odds, filter, twins: markets }));
 }

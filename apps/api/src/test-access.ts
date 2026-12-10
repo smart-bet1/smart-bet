@@ -214,5 +214,5 @@ export function createTestApp({
     matchGrid,
     dataHealth,
   });
-  return { app, db, access, entitlements, mails };
+  return { app, db, access, entitlements, matchGrid, mails };
 }
