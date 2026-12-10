@@ -17,8 +17,8 @@ const kickoffHeader = (timeZone: string) => ru.Baza.columns.kickoff.replace("{ti
 
 /**
  * Signs in and waits for the API's answer, however long a cold `next dev` takes to compile the
- * auth route. A click before hydration submits the form natively and sends no request, so the
- * form is filled and submitted again until it does.
+ * auth route. A click before hydration submits the form natively (a page reload) instead of
+ * sending the API request, so the form is filled and submitted again until the request goes out.
  */
 async function signIn(page: Page) {
   await page.goto("/sign-in");
