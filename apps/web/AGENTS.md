@@ -102,3 +102,6 @@ Format and upkeep: root `AGENTS.md`, "Library Rules".
 - Playwright on a server-rendered page: type inside `expect(...).toPass()` until the typing's
   effect shows (`typeUntil` in `e2e/baza.spec.ts`), not once after the field is visible or has a
   `__reactFiber` key — text typed before React commits the hydration is lost, in WebKit too.
+- Next.js 16 `next dev` in e2e: warm up API route handlers (`e2e/warm-up.ts`) and wait for the
+  form's API response, not only warm pages and assert the next URL — a route compiles on its
+  first request (the auth proxy took 9.5 s in CI).
