@@ -21,6 +21,19 @@ const kickoffHeader = (timeZone: string) => ru.Baza.columns.kickoff.replace("{ti
  * sending the API request, so the form is filled and submitted again until the request goes out.
  */
 async function signIn(page: Page) {
+  // The form then runs router.replace("/account") and router.refresh(). In WebKit a later goto
+  // cancels the refresh's RSC fetch, and Next falls back to a full load of /account, so signIn
+  // returns only once no RSC request is in flight.
+  let rscInFlight = 0;
+  const isRsc = (request: Request) => request.headers().rsc === "1";
+  page.on("request", (request) => {
+    if (isRsc(request)) rscInFlight += 1;
+  });
+  const settle = (request: Request) => {
+    if (isRsc(request)) rscInFlight -= 1;
+  };
+  page.on("requestfinished", settle);
+  page.on("requestfailed", settle);
   await page.goto("/sign-in");
   let sent: Request | undefined;
   await expect(async () => {
@@ -35,9 +48,10 @@ async function signIn(page: Page) {
   }).toPass({ intervals: [1_000, 2_000], timeout: 20_000 });
   expect((await sent?.response())?.status()).toBe(200);
   await expect(page).toHaveURL(/\/account$/);
-  // The form replaces the URL before the navigation commits: wait for the page itself, or the
-  // test's next goto races the client navigation still running.
-  await expect(page.getByRole("heading", { name: ru.Access.account.title })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: ru.Access.account.title, exact: true }),
+  ).toBeVisible();
+  await expect.poll(() => rscInFlight).toBe(0);
 }
 
 const grid = (page: Page) => page.getByRole("table", { name: ru.Baza.gridLabel });
