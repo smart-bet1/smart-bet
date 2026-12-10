@@ -99,3 +99,75 @@ export const blockResponseSchema = z.object({
   blockedAt: z.iso.datetime().nullable(),
 });
 export type BlockResponse = z.infer<typeof blockResponseSchema>;
+
+// --- Data health screen ---
+// The state of each data job, what the tables hold and how the import from odds-collector went
+// (docs/adr/011-odds-collector-ingestion.md). Read-only.
+
+/** At most this many of the latest refused captures are returned. */
+export const DATA_HEALTH_REFUSALS_LIMIT = 20;
+
+const instant = z.iso.datetime();
+const count = z.number().int().nonnegative();
+
+/** One finished run of a job: when it finished and how long it ran, if pg-boss knows. */
+const jobRunSchema = z.object({
+  at: instant,
+  durationMs: count.nullable(),
+});
+
+const dataJobStatusSchema = z.object({
+  /** The pg-boss queue name, e.g. `fixtures.import-collected-odds`. */
+  name: z.string(),
+  /** Whether the worker has created its queue; false before the worker first started with it. */
+  registered: z.boolean(),
+  lastSuccess: jobRunSchema.nullable(),
+  /** A run that failed for good, after its retries, with the error it stored. */
+  lastFailure: jobRunSchema.extend({ error: z.string() }).nullable(),
+  /** The next time its schedule fires; null for a job without a schedule. */
+  nextRunAt: instant.nullable(),
+});
+export type DataJobStatus = z.infer<typeof dataJobStatusSchema>;
+
+const outcomeCountsSchema = z.object({ imported: count, rejected: count });
+
+const captureRefusalSchema = z.object({
+  /** odds-collector's capture ID, as text: it is a bigint. */
+  captureId: z.string(),
+  /** When the import last handled it. */
+  at: instant,
+  reason: z.string(),
+  /** Its cause can go away, so the next import reads it again. */
+  retryable: z.boolean(),
+  /** What failed: validation issues or the values that did not fit. */
+  issues: z.unknown(),
+});
+
+/** Response of GET /api/admin/data-health. "Today" is the UTC day of `asOf`. */
+export const dataHealthSchema = z.object({
+  asOf: instant,
+  /** The start of the UTC day the "today" counts cover. */
+  todayFrom: instant,
+  jobs: z.array(dataJobStatusSchema),
+  counts: z.object({
+    fixtures: count,
+    prices: count,
+    results: count,
+    fixturesToday: count,
+    resultsToday: count,
+  }),
+  imports: z.object({
+    today: outcomeCountsSchema,
+    total: outcomeCountsSchema,
+    /** Newest first, at most DATA_HEALTH_REFUSALS_LIMIT. */
+    latestRefusals: z.array(captureRefusalSchema),
+  }),
+  freshness: z.object({
+    /** When the newest imported capture was imported; null when none has been. */
+    newestImportAt: instant.nullable(),
+    staleAfterSeconds: z.number().int().positive(),
+    /** No capture imported yet, or the newest one older than `staleAfterSeconds`. */
+    stale: z.boolean(),
+  }),
+});
+export type DataHealth = z.infer<typeof dataHealthSchema>;

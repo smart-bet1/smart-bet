@@ -96,6 +96,9 @@ const baseSchema = z.object({
   // Below this many bets or matches a rate is flagged as a small sample (GLOSSARY, "Small sample").
   // Default 10 is the v1 decision in https://linear.app/smart-bet/issue/SMA-27.
   SMALL_SAMPLE_THRESHOLD: positiveInt().default(10),
+  // The admin data health screen warns when the newest imported data is older than this. Default
+  // 3 hours, agreed in https://linear.app/smart-bet/issue/SMA-50.
+  DATA_STALE_AFTER_SECONDS: positiveInt().default(10_800),
   // Most saved filters one user may keep. Default 50 is the decision in
   // https://linear.app/smart-bet/issue/SMA-49.
   SAVED_FILTER_LIMIT: positiveInt().default(50),
@@ -125,6 +128,8 @@ export type Config<N extends string = FlagName> = {
   apiPort: number;
   databaseUrl: string;
   smallSampleThreshold: number;
+  /** Imported data older than this is stale on the admin data health screen. */
+  dataStaleAfterSeconds: number;
   savedFilterLimit: number;
   logLevel: LogLevel;
   /** Flag values from env; platform/flags resolves them. */
@@ -193,6 +198,7 @@ export function parseConfig<L extends FlagList>(env: Env, list: L): Config<keyof
     apiPort: values.API_PORT,
     databaseUrl: values.DATABASE_URL,
     smallSampleThreshold: values.SMALL_SAMPLE_THRESHOLD,
+    dataStaleAfterSeconds: values.DATA_STALE_AFTER_SECONDS,
     savedFilterLimit: values.SAVED_FILTER_LIMIT,
     logLevel: values.LOG_LEVEL,
     flags: Object.fromEntries(

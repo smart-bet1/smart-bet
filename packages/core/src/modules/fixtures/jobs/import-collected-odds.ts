@@ -8,6 +8,7 @@ import type { ImportSummary } from "../application/import-collected-odds.ts";
 
 export const importCollectedOddsJob = defineJob<Record<string, never>>(
   "fixtures.import-collected-odds",
+  { kind: "data" },
 );
 
 // The collector refreshes at minute 0; minute 10 picks up what that refresh stored.

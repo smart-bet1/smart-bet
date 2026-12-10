@@ -1,9 +1,19 @@
 import { type Job, type JobResult, PgBoss, type SendOptions, type WorkOptions } from "pg-boss";
 import { type LogContext, type Logger, redactString } from "../logger/index.ts";
 
-/** Creates the pg-boss client for one process; the composition root starts and stops it. */
-export function createBoss(databaseUrl: string, log: Logger): PgBoss {
-  const boss = new PgBoss(databaseUrl);
+/** The schema pg-boss keeps its tables in; a reader of those tables names it from here. */
+export const BOSS_SCHEMA = "pgboss";
+
+/**
+ * Creates the pg-boss client for one process; the composition root starts and stops it.
+ * `schedule` and `supervise` turn off its cron and maintenance passes, e.g. for a test seed.
+ */
+export function createBoss(
+  databaseUrl: string,
+  log: Logger,
+  options: { schedule?: boolean; supervise?: boolean } = {},
+): PgBoss {
+  const boss = new PgBoss({ connectionString: databaseUrl, schema: BOSS_SCHEMA, ...options });
   boss.on("error", (err) => log.error({ err }, "pg-boss error"));
   return boss;
 }
@@ -14,11 +24,34 @@ export function createBoss(databaseUrl: string, log: Logger): PgBoss {
  */
 export type JobDefinition<T extends object> = {
   readonly name: string;
+  /**
+   * "data": the job brings data in or keeps it current; `dataJobsIn` finds such jobs among a
+   * module surface's exports. Unset for every other job.
+   */
+  readonly kind?: "data";
   /** Type-only marker; never set at runtime. */
   readonly payload?: T;
 };
 
-export const defineJob = <T extends object>(name: string): JobDefinition<T> => ({ name });
+export const defineJob = <T extends object>(
+  name: string,
+  options: { kind?: "data" } = {},
+): JobDefinition<T> => (options.kind ? { name, kind: options.kind } : { name });
+
+const isDataJob = (value: unknown): value is JobDefinition<object> =>
+  typeof value === "object" &&
+  value !== null &&
+  "kind" in value &&
+  value.kind === "data" &&
+  "name" in value &&
+  typeof value.name === "string";
+
+/**
+ * The data jobs among a module surface's exports, e.g. `dataJobsIn(await import("@smart-bet/core"))`:
+ * a job a module defines with `kind: "data"` and exports appears without being listed anywhere.
+ */
+export const dataJobsIn = (exports: Readonly<Record<string, unknown>>): JobDefinition<object>[] =>
+  Object.values(exports).filter(isDataJob);
 
 /**
  * What a job stores in pg-boss: the payload, plus the ID of the request that caused it, so the

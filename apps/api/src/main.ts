@@ -1,16 +1,11 @@
 import { promisify } from "node:util";
 import { serve } from "@hono/node-server";
 import { flags as flagList } from "@smart-bet/contracts";
-import {
-  createAccess,
-  createEntitlements,
-  createFeedback,
-  createMatchGrid,
-  createSavedFilters,
-} from "@smart-bet/core";
+import * as core from "@smart-bet/core";
 import { loadAccessConfigOrExit, loadConfigOrExit } from "@smart-bet/core/platform/config";
 import { createDb, createProbeDb } from "@smart-bet/core/platform/db";
 import { createFlags } from "@smart-bet/core/platform/flags";
+import { dataJobsIn } from "@smart-bet/core/platform/jobs";
 import { createLogger } from "@smart-bet/core/platform/logger";
 import { createMailer } from "@smart-bet/core/platform/mail";
 import { gracefulShutdown } from "@smart-bet/core/platform/shutdown";
@@ -24,8 +19,8 @@ const log = createLogger({ service: "api", level: config.logLevel });
 const flags = createFlags(flagList, config.flags);
 const db = createDb(config.databaseUrl);
 const mailer = createMailer(accessConfig.mail, log);
-const access = createAccess({ db, config: accessConfig, flags, mailer, log });
-const entitlements = createEntitlements({
+const access = core.createAccess({ db, config: accessConfig, flags, mailer, log });
+const entitlements = core.createEntitlements({
   db,
   flags,
   webOrigin: accessConfig.webOrigin,
@@ -33,21 +28,29 @@ const entitlements = createEntitlements({
   requirePermission: access.requirePermission,
   listAccounts: access.listAccounts,
 });
-const feedback = createFeedback({
+const feedback = core.createFeedback({
   db,
   flags,
   webOrigin: accessConfig.webOrigin,
   adminOrigin: accessConfig.adminOrigin,
   requirePermission: access.requirePermission,
 });
-const matchGrid = createMatchGrid({
+const matchGrid = core.createMatchGrid({
   db,
   flags,
   requirePermission: access.requirePermission,
   requireEntitlement: entitlements.requireEntitlement,
   smallSampleThreshold: config.smallSampleThreshold,
 });
-const savedFilters = createSavedFilters({
+const dataHealth = core.createDataHealth({
+  db,
+  flags,
+  requirePermission: access.requirePermission,
+  // Every job a module exports with kind "data", so a new one shows without being listed here.
+  dataJobs: dataJobsIn(core),
+  staleAfterSeconds: config.dataStaleAfterSeconds,
+});
+const savedFilters = core.createSavedFilters({
   db,
   flags,
   webOrigin: accessConfig.webOrigin,
@@ -65,6 +68,7 @@ const app = createApp({
   entitlements,
   feedback,
   matchGrid,
+  dataHealth,
   savedFilters,
 });
 

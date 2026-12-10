@@ -1,16 +1,11 @@
 import { strictEqual } from "node:assert";
 import { randomUUID } from "node:crypto";
 import { FORWARDED_CLIENT_IP_HEADER, flags as flagList } from "@smart-bet/contracts";
-import {
-  createAccess,
-  createEntitlements,
-  createFeedback,
-  createMatchGrid,
-  createSavedFilters,
-} from "@smart-bet/core";
+import * as core from "@smart-bet/core";
 import type { AuthConfig } from "@smart-bet/core/platform/config";
 import { createDb } from "@smart-bet/core/platform/db";
 import { createFlags } from "@smart-bet/core/platform/flags";
+import { dataJobsIn, type JobDefinition } from "@smart-bet/core/platform/jobs";
 import { createLogger, type Logger } from "@smart-bet/core/platform/logger";
 import type { Mail } from "@smart-bet/core/platform/mail";
 import { createApp } from "./app.ts";
@@ -55,7 +50,8 @@ const ipNamespaces = {
   feedback: "172.20.",
   users: "172.21.",
   matches: "172.22.",
-  savedFilters: "172.23.",
+  dataHealth: "172.23.",
+  savedFilters: "172.24.",
 };
 
 type Call = {
@@ -145,10 +141,15 @@ type Options = {
   databaseUrl: string;
   accounts?: boolean;
   matchGridOn?: boolean;
+  /** The jobs the data health report shows; every data job the core exports by default. */
+  dataJobs?: JobDefinition<object>[];
   savedFiltersOn?: boolean;
   now?: () => Date;
   log?: Logger;
 };
+
+/** How old imported data may be before the test app calls it stale: 3 hours. */
+export const STALE_AFTER_SECONDS = 10_800;
 
 /** The small-sample threshold the test app returns with every page. */
 export const SMALL_SAMPLE_THRESHOLD = 10;
@@ -160,6 +161,7 @@ export function createTestApp({
   databaseUrl,
   accounts = true,
   matchGridOn = true,
+  dataJobs = dataJobsIn(core),
   savedFiltersOn = true,
   now = () => NOW,
   log = createLogger({ service: "api", level: "silent" }),
@@ -171,7 +173,7 @@ export function createTestApp({
     savedFilters: savedFiltersOn,
   });
   const mails: Mail[] = [];
-  const access = createAccess({
+  const access = core.createAccess({
     db,
     config: { auth: testAuthConfig, webOrigin: WEB_ORIGIN, adminOrigin: ADMIN_ORIGIN },
     flags,
@@ -179,7 +181,7 @@ export function createTestApp({
     log,
     now,
   });
-  const entitlements = createEntitlements({
+  const entitlements = core.createEntitlements({
     db,
     flags,
     webOrigin: WEB_ORIGIN,
@@ -188,14 +190,14 @@ export function createTestApp({
     listAccounts: access.listAccounts,
     now,
   });
-  const feedback = createFeedback({
+  const feedback = core.createFeedback({
     db,
     flags,
     webOrigin: WEB_ORIGIN,
     adminOrigin: ADMIN_ORIGIN,
     requirePermission: access.requirePermission,
   });
-  const matchGrid = createMatchGrid({
+  const matchGrid = core.createMatchGrid({
     db,
     flags,
     requirePermission: access.requirePermission,
@@ -203,7 +205,15 @@ export function createTestApp({
     smallSampleThreshold: SMALL_SAMPLE_THRESHOLD,
     now,
   });
-  const savedFilters = createSavedFilters({
+  const dataHealth = core.createDataHealth({
+    db,
+    flags,
+    requirePermission: access.requirePermission,
+    dataJobs,
+    staleAfterSeconds: STALE_AFTER_SECONDS,
+    now,
+  });
+  const savedFilters = core.createSavedFilters({
     db,
     flags,
     webOrigin: WEB_ORIGIN,
@@ -220,6 +230,7 @@ export function createTestApp({
     entitlements,
     feedback,
     matchGrid,
+    dataHealth,
     savedFilters,
   });
   return { app, db, access, entitlements, matchGrid, mails };

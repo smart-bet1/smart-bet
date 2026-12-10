@@ -27,6 +27,9 @@ export default async function AdminHomePage() {
           <Link href="/feedback" className="text-sm underline underline-offset-4">
             {t("feedbackLink")}
           </Link>
+          <Link href="/data-health" className="text-sm underline underline-offset-4">
+            {t("dataHealthLink")}
+          </Link>
         </nav>
       )}
       <div className="w-fit">

@@ -46,6 +46,7 @@ it("an API request that enqueues a job yields API and worker lines with one requ
       entitlements: noAccess,
       feedback: noAccess,
       matchGrid: noAccess,
+      dataHealth: noAccess,
       savedFilters: noAccess,
     });
     app.post("/enqueue", async (c) => {

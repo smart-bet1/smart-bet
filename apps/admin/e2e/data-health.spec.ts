@@ -1,0 +1,50 @@
+import { expect, type Page, test } from "@playwright/test";
+import ru from "../messages/ru.json" with { type: "json" };
+import { adminSeed } from "../playwright.config.ts";
+
+// The data health screen over the seeded test database: the import job's last success and its
+// failure with the stored error, and the stale warning (the API calls data stale after 1 s).
+
+async function signIn(page: Page) {
+  await page.goto("/sign-in");
+  await page.getByLabel(ru.Access.fields.email).fill(adminSeed.admin.email);
+  await page.getByLabel(ru.Access.fields.password).fill(adminSeed.admin.password);
+  await page.getByRole("button", { name: ru.Access.signIn.submit }).click();
+  await expect(page.getByRole("heading", { name: ru.AdminHome.title, exact: true })).toBeVisible();
+}
+
+test("the data health screen shows the jobs' states and the stale warning", async ({ page }) => {
+  await signIn(page);
+  await page.getByRole("link", { name: ru.AdminHome.dataHealthLink }).click();
+  await expect(page.getByRole("heading", { name: ru.DataHealth.title, exact: true })).toBeVisible();
+
+  // Next's route announcer is an alert too, so the warning is found by its title.
+  await expect(
+    page.getByRole("alert").filter({ hasText: ru.DataHealth.stale.title }),
+  ).toBeVisible();
+
+  const jobs = page.getByRole("table", { name: ru.DataHealth.jobs.title });
+  const job = jobs.getByRole("row").filter({ hasText: "fixtures.import-collected-odds" });
+  await expect(job).toHaveCount(1);
+  // The failure came after the success, so the job is failing, and both runs are shown.
+  await expect(job).toContainText(ru.DataHealth.jobs.health.failing);
+  await expect(job).toContainText(adminSeed.jobError);
+  const cells = job.getByRole("cell");
+  await expect(cells.nth(2)).not.toHaveText(ru.DataHealth.jobs.none);
+  await expect(cells.nth(4)).not.toHaveText(ru.DataHealth.jobs.unscheduled);
+
+  for (const section of [
+    ru.DataHealth.counts.title,
+    ru.DataHealth.imports.title,
+    ru.DataHealth.refusals.title,
+  ])
+    await expect(page.getByRole("heading", { name: section })).toBeVisible();
+});
+
+test("the data health page without a session shows sign-in", async ({ page }) => {
+  await page.goto("/data-health");
+  await expect(page).toHaveURL(/\/sign-in$/);
+  await expect(page.getByRole("heading", { name: ru.DataHealth.title, exact: true })).toHaveCount(
+    0,
+  );
+});

@@ -19,6 +19,7 @@ export type AppDeps = {
   entitlements: ModuleRoutes;
   feedback: ModuleRoutes;
   matchGrid: ModuleRoutes;
+  dataHealth: ModuleRoutes;
   savedFilters: ModuleRoutes;
 };
 
@@ -43,6 +44,7 @@ export const createApp = ({
   entitlements,
   feedback,
   matchGrid,
+  dataHealth,
   savedFilters,
 }: AppDeps) => {
   // Every route is declared with a Zod contract, so the app can describe itself at OPENAPI_PATH.
@@ -116,6 +118,7 @@ export const createApp = ({
   app.route("/", entitlements.routes);
   app.route("/", feedback.routes);
   app.route("/", matchGrid.routes);
+  app.route("/", dataHealth.routes);
   app.route("/", savedFilters.routes);
   return app;
 };

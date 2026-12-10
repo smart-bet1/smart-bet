@@ -19,7 +19,7 @@ beforeEach(() => {
   isFlagOn.mockReset();
 });
 
-const LINKS = ['href="/users"', 'href="/audit"', 'href="/feedback"'];
+const LINKS = ['href="/users"', 'href="/audit"', 'href="/feedback"', 'href="/data-health"'];
 
 describe("the admin home page", () => {
   it("renders nothing and asks for nothing else when the admin check redirects", async () => {
@@ -35,7 +35,15 @@ describe("the admin home page", () => {
     isFlagOn.mockResolvedValue(true);
     const html = renderToStaticMarkup(await AdminHomePage());
     expect(html).toContain('<nav aria-label="navigation"');
-    for (const key of ["title", "signedInAs", "signOut", "usersLink", "auditLink", "feedbackLink"])
+    for (const key of [
+      "title",
+      "signedInAs",
+      "signOut",
+      "usersLink",
+      "auditLink",
+      "feedbackLink",
+      "dataHealthLink",
+    ])
       expect(html).toContain(key);
     for (const link of LINKS) expect(html).toContain(link);
     expect(isFlagOn).toHaveBeenCalledWith("accounts");

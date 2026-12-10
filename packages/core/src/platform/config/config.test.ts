@@ -38,6 +38,7 @@ describe("parseConfig", () => {
       apiPort: 3001,
       databaseUrl,
       smallSampleThreshold: 10,
+      dataStaleAfterSeconds: 10_800,
       savedFilterLimit: 50,
       logLevel: "info",
       flags: { newBacktestEngine: false },
@@ -56,6 +57,7 @@ describe("parseConfig", () => {
         API_PORT: "4000",
         DATABASE_URL: "postgresql://other:secret@db.internal:6543/smartbet",
         SMALL_SAMPLE_THRESHOLD: "30",
+        DATA_STALE_AFTER_SECONDS: "3600",
         SAVED_FILTER_LIMIT: "20",
         LOG_LEVEL: "debug",
         NODE_ENV: "test",
@@ -66,6 +68,7 @@ describe("parseConfig", () => {
       apiPort: 4000,
       databaseUrl: "postgresql://other:secret@db.internal:6543/smartbet",
       smallSampleThreshold: 30,
+      dataStaleAfterSeconds: 3600,
       savedFilterLimit: 20,
       logLevel: "debug",
       flags: { newBacktestEngine: true },
@@ -100,6 +103,15 @@ describe("parseConfig", () => {
     (value) => {
       expect(() => parse({ SMALL_SAMPLE_THRESHOLD: value })).toThrow(
         /SMALL_SAMPLE_THRESHOLD: expected a positive integer/,
+      );
+    },
+  );
+
+  it.each(["0", "3h", "-1"])(
+    "rejects DATA_STALE_AFTER_SECONDS=%j and names the variable",
+    (value) => {
+      expect(() => parse({ DATA_STALE_AFTER_SECONDS: value })).toThrow(
+        /DATA_STALE_AFTER_SECONDS: expected a positive integer/,
       );
     },
   );

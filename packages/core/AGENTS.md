@@ -121,6 +121,9 @@ point to the ADRs rather than restate them.
 4. A job behind a feature flag checks the flag when it starts and does nothing while it is off
    (ADR-004 section 3).
 5. Test it against PostgreSQL in a `*.int.test.ts`, including a second run of the same job.
+6. A job that brings data in or keeps it current is a data job: define it with
+   `defineJob(name, { kind: "data" })` and export it from the module's `index.ts`, or the admin
+   data health screen does not show it (`dataJobsIn` in `apps/api/src/main.ts`).
 
 ## Library Rules
 

@@ -53,3 +53,57 @@ export type FixtureRecords = {
    */
   shownResults: (fixtureIds: readonly string[], visibility: Visibility) => Promise<KnownResult[]>;
 };
+
+// --- Data health (admin) ---
+
+/** What the tables hold; "today" is [from, until). */
+export type TableCounts = {
+  fixtures: number;
+  prices: number;
+  results: number;
+  fixturesToday: number;
+  resultsToday: number;
+};
+
+export type OutcomeCounts = { imported: number; rejected: number };
+
+/** A capture the import refused, from its log. */
+export type CaptureRefusalRow = {
+  captureId: bigint;
+  at: Date;
+  reason: string;
+  retryable: boolean;
+  issues: unknown;
+};
+
+export type ImportLog = {
+  today: OutcomeCounts;
+  total: OutcomeCounts;
+  /** Newest first. */
+  latestRefusals: CaptureRefusalRow[];
+  /** When the newest imported (not refused) capture was handled; null when none was. */
+  newestImportAt: Date | null;
+};
+
+export type DataHealthStore = {
+  counts: (today: { from: Date; until: Date }) => Promise<TableCounts>;
+  importLog: (today: { from: Date; until: Date }, refusalsLimit: number) => Promise<ImportLog>;
+};
+
+/** A data job's state in the job queue. */
+export type DataJobState = {
+  /** The queue name. */
+  name: string;
+  /** The queue exists: a worker has created it. */
+  registered: boolean;
+  lastSuccess: { at: Date; durationMs: number | null } | null;
+  /** The latest job that failed for good, after its retries. */
+  lastFailure: { at: Date; durationMs: number | null; error: string } | null;
+  /** The next occurrence of the queue's schedules after `now`; null without one. */
+  nextRunAt: Date | null;
+};
+
+export type DataJobStates = {
+  /** The state of every data job, in a fixed order. */
+  read: (now: Date) => Promise<DataJobState[]>;
+};
