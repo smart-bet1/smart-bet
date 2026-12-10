@@ -85,6 +85,7 @@ services:
     image: ${IMAGE_REPO:-ghcr.io/smart-bet1/smart-bet}/server:${IMAGE_TAG:?}
     restart: unless-stopped
     stop_grace_period: 60s
+    # The first odds import peaked at ~170 MB and was OOM-killed at 128m.
     mem_limit: 256m
     command: ["node", "apps/worker/src/main.ts"]
     environment: *worker-env
