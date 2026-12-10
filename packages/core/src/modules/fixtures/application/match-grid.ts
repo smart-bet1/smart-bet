@@ -1,10 +1,26 @@
-import type { GridColumn, GridCursor, GridRow, PriceWindow } from "../domain/match-grid.ts";
+import type { Score, Settlement } from "@smart-bet/analytics";
+import type { TeamSide } from "@smart-bet/contracts";
+import {
+  type GridColumn,
+  type GridCursor,
+  type GridRow,
+  gridOutcomes,
+  oddsFilters,
+  type PriceWindow,
+} from "../domain/match-grid.ts";
 
 /** Every filter given must match. A price window applies to the column's price as of `asOf`. */
 export type GridFilter = {
   championshipId?: string | undefined;
-  /** The team at home or away. */
+  /** The team at home or away; `side` narrows it to one of them. */
   teamId?: string | undefined;
+  side?: TeamSide | undefined;
+  /** Kickoff at or after it. */
+  kickoffFrom?: Date | undefined;
+  /** Kickoff before it. */
+  kickoffBefore?: Date | undefined;
+  /** Only fixtures whose result is known as of `asOf`. */
+  settledOnly?: boolean | undefined;
   prices?: { column: GridColumn; window: PriceWindow }[] | undefined;
 };
 
@@ -28,4 +44,38 @@ export async function listMatchGrid(
 ): Promise<{ rows: GridRow[]; more: boolean }> {
   const rows = await deps.reader.list({ ...page, limit: page.limit + 1 });
   return { rows: rows.slice(0, page.limit), more: rows.length > page.limit };
+}
+
+/** A settled grid row: its result and how each column's outcome settled on it. */
+export type SettledGridRow = Omit<GridRow, "result"> & {
+  result: Score;
+  outcomes: Record<GridColumn, Settlement>;
+};
+
+export type MatchSearch = Omit<GridPage, "filter"> & {
+  filter: Omit<GridFilter, "prices" | "settledOnly">;
+  /** The value typed into each filtered odds column. */
+  odds: Partial<Record<GridColumn, string>>;
+};
+
+/**
+ * One page of settled matches, those whose result is known as of `asOf`, with how each outcome
+ * settled. The odds values are valid odds already (contracts' query schema checks them).
+ */
+export async function searchMatches(
+  deps: { reader: MatchGridReader },
+  search: MatchSearch,
+): Promise<{ rows: SettledGridRow[]; more: boolean }> {
+  const { rows, more } = await listMatchGrid(deps, {
+    ...search,
+    filter: { ...search.filter, prices: oddsFilters(search.odds), settledOnly: true },
+  });
+  return {
+    more,
+    rows: rows.map(({ result, ...row }) => {
+      // The reader returns only fixtures with a result as of asOf, read in the same statement.
+      if (!result) throw new Error(`Fixture ${row.id} has no result as of the page's moment`);
+      return { ...row, result, outcomes: gridOutcomes(result) };
+    }),
+  };
 }

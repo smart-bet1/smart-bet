@@ -1,6 +1,12 @@
+import type { Feature } from "@smart-bet/contracts";
+import type { MiddlewareHandler } from "hono";
 import type { Db } from "../../platform/db/index.ts";
+import { type Flags, requireFlag } from "../../platform/flags/index.ts";
 import type { Logger } from "../../platform/logger/index.ts";
+import type { Permission } from "../access/index.ts";
 import { importCollectedOdds } from "./application/import-collected-odds.ts";
+import { searchMatches } from "./application/match-grid.ts";
+import { createMatchRoutes } from "./http/routes.ts";
 import { createOddsCollectorReader } from "./infrastructure/odds-collector/reader.ts";
 import { createCollectedOddsStore } from "./infrastructure/odds-collector/store.ts";
 import { createPrismaFixtureRecords } from "./infrastructure/prisma-fixture-records.ts";
@@ -55,3 +61,37 @@ export function createFixtures({ db }: FixturesDeps) {
 }
 
 export type Fixtures = ReturnType<typeof createFixtures>;
+
+export type MatchGridDeps = {
+  db: Db;
+  flags: Flags;
+  /** From the access module. */
+  requirePermission: (permission: Permission) => MiddlewareHandler;
+  /** From the entitlements module. */
+  requireEntitlement: (feature: Feature) => MiddlewareHandler;
+  /** From configuration, returned with every page. */
+  smallSampleThreshold: number;
+  /** Now: the default asOf of a search, and the latest asOf it accepts. */
+  now?: () => Date;
+};
+
+/** The match grid's API, behind the `matchGrid` flag (ADR-011, "Delivery"). */
+export function createMatchGrid({
+  db,
+  flags,
+  requirePermission,
+  requireEntitlement,
+  smallSampleThreshold,
+  now = () => new Date(),
+}: MatchGridDeps) {
+  const reader = createPrismaMatchGrid(db);
+  const routes = createMatchRoutes({
+    flagGate: requireFlag(flags, "matchGrid"),
+    requirePermission,
+    requireEntitlement,
+    search: (search) => searchMatches({ reader }, search),
+    now,
+    smallSampleThreshold,
+  });
+  return { routes };
+}

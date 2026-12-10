@@ -1,3 +1,5 @@
+import { type Score, type Settlement, settle } from "@smart-bet/analytics";
+import { isOddsFilterValue, type MatchGridColumn } from "@smart-bet/contracts";
 import { Decimal } from "decimal.js";
 
 // The historical match grid: one row per fixture, one price per odds column, as of a moment
@@ -20,7 +22,7 @@ export const GRID_COLUMNS = {
   under3_5: { market: "totals", line: "3.5", outcome: "under" },
   homeOrDraw: { market: "double_chance", line: "", outcome: "home_or_draw" },
   awayOrDraw: { market: "double_chance", line: "", outcome: "away_or_draw" },
-} as const satisfies Record<string, { market: string; line: string; outcome: string }>;
+} as const satisfies Record<MatchGridColumn, { market: string; line: string; outcome: string }>;
 
 export type GridColumn = keyof typeof GRID_COLUMNS;
 
@@ -46,21 +48,36 @@ export type PriceWindow = { min: string; max: string };
 /** How far a price may be from the typed value and still match (product owner, 2026-12-10). */
 const ODDS_FILTER_TOLERANCE = new Decimal("0.001");
 
-/** Odds as the column filter takes them: up to five whole digits and four decimals. */
-const ODDS_VALUE = /^\d{1,5}(?:\.\d{1,4})?$/;
-
 /**
  * The prices an odds column filter value matches: within the tolerance of it on either side,
  * ends included, whatever precision it is typed with, so "2.1" is 2.099 to 2.101. Not a prefix.
  * Null for anything but a plain decimal above 1.
  */
 export function oddsFilterWindow(value: string): PriceWindow | null {
-  if (!ODDS_VALUE.test(value)) return null;
+  // The odds_price CHECK keeps stored odds above 1 too.
+  if (!isOddsFilterValue(value)) return null;
   const typed = new Decimal(value);
-  // Decimal odds are above 1; the odds_price CHECK refuses anything else.
-  if (typed.lte(1)) return null;
   return {
     min: typed.minus(ODDS_FILTER_TOLERANCE).toFixed(),
     max: typed.plus(ODDS_FILTER_TOLERANCE).toFixed(),
   };
 }
+
+/** The windows of the odds column filters given; a column without a value is not filtered. */
+export function oddsFilters(
+  values: Partial<Record<GridColumn, string>>,
+): { column: GridColumn; window: PriceWindow }[] {
+  return gridColumns.flatMap((column) => {
+    const value = values[column];
+    if (value === undefined) return [];
+    const window = oddsFilterWindow(value);
+    if (!window) throw new TypeError(`Expected odds for column ${column}, got "${value}"`);
+    return [{ column, window }];
+  });
+}
+
+/** How each column's outcome settled on the regular-time score. */
+export const gridOutcomes = (score: Score): Record<GridColumn, Settlement> =>
+  Object.fromEntries(
+    gridColumns.map((column) => [column, settle(GRID_COLUMNS[column], score)]),
+  ) as Record<GridColumn, Settlement>;

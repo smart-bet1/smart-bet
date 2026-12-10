@@ -1,7 +1,7 @@
 import { promisify } from "node:util";
 import { serve } from "@hono/node-server";
 import { flags as flagList } from "@smart-bet/contracts";
-import { createAccess, createEntitlements, createFeedback } from "@smart-bet/core";
+import { createAccess, createEntitlements, createFeedback, createMatchGrid } from "@smart-bet/core";
 import { loadAccessConfigOrExit, loadConfigOrExit } from "@smart-bet/core/platform/config";
 import { createDb, createProbeDb } from "@smart-bet/core/platform/db";
 import { createFlags } from "@smart-bet/core/platform/flags";
@@ -34,9 +34,16 @@ const feedback = createFeedback({
   adminOrigin: accessConfig.adminOrigin,
   requirePermission: access.requirePermission,
 });
+const matchGrid = createMatchGrid({
+  db,
+  flags,
+  requirePermission: access.requirePermission,
+  requireEntitlement: entitlements.requireEntitlement,
+  smallSampleThreshold: config.smallSampleThreshold,
+});
 const probeDb = createProbeDb(config.databaseUrl);
 const isReady = createReadinessProbe(async () => probeDb.$queryRaw`SELECT 1`);
-const app = createApp({ flags, log, isReady, access, entitlements, feedback });
+const app = createApp({ flags, log, isReady, access, entitlements, feedback, matchGrid });
 
 const lifecycle = createApiLifecycle(
   app.fetch,
