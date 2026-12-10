@@ -10,7 +10,7 @@ import type {
 // The admin data health screen: are the data jobs running, what do the tables hold, and how did
 // the import from odds-collector go (docs/adr/011-odds-collector-ingestion.md).
 
-export type DataHealthDeps = {
+export type ReadDataHealthDeps = {
   store: DataHealthStore;
   jobs: DataJobStates;
   staleAfterSeconds: number;
@@ -27,7 +27,10 @@ export type DataHealthReport = {
 };
 
 /** Admin use case: the data health report as of `now`, "today" being its UTC day. */
-export async function readDataHealth(deps: DataHealthDeps, now: Date): Promise<DataHealthReport> {
+export async function readDataHealth(
+  deps: ReadDataHealthDeps,
+  now: Date,
+): Promise<DataHealthReport> {
   const today = utcDayOf(now);
   const [jobs, counts, log] = await Promise.all([
     deps.jobs.read(now),

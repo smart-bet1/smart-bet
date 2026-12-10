@@ -120,14 +120,17 @@ describe("DataHealthScreen", () => {
         ],
       }),
     );
-    expect(html).toContain("fixtures.import-a");
-    expect(html).toContain(text.jobs.health.ok);
-    expect(html).toContain("10.12.2026, 11:10 UTC, длилось 2,5 с");
-    expect(html).toContain("10.12.2026, 12:10 UTC");
-    expect(html).toContain(text.jobs.health.failing);
-    expect(html).toContain("boom: no rows");
-    expect(html).toContain("длилось 300 мс");
-    expect(html).toContain(text.jobs.unscheduled);
+    const row = (name: string) => html.split("<tr").find((part) => part.includes(name)) ?? "";
+    const working = row("fixtures.import-a");
+    expect(working).toContain(text.jobs.health.ok);
+    expect(working).not.toContain(text.jobs.health.failing);
+    expect(working).toContain("10.12.2026, 11:10 UTC, длилось 2,5 с");
+    expect(working).toContain("10.12.2026, 12:10 UTC");
+    const failing = row("fixtures.import-b");
+    expect(failing).toContain(text.jobs.health.failing);
+    expect(failing).toContain("boom: no rows");
+    expect(failing).toContain("длилось 300 мс");
+    expect(failing).toContain(text.jobs.unscheduled);
   });
 
   it("warns when the data is stale, and not when it is fresh", () => {

@@ -1,8 +1,9 @@
 import type { Db } from "../../../platform/db/index.ts";
 import type { CaptureRefusalRow, DataHealthStore, OutcomeCounts } from "../application/ports.ts";
 
-// Counts for the admin data health screen. Each is a whole-table count: the tables hold tens of
-// thousands of rows today, so no index serves these reads yet.
+// Reads for the data health report: whole-table counts, plus the newest import and the latest
+// refusals of collected_capture_import, sorted without an index. These tables are small today;
+// add an index on collected_capture_import (outcome, imported_at DESC) when they grow.
 
 /** Takes a transaction too, so a test can read the counts and its own SQL from one snapshot. */
 type Client = Pick<Db, "$queryRaw">;
