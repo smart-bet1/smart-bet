@@ -56,14 +56,14 @@ export {
   scheduleCollectedOddsImport,
 } from "./jobs/import-collected-odds.ts";
 
-export type FixturesDeps = { db: Db };
+export type FixturesDeps = { db: Db; useCollectorRead?: boolean };
 
-export function createFixtures({ db }: FixturesDeps) {
+export function createFixtures({ db, useCollectorRead = false }: FixturesDeps) {
   const source = createOddsCollectorReader(db);
   const store = createCollectedOddsStore(db);
   return {
-    records: createPrismaFixtureRecords(db),
-    grid: createPrismaMatchGrid(db),
+    records: createPrismaFixtureRecords(db, useCollectorRead),
+    grid: createPrismaMatchGrid(db, useCollectorRead),
     /** The import from the ingestion service; the worker runs it as a job. */
     collectedOdds: {
       run: (log: Logger) => importCollectedOdds({ source, store, now: () => new Date(), log }),
@@ -95,13 +95,14 @@ export function createMatchGrid({
   smallSampleThreshold,
   now = () => new Date(),
 }: MatchGridDeps) {
-  const reader = createPrismaMatchGrid(db);
+  const reader = async () => createPrismaMatchGrid(db, await flags.isOn("collectorReadContract"));
   const routes = createMatchRoutes({
     flagGate: requireFlag(flags, "matchGrid"),
     requirePermission,
     requireEntitlement,
-    search: (search) => searchMatches({ reader }, search),
-    summarize: (filters) => summarizeMatches({ reader, smallSampleThreshold }, filters),
+    search: async (search) => searchMatches({ reader: await reader() }, search),
+    summarize: async (filters) =>
+      summarizeMatches({ reader: await reader(), smallSampleThreshold }, filters),
     now,
     smallSampleThreshold,
   });
@@ -112,7 +113,8 @@ export function createMatchGrid({
      * a twins search, counted. Rejects with a TypeError on an invalid value or market set, or
      * an asOf later than now.
      */
-    countTwins: (count: TwinCount) => countTwinMatches({ reader, now }, count),
+    countTwins: async (count: TwinCount) =>
+      countTwinMatches({ reader: await reader(), now }, count),
   };
 }
 
@@ -143,7 +145,6 @@ export function createDataHealth({
   now = () => new Date(),
 }: DataHealthDeps) {
   const deps = {
-    store: createPrismaDataHealth(db),
     jobs: createPgBossDataJobs(
       db,
       dataJobs.map((job) => job.name),
@@ -154,7 +155,14 @@ export function createDataHealth({
   const routes = createDataHealthRoutes({
     flagGate: requireFlag(flags, "accounts"),
     requirePermission,
-    read: () => readDataHealth(deps, now()),
+    read: async () =>
+      readDataHealth(
+        {
+          ...deps,
+          store: createPrismaDataHealth(db, await flags.isOn("collectorReadContract")),
+        },
+        now(),
+      ),
   });
   return { routes };
 }
