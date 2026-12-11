@@ -34,11 +34,13 @@ export function BazaScreen({
   result,
   search,
   timeZone,
+  trackFilterApplications,
 }: {
   result: SearchResult;
   search: BazaSearch;
   /** The user's IANA zone, in which times are shown. */
   timeZone: string;
+  trackFilterApplications: boolean;
 }) {
   const t = useTranslations("Baza");
   const refused = !result.ok && result.error === "invalid" ? refusalsOf(result.fields) : null;
@@ -58,6 +60,8 @@ export function BazaScreen({
         search={search}
         timeZone={timeZone}
         columnErrors={refused?.columns ?? NO_COLUMN_ERRORS}
+        trackFilterApplications={trackFilterApplications}
+        pageAsOf={page?.asOf ?? null}
       />
       <Pager search={search} nextCursor={page?.nextCursor ?? null} />
     </div>

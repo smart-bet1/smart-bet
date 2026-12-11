@@ -30,10 +30,11 @@ export default async function BazaPage({ searchParams }: PageProps<"/baza">) {
   // browser has told it (TimeZoneCookie), or without JS.
   const timeZone = await requestTimeZone();
   const deps = { apiUrl, request: await apiRequest(clientIp), timeZone };
-  const [result, t, canSave] = await Promise.all([
+  const [result, t, canSave, trackFilterApplications] = await Promise.all([
     searchMatches(search, deps),
     getTranslations("Baza"),
     isWebFlagOn("savedFilters"),
+    isWebFlagOn("betaOverview"),
   ]);
   // After the page, not beside it: read as of the page's moment, the summary covers the same
   // matches. A moment picked here could be ahead of the API's clock, which refuses a future asOf.
@@ -62,7 +63,12 @@ export default async function BazaPage({ searchParams }: PageProps<"/baza">) {
             timeZone={timeZone}
           />
         )}
-        <BazaScreen result={result} search={search} timeZone={timeZone} />
+        <BazaScreen
+          result={result}
+          search={search}
+          timeZone={timeZone}
+          trackFilterApplications={trackFilterApplications}
+        />
         <TimeZoneCookie />
       </main>
     </>

@@ -19,8 +19,10 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useDataGridLabels } from "../../components/use-data-grid-labels.ts";
 import { formatDateTime, formatOdds } from "../../i18n/format.ts";
+import { recordBazaFilterApplied } from "./actions.ts";
 import { createPendingSend } from "./pending-send.ts";
 import {
+  appliedFilterChange,
   type BazaSearch,
   bazaHref,
   gridFiltersOf,
@@ -204,6 +206,8 @@ export function BazaGrid({
   search,
   timeZone,
   columnErrors,
+  trackFilterApplications,
+  pageAsOf,
 }: {
   rows: readonly MatchGridRow[];
   search: BazaSearch;
@@ -211,6 +215,8 @@ export function BazaGrid({
   timeZone: string;
   /** Message keys under "Baza.errors" by grid column, for the filters the API refused. */
   columnErrors: Readonly<Record<string, "odds" | "kickoff">>;
+  trackFilterApplications: boolean;
+  pageAsOf: string | null;
 }) {
   const t = useTranslations("Baza");
   const router = useRouter();
@@ -234,12 +240,31 @@ export function BazaGrid({
   // What a delayed send or a filter click reads: the latest search and filter row, never a
   // render's copy.
   const latest = useRef({ search, filters });
+  const committedSearch = useRef(search);
+  const application = useRef<{ href: string; before: BazaSearch } | null>(null);
   useEffect(() => {
     latest.current.search = search;
+    committedSearch.current = search;
   }, [search]);
   // Back, forward or another link changed the URL: the filter row follows, and typing still
   // waiting is dropped. The grid's own earlier send keeps the typing that followed it.
   const href = bazaHref(search);
+  useEffect(() => {
+    if (pending) return;
+    const applied = application.current;
+    application.current = null;
+    // Use the committed page's snapshot and zone, including after the first timezone refresh.
+    if (pageAsOf === null || !trackFilterApplications || applied?.href !== href) return;
+    const body = appliedFilterChange(applied.before, search, timeZone);
+    if (body !== null) void recordBazaFilterApplied({ ...body, asOf: pageAsOf }).catch(() => {});
+  }, [href, pageAsOf, pending, search, timeZone, trackFilterApplications]);
+  useEffect(() => {
+    const cancel = () => {
+      application.current = null;
+    };
+    window.addEventListener("popstate", cancel);
+    return () => window.removeEventListener("popstate", cancel);
+  }, []);
   // biome-ignore lint/correctness/useExhaustiveDependencies: href stands for the search.
   useEffect(() => {
     if (!queue.urlChanged(href)) return;
@@ -263,9 +288,12 @@ export function BazaGrid({
       if (bazaHref(next) === bazaHref(current)) return;
       // The URL renders later; a send before then must build on this one, not the old search.
       latest.current.search = next;
+      application.current = trackFilterApplications
+        ? { href: bazaHref(next), before: committedSearch.current }
+        : null;
       go(next);
     },
-    [go],
+    [go, trackFilterApplications],
   );
   const columns = useColumns(send, timeZone);
   const labels = useDataGridLabels();

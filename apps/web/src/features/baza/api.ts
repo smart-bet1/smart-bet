@@ -1,4 +1,5 @@
 import {
+  type FilterAppliedInput,
   type MatchGridPage,
   type MatchSummary,
   matchGridPageSchema,
@@ -6,7 +7,7 @@ import {
   savedFilterCreateSchema,
   savedFilterSchema,
 } from "@smart-bet/contracts";
-import type { MatchGridClient, SavedFiltersClient } from "@smart-bet/core";
+import type { FilterAppliedClient, MatchGridClient, SavedFiltersClient } from "@smart-bet/core";
 import { type ApiCallDeps, apiCalls, apiClient } from "@smart-bet/web-platform/server";
 import {
   type BazaErrorKey,
@@ -89,6 +90,26 @@ export async function summarizeMatches(search: BazaSearch, deps: Deps): Promise<
   if (!result.ok) return result;
   if ("summary" in result) return { ok: true, summary: result.summary };
   return { ok: false, error: "invalid" };
+}
+
+/** Confirms an explicit application independently of the page GET and its summary. */
+export async function confirmFilterApplied(
+  filters: FilterAppliedInput,
+  deps: ApiCallDeps,
+): Promise<boolean> {
+  const call = "POST /api/baza/filter-applied";
+  const result = await calling(call, deps.request, "write", async (options) => {
+    try {
+      const res = await apiClient<FilterAppliedClient>(deps.apiUrl, deps.fetch).api.baza[
+        "filter-applied"
+      ].$post({ json: filters }, options);
+      return res.status === 204 ? ({ ok: true } as const) : { ok: false, error: "unavailable" };
+    } catch {
+      // The transport error and response body are unnecessary for this background signal.
+      return { ok: false, error: "unavailable" };
+    }
+  });
+  return result.ok;
 }
 
 export type SaveResult = { ok: true; id: string } | { ok: false; error: SaveFilterErrorKey };

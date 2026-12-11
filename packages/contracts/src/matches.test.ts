@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  filterAppliedSchema,
   matchGridCursor,
   matchGridCursorSchema,
   matchGridQuerySchema,
@@ -8,6 +9,30 @@ import {
 } from "./matches.ts";
 
 const id = "0b9c6b8e-3f0a-4c1e-9d2b-7a5e1f2c3d4e";
+
+describe("filterAppliedSchema", () => {
+  it("parses the same filter values as GET /api/matches", () => {
+    const body = {
+      teamId: id,
+      side: "away",
+      from: "2025-03-01",
+      home: "2.10",
+      asOf: "2025-04-01T03:00:00+03:00",
+    };
+    expect(filterAppliedSchema.parse(body)).toEqual(matchGridQuerySchema.parse(body));
+  });
+
+  it("does not treat a data moment as a filter", () => {
+    expect(filterAppliedSchema.safeParse({ asOf: "2025-04-01T00:00:00Z" }).success).toBe(false);
+  });
+
+  it.each(["cursor", "limit", "chart", "mode", "markets", "team", "accountId"])(
+    "rejects the non-filter field %s",
+    (key) => {
+      expect(filterAppliedSchema.safeParse({ home: "2.1", [key]: "value" }).success).toBe(false);
+    },
+  );
+});
 
 describe("matchGridQuerySchema", () => {
   it("reads a comma as the decimal point of an odds filter", () => {

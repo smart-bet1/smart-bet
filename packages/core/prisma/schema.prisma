@@ -45,10 +45,22 @@ model User {
   sessions      Session[]
   accounts      Account[]
   savedFilters  SavedFilter[]
+  bazaFilterUsage BazaFilterUsage?
 
   // The admin users list pages through accounts newest first.
   @@index([createdAt(sort: Desc), id(sort: Desc)])
   @@map("user")
+}
+
+// --- beta overview module (packages/core/src/modules/beta-overview) ---
+
+model BazaFilterUsage {
+  accountId     String   @id @map("account_id")
+  lastAppliedAt DateTime @map("last_applied_at") @db.Timestamptz(3)
+  account       User     @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([lastAppliedAt])
+  @@map("baza_filter_usage")
 }
 
 model Session {

@@ -1,4 +1,6 @@
 import {
+  type FilterAppliedInput,
+  filterAppliedSchema,
   isOddsFilterValue,
   type MatchGridColumn,
   type MatchGridRow,
@@ -89,6 +91,44 @@ export function summaryQueryOf(search: BazaSearch, timeZone: string): Record<str
 export function savedFilterStateOf(search: BazaSearch, timeZone: string): SavedFilterState {
   const { asOf: _moment, ...filters } = summaryQueryOf(search, timeZone);
   return { version: SAVED_FILTER_STATE_VERSION, filters };
+}
+
+function effectiveFilters(search: BazaSearch, timeZone: string): FilterAppliedInput | null {
+  const parsed = filterAppliedSchema.safeParse(savedFilterStateOf(search, timeZone).filters);
+  if (!parsed.success) return null;
+  const { championshipId, teamId, side, from, to } = parsed.data;
+  const filters: FilterAppliedInput = {};
+  if (championshipId !== undefined) filters.championshipId = championshipId.toLowerCase();
+  if (teamId !== undefined) filters.teamId = teamId.toLowerCase();
+  if (side !== undefined && side !== "either") filters.side = side;
+  if (from !== undefined) filters.from = from.toISOString();
+  if (to !== undefined) filters.to = to.toISOString();
+  for (const column of matchGridColumns) {
+    const value = parsed.data[column];
+    if (value === undefined) continue;
+    // The contract validates and normalizes the separator. Remove only insignificant zeros;
+    // never convert odds to a floating-point number.
+    const [whole = "", fraction = ""] = value.split(".");
+    const units = whole.replace(/^0+/, "");
+    const decimals = fraction.replace(/0+$/, "");
+    filters[column] = decimals === "" ? units : `${units}.${decimals}`;
+  }
+  return Object.keys(filters).length === 0 ? null : filters;
+}
+
+/** The changed effective filters, independent of page, chart and data moment. */
+export function appliedFilterChange(
+  current: BazaSearch,
+  next: BazaSearch,
+  timeZone: string,
+): FilterAppliedInput | null {
+  const filters = effectiveFilters(next, timeZone);
+  if (
+    filters === null ||
+    JSON.stringify(filters) === JSON.stringify(effectiveFilters(current, timeZone))
+  )
+    return null;
+  return filters;
 }
 
 /**

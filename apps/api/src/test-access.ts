@@ -215,6 +215,16 @@ export function createTestApp({
     staleAfterSeconds: STALE_AFTER_SECONDS,
     now,
   });
+  const filterUsage = core.createFilterUsage({
+    db,
+    flags,
+    log,
+    now,
+    webOrigin: WEB_ORIGIN,
+    requirePermission: access.requirePermission,
+    requireEntitlement: entitlements.requireEntitlement,
+    search: matchGrid.searchFirstPage,
+  });
   const betaOverview = core.createBetaOverview({
     flags,
     log,
@@ -222,6 +232,7 @@ export function createTestApp({
     requirePermission: access.requirePermission,
     sources: {
       ...access.betaCounts,
+      appliedFilters: filterUsage.count,
       newFeedback: feedback.countNew,
       freshness: dataHealth.readFreshness,
     },
@@ -242,6 +253,7 @@ export function createTestApp({
     matchGrid,
     dataHealth,
     betaOverview,
+    filterUsage,
     savedFilters,
   };
   const app = createApp({ flags, adminOrigin: ADMIN_ORIGIN, log, isReady, ...modules });

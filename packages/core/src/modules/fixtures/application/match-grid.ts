@@ -4,7 +4,12 @@ import {
   type Settlement,
   summarizeCorridor,
 } from "@smart-bet/analytics";
-import type { TeamSide } from "@smart-bet/contracts";
+import {
+  type MatchSummaryQuery,
+  matchGridColumns,
+  type TeamSide,
+  twinMarketsOf,
+} from "@smart-bet/contracts";
 import {
   GRID_COLUMNS,
   type GridColumn,
@@ -84,6 +89,27 @@ export type MatchFilters = {
 };
 
 export type MatchSearch = MatchFilters & Pick<GridPage, "cursor" | "limit">;
+
+/** Translate the parsed API fields once for each entry point into the match grid. */
+export function matchFiltersOf(query: MatchSummaryQuery, asOf: Date): MatchFilters {
+  const odds: MatchFilters["odds"] = {};
+  for (const column of matchGridColumns) {
+    const value = query[column];
+    if (value !== undefined) odds[column] = value;
+  }
+  return {
+    asOf,
+    odds,
+    twins: twinMarketsOf(query),
+    filter: {
+      championshipId: query.championshipId,
+      teamId: query.teamId,
+      side: query.side,
+      kickoffFrom: query.from,
+      kickoffBefore: query.to,
+    },
+  };
+}
 
 /** The grid scope of settled matches the filters select. */
 const settledScope = ({ asOf, filter, odds, twins }: MatchFilters): GridScope => ({
