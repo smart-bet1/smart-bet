@@ -11,6 +11,8 @@ export type PendingSend = {
    * grid's own last send came back while newer typing waits. Another URL drops that typing.
    */
   urlChanged(href: string): boolean;
+  /** Whether `href` is the URL the grid last asked for, which no other URL has replaced since. */
+  isOwn(href: string): boolean;
   dispose(): void;
 };
 
@@ -42,6 +44,9 @@ export function createPendingSend(delayMs: number): PendingSend {
         return true;
       }
       return timer === undefined;
+    },
+    isOwn(href) {
+      return href === sentHref;
     },
     dispose: cancel,
   };

@@ -234,8 +234,6 @@ export function BazaGrid({
   // What a delayed send or a filter click reads: the latest search and filter row, never a
   // render's copy.
   const latest = useRef({ search, filters });
-  // The URL the grid last asked for.
-  const lastSent = useRef<string | null>(null);
   useEffect(() => {
     latest.current.search = search;
   }, [search]);
@@ -246,7 +244,7 @@ export function BazaGrid({
   useEffect(() => {
     if (!queue.urlChanged(href)) return;
     // The grid's own send came back: odds typed but not sent stay in their field, with why.
-    const own = href === lastSent.current;
+    const own = queue.isOwn(href);
     const next = own ? withUnreadableOdds(fromUrl, latest.current.filters) : fromUrl;
     latest.current.filters = next;
     setFilters(next);
@@ -265,7 +263,6 @@ export function BazaGrid({
       if (bazaHref(next) === bazaHref(current)) return;
       // The URL renders later; a send before then must build on this one, not the old search.
       latest.current.search = next;
-      lastSent.current = bazaHref(next);
       go(next);
     },
     [go],
