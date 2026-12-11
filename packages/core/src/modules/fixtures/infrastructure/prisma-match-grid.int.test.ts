@@ -358,19 +358,47 @@ describe("pagination and filters", () => {
     const seen: string[] = [];
     let cursor: GridPage["cursor"];
     for (;;) {
-      const { rows, more } = await listMatchGrid(
+      const { rows, older } = await listMatchGrid(
         { reader },
         { asOf, filter: { championshipId }, cursor, limit: 2 },
       );
       seen.push(...rows.map((row) => row.id));
       const last = rows.at(-1);
-      if (!more || !last) break;
+      if (!older || !last) break;
       cursor = { kickoffAt: last.kickoffAt, id: last.id };
     }
 
     const mine = seen.filter((id) => ids.includes(id));
     expect(mine).toEqual(ids);
     expect(new Set(seen).size).toBe(seen.length);
+  });
+
+  it("reads the rows nearest before a row, in grid order, and which sides hold more", async () => {
+    // Other tests may add fixtures to the championship: expect what the full list holds.
+    const all = await reader.list(page({ asOf, filter: { championshipId } }));
+    const order = all.map((row) => row.id);
+    const before = async (id: string | undefined, limit: number) => {
+      const row = all.find((r) => r.id === id);
+      if (!row) throw new Error("fixture not listed");
+      return listMatchGrid(
+        { reader },
+        {
+          asOf,
+          filter: { championshipId },
+          before: { kickoffAt: row.kickoffAt, id: row.id },
+          limit,
+        },
+      );
+    };
+
+    const at = order.indexOf(ids[3] ?? "");
+    const near = await before(ids[3], 2);
+    expect(near.rows.map((row) => row.id)).toEqual(order.slice(at - 2, at));
+    expect(near.newer).toBe(at > 2);
+    expect(near.older).toBe(true);
+    const top = await before(order[2], 2);
+    expect(top.rows.map((row) => row.id)).toEqual(order.slice(0, 2));
+    expect(top.newer).toBe(false);
   });
 
   it("filters by a team at home or away", async () => {

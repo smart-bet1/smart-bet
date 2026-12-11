@@ -32,6 +32,7 @@ import {
   oddsToneOf,
   opensNewView,
   resultOf,
+  turnsPage,
   unreadableOddsOf,
   withFilters,
   withGridFilters,
@@ -188,17 +189,40 @@ function useKnownNames(rows: readonly MatchGridRow[]): KnownNames {
   return names;
 }
 
-/** Counts the views the grid has opened: each new one starts scrolled to the grid's start. */
-function useViewCount(search: BazaSearch, href: string): number {
-  const [view, setView] = useState({ href, search, count: 0 });
+/**
+ * Counts the views the grid has opened, each starting scrolled to the grid's start, and the page
+ * turns among them.
+ */
+function useViewCount(search: BazaSearch, href: string): { views: number; turns: number } {
+  const [view, setView] = useState({ href, search, views: 0, turns: 0 });
   // Adjusted while rendering, as React advises for state that follows a prop: the new view's
   // first render already scrolls back.
   if (view.href !== href) {
-    const count = opensNewView(view.search, search) ? view.count + 1 : view.count;
-    setView({ href, search, count });
-    return count;
+    const next = {
+      href,
+      search,
+      views: opensNewView(view.search, search) ? view.views + 1 : view.views,
+      turns: turnsPage(view.search, search) ? view.turns + 1 : view.turns,
+    };
+    setView(next);
+    return next;
   }
-  return view.count;
+  return view;
+}
+
+/**
+ * After a page turn the grid's top row is brought into view: the pager sits below 50 rows, and
+ * the page's own top is far above them, past the summary.
+ */
+function useTopInViewOnTurn(turns: number) {
+  const top = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = top.current;
+    if (turns === 0 || element === null) return;
+    const { top: at } = element.getBoundingClientRect();
+    if (at < 0 || at > window.innerHeight) element.scrollIntoView({ block: "start" });
+  }, [turns]);
+  return top;
 }
 
 export function BazaGrid({
@@ -318,23 +342,27 @@ export function BazaGrid({
     [unreadable, columnErrors, t],
   );
   const names = useKnownNames(rows);
-  const view = useViewCount(search, href);
+  const { views, turns } = useViewCount(search, href);
+  const gridTop = useTopInViewOnTurn(turns);
 
   return (
     <div className="flex flex-col gap-3" aria-busy={pending || undefined}>
       <OtherFilters names={names} search={search} filter={send} />
-      <DataGrid
-        label={t("gridLabel")}
-        columns={columns}
-        rows={rows}
-        getRowId={rowKey}
-        labels={labels}
-        filters={filters}
-        filterErrors={filterErrors}
-        onFiltersChange={onFiltersChange}
-        scrollResetKey={view}
-        className={pending ? "opacity-70" : ""}
-      />
+      {/* The grid lays itself out as a column; the wrapper only marks where it starts. */}
+      <div ref={gridTop} className="flex flex-col">
+        <DataGrid
+          label={t("gridLabel")}
+          columns={columns}
+          rows={rows}
+          getRowId={rowKey}
+          labels={labels}
+          filters={filters}
+          filterErrors={filterErrors}
+          onFiltersChange={onFiltersChange}
+          scrollResetKey={views}
+          className={pending ? "opacity-70" : ""}
+        />
+      </div>
     </div>
   );
 }

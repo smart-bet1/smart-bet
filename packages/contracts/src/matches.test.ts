@@ -128,6 +128,16 @@ describe("matchGridCursor", () => {
     const other = matchGridQuerySchema.safeParse({ cursor, asOf: "2025-04-01T00:00:01Z" });
     expect(other.error?.issues.map((issue) => issue.path[0])).toEqual(["asOf"]);
   });
+
+  it("takes a before cursor like a cursor, but never both", () => {
+    expect(matchGridQuerySchema.parse({ before: cursor }).before).toEqual(
+      matchGridCursorSchema.parse(cursor),
+    );
+    const other = matchGridQuerySchema.safeParse({ before: cursor, asOf: "2025-04-01T00:00:01Z" });
+    expect(other.error?.issues.map((issue) => issue.path[0])).toEqual(["asOf"]);
+    const both = matchGridQuerySchema.safeParse({ cursor, before: cursor });
+    expect(both.error?.issues.map((issue) => issue.path[0])).toEqual(["before"]);
+  });
 });
 
 describe.each([

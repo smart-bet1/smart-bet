@@ -26,6 +26,7 @@ const PAGE = {
   smallSampleThreshold: 10,
   rows: [],
   nextCursor: null,
+  prevCursor: null,
 };
 
 function answering(status: number, body: unknown) {

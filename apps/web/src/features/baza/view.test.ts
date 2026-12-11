@@ -8,15 +8,18 @@ import {
   chartOutcomeOf,
   equityPointsOf,
   gridFiltersOf,
+  isLaterPage,
   nameOf,
   nextDay,
   oddsToneOf,
   opensNewView,
+  pageLinksOf,
   refusalsOf,
   savedFilterStateOf,
   summaryCardsOf,
   summaryQueryOf,
   summarySearchOf,
+  turnsPage,
   unreadableOddsOf,
   withFilters,
   withGridFilters,
@@ -243,6 +246,7 @@ describe("the championship and team filters", () => {
 describe("a new view", () => {
   it("opens on another page, championship, team or side", () => {
     expect(opensNewView({ home: "2" }, { home: "2", cursor: "c" })).toBe(true);
+    expect(opensNewView({ home: "2", cursor: "c" }, { home: "2", before: "b" })).toBe(true);
     expect(opensNewView({ home: "2" }, { home: "2", championshipId: CHAMPIONSHIP })).toBe(true);
     expect(opensNewView({ teamId: TEAM }, { teamId: TEAM, side: "home" })).toBe(true);
     // A click while typing is still waiting sends both: the click opens another view.
@@ -253,6 +257,76 @@ describe("a new view", () => {
     expect(opensNewView({ home: "2", cursor: "c" }, { home: "3" })).toBe(false);
     expect(opensNewView({}, { from: "2025-03-01" })).toBe(false);
     expect(opensNewView({ home: "2" }, { home: "2", chart: "draw" })).toBe(false);
+  });
+});
+
+describe("a page turn", () => {
+  it("changes only the page: next, previous or first, the chart kept", () => {
+    const search = { home: "2", chart: "draw" };
+    expect(turnsPage(search, { ...search, cursor: "c" })).toBe(true);
+    expect(turnsPage({ ...search, cursor: "c" }, { ...search, before: "b" })).toBe(true);
+    expect(turnsPage({ ...search, before: "b" }, search)).toBe(true);
+    expect(
+      turnsPage({ ...search, cursor: "c" }, { ...search, asOf: "2026-12-10T10:00:00.000Z" }),
+    ).toBe(true);
+  });
+
+  it("is not a change of filters, chart or nothing", () => {
+    expect(turnsPage({ home: "2", cursor: "c" }, { home: "3" })).toBe(false);
+    expect(turnsPage({ cursor: "c" }, { cursor: "c", chart: "draw" })).toBe(false);
+    expect(turnsPage({ cursor: "c" }, { cursor: "c" })).toBe(false);
+  });
+
+  it("leaves the first page only for a cursor or before", () => {
+    expect(isLaterPage({ home: "2", chart: "draw", asOf: "2026-12-10T10:00:00.000Z" })).toBe(false);
+    expect(isLaterPage({ cursor: "c" })).toBe(true);
+    expect(isLaterPage({ before: "b" })).toBe(true);
+  });
+});
+
+describe("the pager's links", () => {
+  const ASOF = "2026-12-10T10:00:00.000Z";
+  const ROW = { id: "r" } as MatchGridRow;
+  const page = (prevCursor: string | null, nextCursor: string | null, rows = [ROW]) => ({
+    asOf: ASOF,
+    rows,
+    prevCursor,
+    nextCursor,
+  });
+  const search = { home: "2", chart: "draw" };
+
+  it("offers only next on the first page, and nothing on the only one", () => {
+    expect(pageLinksOf(search, page(null, "n"))).toEqual({
+      first: null,
+      previous: null,
+      next: { ...search, cursor: "n" },
+    });
+    expect(pageLinksOf(search, page(null, null))).toEqual({
+      first: null,
+      previous: null,
+      next: null,
+    });
+  });
+
+  it("offers first, without the page, and previous on a later page", () => {
+    expect(pageLinksOf({ ...search, cursor: "c" }, page("p", null))).toEqual({
+      first: search,
+      previous: { ...search, before: "p" },
+      next: null,
+    });
+  });
+
+  it("offers neither first nor previous when going back reached the first page", () => {
+    expect(pageLinksOf({ ...search, before: "b" }, page(null, "n"))).toEqual({
+      first: null,
+      previous: null,
+      next: { ...search, cursor: "n" },
+    });
+  });
+
+  it("leads back to the first page from a later page that was refused or shows nothing", () => {
+    expect(pageLinksOf({ ...search, cursor: "c" }, null).first).toEqual(search);
+    expect(pageLinksOf({ ...search, cursor: "c" }, page(null, null, [])).first).toEqual(search);
   });
 });
 
@@ -368,8 +442,8 @@ describe("the summary and its chart", () => {
   });
 
   it("asks for the summary with the grid's filters, without its page", () => {
-    const search = { home: "2,1", to: "2025-03-31", chart: "draw", cursor: "c" };
-    const { cursor: _page, ...grid } = apiQueryOf(search, "Europe/Moscow");
+    const search = { home: "2,1", to: "2025-03-31", chart: "draw", cursor: "c", before: "b" };
+    const { cursor: _next, before: _previous, ...grid } = apiQueryOf(search, "Europe/Moscow");
     expect(summaryQueryOf(search, "Europe/Moscow")).toEqual(grid);
     expect(grid).toEqual({ home: "2,1", to: "2025-03-31T21:00:00.000Z" });
   });

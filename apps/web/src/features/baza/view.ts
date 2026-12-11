@@ -3,6 +3,7 @@ import {
   filterAppliedSchema,
   isOddsFilterValue,
   type MatchGridColumn,
+  type MatchGridPage,
   type MatchGridRow,
   type MatchSummary,
   matchGridColumns,
@@ -29,7 +30,9 @@ const FILTER_KEYS = [
 ] as const;
 /** Which outcome's equity curve the page draws: the page's own choice, never sent to the API. */
 export const CHART_KEY = "chart";
-const SEARCH_KEYS = ["cursor", ...FILTER_KEYS, CHART_KEY] as const;
+/** The page of the search: the API's cursor for the next page, or `before` for the previous. */
+const PAGE_KEYS = ["cursor", "before"] as const;
+const SEARCH_KEYS = [...PAGE_KEYS, ...FILTER_KEYS, CHART_KEY] as const;
 type SearchKey = (typeof SEARCH_KEYS)[number];
 
 /**
@@ -80,7 +83,7 @@ export function apiQueryOf(search: BazaSearch, timeZone: string): Record<string,
 
 /** The query of GET /api/matches/summary: the grid's filters without its page. */
 export function summaryQueryOf(search: BazaSearch, timeZone: string): Record<string, string> {
-  const { cursor: _page, ...query } = apiQueryOf(search, timeZone);
+  const { cursor: _next, before: _previous, ...query } = apiQueryOf(search, timeZone);
   return query;
 }
 
@@ -140,10 +143,51 @@ export function summarySearchOf(search: BazaSearch, pageAsOf: string): BazaSearc
 }
 
 /** The search without its page: what a filter change or a page link keeps. */
-export function filtersOf(search: BazaSearch): Omit<BazaSearch, "cursor"> {
-  const { cursor: _page, ...filters } = search;
+export function filtersOf(search: BazaSearch): Omit<BazaSearch, (typeof PAGE_KEYS)[number]> {
+  const { cursor: _next, before: _previous, ...filters } = search;
   return filters;
 }
+
+/** Whether the URL names a page other than the first one of its search. */
+export const isLaterPage = (search: BazaSearch): boolean =>
+  PAGE_KEYS.some((key) => search[key] !== undefined);
+
+/** Where the pager's links lead; null for a link not offered. */
+export type PageLinks = Record<"first" | "previous" | "next", BazaSearch | null>;
+
+/**
+ * The pager's links around the page shown: previous and next where the API says rows lie, and
+ * the first page from any later one. The first page drops the page and so is read as of the
+ * moment its URL names, or now. A later page that was refused or shows nothing still leads back.
+ */
+export function pageLinksOf(
+  search: BazaSearch,
+  page: Pick<MatchGridPage, "rows" | "nextCursor" | "prevCursor"> | null,
+): PageLinks {
+  const filters = filtersOf(search);
+  const onFirst = page !== null && page.rows.length > 0 && page.prevCursor === null;
+  return {
+    first: isLaterPage(search) && !onFirst ? filters : null,
+    previous: page?.prevCursor ? { ...filters, before: page.prevCursor } : null,
+    next: page?.nextCursor ? { ...filters, cursor: page.nextCursor } : null,
+  };
+}
+
+const samePage = (one: BazaSearch, other: BazaSearch): boolean =>
+  PAGE_KEYS.every((key) => one[key] === other[key]);
+
+/** The search apart from its page and moment: what stays the same across its pages. */
+function searchOf(search: BazaSearch): string {
+  const { asOf: _moment, ...rest } = filtersOf(search);
+  return bazaHref(rest);
+}
+
+/**
+ * Whether only the page changed: the same filters and chart on another page. The moment is not
+ * compared: later pages carry it in their cursor, the first page in the URL or not at all.
+ */
+export const turnsPage = (from: BazaSearch, to: BazaSearch): boolean =>
+  !samePage(from, to) && searchOf(from) === searchOf(to);
 
 /** The grid's filter row as the search sets it: odds by column, kickoff as a date range. */
 export function gridFiltersOf(search: BazaSearch): DataGridFilterValues {
@@ -223,10 +267,10 @@ const FILTER_ROW_KEYS = ["from", "to", ...matchGridColumns] as const;
  * team or side, or another page. Typing in the filter row is not one, though it starts again
  * from the first page: the field typed in must stay in sight.
  */
-export function opensNewView(before: BazaSearch, after: BazaSearch): boolean {
-  if (VIEW_FILTERS.some((key) => before[key] !== after[key])) return true;
-  const sameFilterRow = FILTER_ROW_KEYS.every((key) => before[key] === after[key]);
-  return before.cursor !== after.cursor && sameFilterRow;
+export function opensNewView(from: BazaSearch, to: BazaSearch): boolean {
+  if (VIEW_FILTERS.some((key) => from[key] !== to[key])) return true;
+  const sameFilterRow = FILTER_ROW_KEYS.every((key) => from[key] === to[key]);
+  return !samePage(from, to) && sameFilterRow;
 }
 
 /** The search with its other filters changed (undefined drops one), from the first page. */
