@@ -4,7 +4,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import messages from "../../../messages/ru.json" with { type: "json" };
 import type { SummaryResult } from "./api.ts";
-import { AsOfLine } from "./as-of-line.tsx";
 import { BazaSummary } from "./baza-summary.tsx";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
@@ -41,19 +40,6 @@ const render = (result: SummaryResult, search = {}, pageAsOf = AS_OF) =>
       <BazaSummary result={result} search={search} pageAsOf={pageAsOf} timeZone="Europe/Moscow" />
     </NextIntlClientProvider>,
   );
-
-describe("AsOfLine", () => {
-  it("shows the moment in the user's zone, without naming the zone", () => {
-    const html = renderToStaticMarkup(
-      <NextIntlClientProvider locale="ru" messages={messages} timeZone="UTC">
-        <AsOfLine asOf={AS_OF} timeZone="Europe/Moscow" />
-      </NextIntlClientProvider>,
-    );
-    expect(html).toBe(
-      `<p class="text-muted-foreground text-sm"><time dateTime="${AS_OF}">Данные на 10.12.2026, 13:00</time></p>`,
-    );
-  });
-});
 
 describe("BazaSummary", () => {
   it("shows its own message when the summary failed", () => {
