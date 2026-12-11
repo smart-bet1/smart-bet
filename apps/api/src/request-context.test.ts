@@ -24,6 +24,7 @@ function setup() {
     feedback: noAccess,
     matchGrid: noAccess,
     dataHealth: noAccess,
+    betaOverview: noAccess,
     savedFilters: noAccess,
   });
   return { app, records: api.records };

@@ -170,6 +170,7 @@ describe("route policies", () => {
     ["GET", "/api/admin/feedback/:id", "feedback.read"],
     ["POST", "/api/admin/feedback/:id/status", "feedback.manage"],
     ["GET", "/api/admin/data-health", "data.health"],
+    ["GET", "/api/admin/beta-overview", "admin.access"],
     ["GET", "/api/matches", "data.read"],
     ["GET", "/api/matches/summary", "data.read"],
     ["POST", "/api/saved-filters", "data.read"],

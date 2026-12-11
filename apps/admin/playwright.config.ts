@@ -65,6 +65,7 @@ export default defineConfig({
         // Every test signs in, and admin reports one local client for all of them.
         AUTH_RATE_LIMIT_SIGN_IN_MAX: "1000",
         FLAG_ACCOUNTS: "true",
+        FLAG_BETA_OVERVIEW: "true",
         // Any imported data is older than a second, so the stale warning always shows.
         DATA_STALE_AFTER_SECONDS: "1",
       },

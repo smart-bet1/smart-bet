@@ -52,6 +52,7 @@ const ipNamespaces = {
   matches: "172.22.",
   dataHealth: "172.23.",
   savedFilters: "172.24.",
+  betaOverview: "172.25.",
 };
 
 type Call = {
@@ -140,6 +141,7 @@ export async function createAccessFixtures(
 type Options = {
   databaseUrl: string;
   accounts?: boolean;
+  betaOverviewOn?: boolean;
   matchGridOn?: boolean;
   /** The jobs the data health report shows; every data job the core exports by default. */
   dataJobs?: JobDefinition<object>[];
@@ -160,6 +162,7 @@ export const SAVED_FILTER_LIMIT = 3;
 export function createTestApp({
   databaseUrl,
   accounts = true,
+  betaOverviewOn,
   matchGridOn = true,
   dataJobs = dataJobsIn(core),
   savedFiltersOn = true,
@@ -169,6 +172,7 @@ export function createTestApp({
   const db = createDb(databaseUrl);
   const flags = createFlags(flagList, {
     accounts,
+    ...(betaOverviewOn === undefined ? {} : { betaOverview: betaOverviewOn }),
     matchGrid: matchGridOn,
     savedFilters: savedFiltersOn,
   });
@@ -211,6 +215,17 @@ export function createTestApp({
     staleAfterSeconds: STALE_AFTER_SECONDS,
     now,
   });
+  const betaOverview = core.createBetaOverview({
+    flags,
+    log,
+    now,
+    requirePermission: access.requirePermission,
+    sources: {
+      ...access.betaCounts,
+      newFeedback: feedback.countNew,
+      freshness: dataHealth.readFreshness,
+    },
+  });
   const savedFilters = core.createSavedFilters({
     db,
     flags,
@@ -220,7 +235,15 @@ export function createTestApp({
     savedFilterLimit: SAVED_FILTER_LIMIT,
   });
   const isReady = createReadinessProbe(async () => db.$queryRaw`SELECT 1`);
-  const modules = { access, entitlements, feedback, matchGrid, dataHealth, savedFilters };
+  const modules = {
+    access,
+    entitlements,
+    feedback,
+    matchGrid,
+    dataHealth,
+    betaOverview,
+    savedFilters,
+  };
   const app = createApp({ flags, adminOrigin: ADMIN_ORIGIN, log, isReady, ...modules });
   return { app, db, access, entitlements, matchGrid, mails, modules };
 }

@@ -6,7 +6,10 @@ import type { Permission } from "../access/index.ts";
 import { changeFeedbackStatus, getFeedback, listFeedback } from "./application/inbox.ts";
 import { submitFeedback } from "./application/submit-feedback.ts";
 import { createFeedbackRoutes } from "./http/routes.ts";
-import { createPrismaFeedbackStore } from "./infrastructure/prisma-feedback-store.ts";
+import {
+  countNewFeedback,
+  createPrismaFeedbackStore,
+} from "./infrastructure/prisma-feedback-store.ts";
 
 // Feedback module: beta testers' reports with the context to rebuild their view, and the admin
 // inbox that reads them and tracks their status.
@@ -34,7 +37,7 @@ export function createFeedback({ db, flags, webOrigin, requirePermission }: Feed
     get: (id) => getFeedback(inbox, id),
     changeStatus: (input) => changeFeedbackStatus(inbox, input),
   });
-  return { routes, adminGates };
+  return { routes, adminGates, countNew: () => countNewFeedback(db) };
 }
 
 export type Feedback = ReturnType<typeof createFeedback>;
