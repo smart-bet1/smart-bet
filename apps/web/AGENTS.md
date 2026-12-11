@@ -78,9 +78,11 @@ web and admin share) govern it. The Next.js, next-intl and Playwright rules belo
 7. Add the strings to `messages/ru.json` under the page's namespace, and format numbers and dates
    with the formatters in `src/i18n/format.ts`. Show a rate with web's `Rate`
    (`src/components/rate.tsx`), which adds its sample size, and nothing that flags or mutes a
-   small sample. The screen shows the `asOf` its rates were computed for once, as one
-   "Данные на …" line, not on each rate (ADR-003 section 10). Show times in the user's zone
-   without naming the zone.
+   small sample. When every rate on a screen was computed for one `asOf` (fetch them with the
+   page's `asOf`), the screen shows it once, as one "Данные на …" line, not on each rate; a rate
+   computed for another moment shows its own `asOf` (ADR-003 section 10). Show times in the
+   browser's zone (`requestTimeZone()`, UTC until the browser has reported it) without naming
+   the zone.
 8. Test: `view.ts` and `api.ts` with unit tests; a critical user path with one Playwright spec in
    `e2e/`.
 

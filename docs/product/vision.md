@@ -25,7 +25,8 @@ through courses. See the [Bet Baza profile](competitor-landscape.md#weaknesses-w
 
 1. **Understandable in minutes:** guided UI, inline hints and plain-language explanations replace
    the video course.
-2. **Honest numbers:** every rate comes with its sample size; overfitting is flagged.
+2. **Honest numbers:** every rate comes with its sample size; overfitting (the gap between in-sample
+   and out-of-sample results) is flagged.
 3. **Method as features:** odds "twins", odds corridors and trends computed automatically,
    with adjustable tolerances.
 4. **Backtest before you bet:** visual strategy builder with ROI, hit rate, drawdown and equity
@@ -54,9 +55,8 @@ These are binding for product and code; `AGENTS.md` repeats them for agents.
 
 - **No look-ahead.** A backtest or filter uses only data available at the moment of the bet.
 - **Show the math.** Every number can be traced to the matches behind it.
-- **Sample size on every number.** Every rate shows its sample size, and the user judges whether
-  it is enough. No rate is flagged, muted or hidden because its sample is small (product owner
-  decision, 2026-12-11).
+- **Sample size on every rate.** Every rate shows its sample size, and the user judges whether it
+  is enough. No rate is flagged, muted or hidden because its sample is small.
 - **AI never promises outcomes** and never states a statistic it did not get from a query.
 - **Responsible gambling:** no "get rich" framing; staking and loss-limit guidance built in;
   age gating; links to help resources.

@@ -71,8 +71,8 @@ flowchart LR
   matching settled fixture, with no cap, in one statement, with the same visibility and choice
   rule as a page. Per odds column it gives flat-stake profit in stake units
   ([GLOSSARY.md](../GLOSSARY.md), "Profit"), the number of bets (a fixture without a price for the
-  column is no bet) and the equity curve, oldest kickoff first. It still returns whether those
-  bets, voids included, are below `SMALL_SAMPLE_THRESHOLD`, which no screen shows
+  column is no bet) and the equity curve, oldest kickoff first. It also returns whether those
+  bets, voids included, are below `SMALL_SAMPLE_THRESHOLD`; no screen shows it
   ([GLOSSARY.md](../GLOSSARY.md), "Small sample"). The arithmetic is one
   function in `packages/analytics`. Cost grows linearly with the matching fixtures: about 320 ms
   and 0.9 MB for 3 500 of them. A cap, aggregation in SQL or a downsampled curve is a later

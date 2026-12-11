@@ -128,7 +128,7 @@ The answers land in different phases; timing is in [vision.md](vision.md), "Scop
 |---|---|
 | No trial; access sold by personal message | Self-serve sign-up, a free tier and a demo on sample data |
 | Needs video courses to read the grids | Guided UI, inline hints, AI explanations |
-| Profitability judged on 4–8 matches; "sample size doesn't matter" | Sample size on every number |
+| Profitability judged on 4–8 matches; "sample size doesn't matter" | Sample size on every rate |
 | "Corridor price" sold as predictive without evidence | Equity curves shown as history, with no reversal claims |
 | No real backtest; no bet-time data | Backtests that use only data available at bet time |
 | One undisclosed odds set, no timestamps or history | Timestamped odds snapshots, opening-to-closing movement |
