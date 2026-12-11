@@ -25,8 +25,7 @@ through courses. See the [Bet Baza profile](competitor-landscape.md#weaknesses-w
 
 1. **Understandable in minutes:** guided UI, inline hints and plain-language explanations replace
    the video course.
-2. **Honest numbers:** every rate comes with its sample size; overfitting (the gap between in-sample
-   and out-of-sample results) is flagged.
+2. **Honest numbers:** every rate comes with its sample size; overfitting is flagged.
 3. **Method as features:** odds "twins", odds corridors and trends computed automatically,
    with adjustable tolerances.
 4. **Backtest before you bet:** visual strategy builder with ROI, hit rate, drawdown and equity

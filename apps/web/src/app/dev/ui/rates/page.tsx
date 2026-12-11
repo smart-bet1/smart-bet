@@ -20,7 +20,7 @@ type CaseKey =
   | "negative"
   | "large"
   | "roi"
-  | "roiSmall"
+  | "roiNegative"
   | "hitRate"
   | "matches"
   | "matchesEmpty";
@@ -34,7 +34,7 @@ const CASES: [CaseKey, RateProps][] = [
   ["negative", { ...units, profitUnits: "-7.255", sampleSize: 142 }],
   ["large", { ...units, profitUnits: "1234.5", sampleSize: 4821 }],
   ["roi", { kind: "roi", roiFraction: "0.0412", sample: "bets", sampleSize: 1234 }],
-  ["roiSmall", { kind: "roi", roiFraction: "-0.025", sample: "bets", sampleSize: 21 }],
+  ["roiNegative", { kind: "roi", roiFraction: "-0.025", sample: "bets", sampleSize: 21 }],
   ["hitRate", { kind: "rate", rateFraction: "0.45", sample: "bets", sampleSize: 1234 }],
   ["matches", { kind: "matches", sampleSize: 142 }],
   ["matchesEmpty", { kind: "matches", sampleSize: 0 }],
@@ -52,7 +52,7 @@ const OUTCOMES: DemoOutcome[] = [
   { id: "under2_5", flatProfit: "-2.31", bets: 138 },
 ];
 
-const SMALL_OUTCOMES: DemoOutcome[] = [
+const FEW_OUTCOMES: DemoOutcome[] = [
   { id: "home", flatProfit: "3.2", bets: 12 },
   { id: "draw", flatProfit: "-1.5", bets: 12 },
   { id: "away", flatProfit: "-4.7", bets: 12 },
@@ -81,7 +81,7 @@ async function ThemePanel({ theme, title }: { theme: "light" | "dark"; title: st
 
       <h3 className="font-medium">{t("corridor")}</h3>
       <CorridorSummary matchesCount={142} outcomes={titled(OUTCOMES)} />
-      <CorridorSummary matchesCount={12} outcomes={titled(SMALL_OUTCOMES)} />
+      <CorridorSummary matchesCount={12} outcomes={titled(FEW_OUTCOMES)} />
 
       <h3 className="font-medium">{t("history")}</h3>
       <HistoryNote />

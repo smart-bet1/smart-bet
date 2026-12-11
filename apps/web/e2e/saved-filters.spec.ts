@@ -79,11 +79,9 @@ test("a filter saved in База is listed with its conditions and opens on the 
   // The days are the browser's: the filter keeps them as instants of Moscow's midnights.
   const direct = `/baza?championshipId=${championship.id}&from=2025-03-02&to=2025-03-08&home=2,1`;
   await page.goto(direct);
-  // The first render is in UTC; the page then refreshes itself in the zone its cookie names.
+  // The zone cookie is already set, so the first render is in Moscow.
   await expect(
-    grid(page).getByRole("columnheader", {
-      name: ru.Baza.columns.kickoff.replace("{timeZone}", ZONE),
-    }),
+    grid(page).getByRole("columnheader", { name: ru.Baza.columns.kickoff, exact: true }),
   ).toBeVisible();
   const expected = await shownRows(page);
   expect(expected.length).toBeGreaterThan(0);
