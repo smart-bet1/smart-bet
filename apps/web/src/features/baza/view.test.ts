@@ -25,6 +25,7 @@ import {
   withGridFilters,
   withNamesOf,
   withOddsPicked,
+  withoutTrailingZeros,
   withUnreadableOdds,
 } from "./view.ts";
 
@@ -238,7 +239,7 @@ describe("a click on an odds cell", () => {
       side: "home",
       from: "2025-03-01",
       to: "2025-03-31",
-      away: "1.8500",
+      away: "1.85",
       chart: "draw",
     });
   });
@@ -252,7 +253,7 @@ describe("a click on an odds cell", () => {
       to: "2025-03-31",
       home: "2,1",
       draw: "3.4",
-      away: "1.8500",
+      away: "1.85",
       chart: "draw",
     });
   });
@@ -263,9 +264,9 @@ describe("a click on an odds cell", () => {
     expect(pick("home", "2.1005", false)).not.toHaveProperty("draw");
   });
 
-  it("keeps the price as the API gave it, digit for digit", () => {
+  it("keeps every significant digit of the price and drops its trailing zeros", () => {
     expect(withOddsPicked({}, "home", "12.3456", false)).toEqual({ home: "12.3456" });
-    expect(bazaHref(pick("home", "2.1000", false))).toContain("home=2.1000");
+    expect(bazaHref(pick("home", "2.1000", false))).toMatch(/[?&]home=2\.1(?:&|$)/);
   });
 
   it("leaves a price the API would refuse in the row, unsent, like typed odds", () => {
@@ -278,6 +279,20 @@ describe("a click on an odds cell", () => {
     expect(appliedFilterChange(search, pick("away", "1.8500", false), "UTC")).toMatchObject({
       away: "1.85",
     });
+  });
+});
+
+describe("withoutTrailingZeros", () => {
+  it.each([
+    ["2.1000", "2.1"],
+    ["2.0000", "2"],
+    ["1.8500", "1.85"],
+    ["10.0500", "10.05"],
+    ["10.0000", "10"],
+    ["100", "100"],
+    ["2.1005", "2.1005"],
+  ])("%s → %s", (price, expected) => {
+    expect(withoutTrailingZeros(price)).toBe(expected);
   });
 });
 

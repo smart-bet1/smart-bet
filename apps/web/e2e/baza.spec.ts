@@ -6,7 +6,12 @@ import {
   matchGridCursor,
   type SavedFilterPage,
 } from "@smart-bet/contracts";
-import { apiQueryOf, bazaSearchFrom, summaryQueryOf } from "../src/features/baza/view.ts";
+import {
+  apiQueryOf,
+  bazaSearchFrom,
+  summaryQueryOf,
+  withoutTrailingZeros,
+} from "../src/features/baza/view.ts";
 import { formatDateTime } from "../src/i18n/format.ts";
 import { bazaSeed, E2E_API_PORT } from "./baza-data.ts";
 import { ru } from "./support.ts";
@@ -220,10 +225,10 @@ test("a click on odds filters by them; Shift keeps the other odds filters", asyn
   // A click before hydration does nothing; it is repeated until the URL follows.
   await expect(async () => {
     await home.button.click();
-    await expect(page).toHaveURL(oddsInUrl("home", "2.1000"), { timeout: 3_000 });
+    await expect(page).toHaveURL(oddsInUrl("home", "2.1"), { timeout: 3_000 });
   }).toPass({ intervals: [1_000, 2_000], timeout: 20_000 });
   await expect(page).toHaveURL(new RegExp(`[?&]championshipId=${championship.id}(?:&|$)`));
-  await expect(field("home")).toHaveValue("2.1000");
+  await expect(field("home")).toHaveValue("2.1");
   await expect(rows).toHaveCount(5);
   await showsApiRows();
   // The summary above the grid follows the same filters.
@@ -231,28 +236,28 @@ test("a click on odds filters by them; Shift keeps the other odds filters", asyn
 
   // Shift+click adds the draw price of a shown row; the home filter stays.
   const draw = oddsCell(rows.first(), "draw");
-  const drawPrice = await draw.price();
+  const drawPrice = withoutTrailingZeros(await draw.price());
   await draw.button.click({ modifiers: ["Shift"] });
   await expect(page).toHaveURL(oddsInUrl("draw", drawPrice));
-  await expect(page).toHaveURL(oddsInUrl("home", "2.1000"));
-  await expect(field("home")).toHaveValue("2.1000");
+  await expect(page).toHaveURL(oddsInUrl("home", "2.1"));
+  await expect(field("home")).toHaveValue("2.1");
   await expect(field("draw")).toHaveValue(drawPrice);
   await showsApiRows();
 
   // Shift+Enter from the keyboard does the same.
   const away = oddsCell(rows.first(), "away");
-  const awayPrice = await away.price();
+  const awayPrice = withoutTrailingZeros(await away.price());
   await away.button.focus();
   await page.keyboard.press("Shift+Enter");
   await expect(page).toHaveURL(oddsInUrl("away", awayPrice));
-  await expect(field("home")).toHaveValue("2.1000");
+  await expect(field("home")).toHaveValue("2.1");
   await expect(field("draw")).toHaveValue(drawPrice);
   await expect(field("away")).toHaveValue(awayPrice);
   await showsApiRows();
 
   // A plain click keeps only its own odds; the championship stays.
   const over = oddsCell(rows.first(), "over2_5");
-  const overPrice = await over.price();
+  const overPrice = withoutTrailingZeros(await over.price());
   await over.button.click();
   await expect(page).toHaveURL(
     new RegExp(`/baza\\?championshipId=${championship.id}&over2_5=${escapeRegExp(overPrice)}$`),

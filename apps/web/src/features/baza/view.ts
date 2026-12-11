@@ -232,7 +232,7 @@ function oddsToSend(search: BazaSearch, grid: DataGridFilterValues): BazaSearch 
 const readableOdds = (value: string): boolean => isOddsFilterValue(value.trim().replace(",", "."));
 
 /**
- * The filter row after a click on an odds cell: the cell's price, as the API gave it, in its
+ * The filter row after a click on an odds cell: the cell's price, without trailing zeros, in its
  * column's filter. A plain click clears the other odds filters; with Shift they stay. The date
  * filter stays either way. The row is then sent like typed odds.
  */
@@ -244,8 +244,14 @@ export function withOddsPicked(
 ): DataGridFilterValues {
   const next: Record<string, DataGridFilterValues[string]> = { ...grid };
   if (!keepOtherOdds) for (const other of matchGridColumns) delete next[other];
-  next[column] = price;
+  next[column] = withoutTrailingZeros(price);
   return next;
+}
+
+/** `2.1000` → `2.1`, `2.0000` → `2`: as a string, so no digit is lost to floating point. */
+export function withoutTrailingZeros(price: string): string {
+  if (!price.includes(".")) return price;
+  return price.replace(/0+$/, "").replace(/\.$/, "");
 }
 
 /** The odds columns of the filter row whose typed value the API would refuse. */
