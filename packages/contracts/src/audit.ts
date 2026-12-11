@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { createdAtCursorSchema } from "./cursor.ts";
+import { formatKeysetCursor, pageOf, pageQuery } from "./pagination.ts";
 
 // The admin audit log (ADR-003, "Users, Access and Billing": the audit table is readable in the
 // admin area). Shared with apps/admin, which shows it read-only.
@@ -28,23 +30,16 @@ export const auditValuesSchema = z.record(
 export type AuditValues = z.infer<typeof auditValuesSchema>;
 
 /** `<at ISO instant>_<record id>` of the last record of a page: the next page starts after it. */
-export const auditCursorSchema = z
-  .string()
-  .regex(
-    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z_[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/,
-    "expected a cursor",
-  )
-  .transform((cursor) => {
-    const split = cursor.indexOf("_");
-    return { at: new Date(cursor.slice(0, split)), id: cursor.slice(split + 1) };
-  })
-  .refine(({ at }) => !Number.isNaN(at.getTime()), "expected a cursor");
+export const auditCursorSchema = createdAtCursorSchema.transform(({ createdAt, id }) => ({
+  at: createdAt,
+  id,
+}));
 
 export const auditCursor = (record: { at: string; id: string }): string =>
-  `${record.at}_${record.id}`;
+  formatKeysetCursor(record.at, record.id);
 
-const AUDIT_PAGE_MAX = 100;
-export const AUDIT_PAGE_DEFAULT = 50;
+const auditPaging = pageQuery({ cursor: auditCursorSchema, max: 100, default: 50 });
+export const AUDIT_PAGE_DEFAULT = auditPaging.defaultLimit;
 
 /** An email address or an ID, as typed into a filter. */
 const party = z.string().trim().min(1).max(320);
@@ -54,10 +49,8 @@ const party = z.string().trim().min(1).max(320);
  * account's email (any case) or an exact ID, and a target email also finds the invites sent to
  * it; `from` and `to` are UTC days, both inclusive.
  */
-export const auditQuerySchema = z
-  .object({
-    cursor: auditCursorSchema.optional(),
-    limit: z.coerce.number().int().min(1).max(AUDIT_PAGE_MAX).optional(),
+export const auditQuerySchema = auditPaging.schema
+  .extend({
     action: z.enum(auditActions).optional(),
     actor: party.optional(),
     target: party.optional(),
@@ -83,8 +76,5 @@ export const auditRecordSchema = z.object({
 export type AuditRecord = z.infer<typeof auditRecordSchema>;
 
 /** Response of GET /api/admin/audit: newest first; nextCursor is null on the last page. */
-export const auditPageSchema = z.object({
-  records: z.array(auditRecordSchema),
-  nextCursor: z.string().nullable(),
-});
+export const auditPageSchema = pageOf({ records: z.array(auditRecordSchema) });
 export type AuditPage = z.infer<typeof auditPageSchema>;

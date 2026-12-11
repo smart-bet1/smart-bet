@@ -1,3 +1,4 @@
+import { takePage } from "../../../platform/pagination/index.ts";
 import { normalizeEmail } from "../domain/invite.ts";
 import type { AuditCursor, AuditListing, AuditLog, AuditParty } from "./ports.ts";
 
@@ -40,5 +41,6 @@ export async function listAudit(
     cursor: page.cursor,
     limit: page.limit + 1,
   });
-  return { records: rows.slice(0, page.limit), more: rows.length > page.limit };
+  const { items: records, more } = takePage(rows, page.limit);
+  return { records, more };
 }
