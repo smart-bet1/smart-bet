@@ -1,6 +1,6 @@
 ---
 name: analytics-reviewer
-description: Read-only review of statistics, backtesting, odds and strategy-filter code for correctness and data honesty — look-ahead bias, wrong ROI/hit-rate math, odds-format and margin mistakes, void/half-win handling, timezone and kickoff-time errors, and small-sample presentation. Use on any change under the analytics engine, data ingestion or AI features that quote statistics. It reports findings and never edits.
+description: Read-only review of statistics, backtesting, odds and strategy-filter code for correctness and data honesty — look-ahead bias, wrong ROI/hit-rate math, odds-format and margin mistakes, void/half-win handling, timezone and kickoff-time errors, and sample-size presentation. Use on any change under the analytics engine, data ingestion or AI features that quote statistics. It reports findings and never edits.
 tools: Read, Glob, Grep, Bash
 ---
 
@@ -28,8 +28,8 @@ binding ADR about statistics or data (`docs/adr/TEMPLATE.md`, "Status and lifecy
 - **Odds handling:** decimal/fractional/American conversion, implied probability, bookmaker
   margin removal, opening vs closing vs live odds, line moves with timestamps.
 - **Time:** kickoff and odds timestamps in UTC; no local-time grouping errors; stale feeds.
-- **Presentation:** sample size shown with every rate; small samples flagged; no "guaranteed"
-  language in AI or UI copy.
+- **Presentation:** sample size shown with every rate; no rate flagged, muted or hidden for a
+  small sample; no "guaranteed" language in AI or UI copy.
 - **Tests:** each formula has a test with a hand-computed fixture.
 
 ## Output

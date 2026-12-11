@@ -17,32 +17,18 @@ export type CorridorOutcomeResult = {
 export type CorridorSummaryProps = {
   matchesCount: number;
   outcomes: readonly CorridorOutcomeResult[];
-  smallSampleThreshold: number;
-  /** ISO 8601 instant with an offset. */
-  asOf: string;
-  /** IANA zone the user sees. */
-  timeZone: string;
   className?: string | undefined;
 };
 
 /** Corridor summary cards: the matches count, then flat profit per outcome. */
-export function CorridorSummary({
-  matchesCount,
-  outcomes,
-  smallSampleThreshold,
-  asOf,
-  timeZone,
-  className,
-}: CorridorSummaryProps) {
+export function CorridorSummary({ matchesCount, outcomes, className }: CorridorSummaryProps) {
   const t = useTranslations("CorridorSummary");
   const toView = useRateView();
-  const common = { smallSampleThreshold, asOf, timeZone };
   const outcomeCards = outcomes.map(
     (result): RateCard => ({
       id: result.id,
       title: result.title,
       rate: toView({
-        ...common,
         kind: "units",
         profitUnits: result.flatProfit,
         sample: "bets",
@@ -53,7 +39,7 @@ export function CorridorSummary({
   const matchesCard: RateCard = {
     id: "matches",
     title: t("matches"),
-    rate: toView({ ...common, kind: "matches", sampleSize: matchesCount }),
+    rate: toView({ kind: "matches", sampleSize: matchesCount }),
   };
   return (
     <RateCardGrid label={t("label")} cards={[matchesCard, ...outcomeCards]} className={className} />

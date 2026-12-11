@@ -25,11 +25,6 @@ export function BazaSummary({
   if (!result.ok)
     return <FormMessage tone="error">{t(`summary.errors.${result.error}`)}</FormMessage>;
   const { summary } = result;
-  const common = {
-    smallSampleThreshold: summary.smallSampleThreshold,
-    asOf: summary.asOf,
-    timeZone,
-  };
   const cards = summaryCardsOf(summary);
   const outcome = chartOutcomeOf(search);
   const chosen = cards.find((card) => card.column === outcome);
@@ -38,7 +33,6 @@ export function BazaSummary({
   return (
     <div className="flex flex-col gap-4">
       <CorridorSummary
-        {...common}
         matchesCount={summary.matchCount}
         outcomes={cards.map((card) => ({
           id: card.column,
@@ -57,7 +51,6 @@ export function BazaSummary({
             <h2 className="font-medium">{t("summary.chartTitle", { outcome: outcomeName })}</h2>
             {chosen && (
               <Rate
-                {...common}
                 kind="units"
                 profitUnits={chosen.profit}
                 sample="bets"

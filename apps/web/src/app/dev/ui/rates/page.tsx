@@ -13,15 +13,9 @@ import { webConfig } from "../../../../config.ts";
 
 // Development-only showcase of Rate, CorridorSummary and HistoryNote in both themes.
 
-// Demo values, labelled as such on the page. In the product the threshold comes from the
-// server's SMALL_SAMPLE_THRESHOLD and the time zone from the user.
-const DEMO_THRESHOLD = 30;
-const DEMO_TIME_ZONE = "Europe/Moscow";
-const DEMO_AS_OF = "2026-12-07T12:30:00Z";
-
 type CaseKey =
-  | "belowThreshold"
-  | "atThreshold"
+  | "positive"
+  | "single"
   | "empty"
   | "negative"
   | "large"
@@ -31,25 +25,19 @@ type CaseKey =
   | "matches"
   | "matchesEmpty";
 
-const common = {
-  smallSampleThreshold: DEMO_THRESHOLD,
-  asOf: DEMO_AS_OF,
-  timeZone: DEMO_TIME_ZONE,
-};
-
-const units = { ...common, kind: "units", sample: "matches" } as const;
+const units = { kind: "units", sample: "matches" } as const;
 
 const CASES: [CaseKey, RateProps][] = [
-  ["belowThreshold", { ...units, profitUnits: "12.4", sampleSize: DEMO_THRESHOLD - 1 }],
-  ["atThreshold", { ...units, profitUnits: "12.4", sampleSize: DEMO_THRESHOLD }],
+  ["positive", { ...units, profitUnits: "12.4", sampleSize: 30 }],
+  ["single", { ...units, profitUnits: "0.85", sampleSize: 1 }],
   ["empty", { ...units, profitUnits: null, sampleSize: 0 }],
   ["negative", { ...units, profitUnits: "-7.255", sampleSize: 142 }],
   ["large", { ...units, profitUnits: "1234.5", sampleSize: 4821 }],
-  ["roi", { ...common, kind: "roi", roiFraction: "0.0412", sample: "bets", sampleSize: 1234 }],
-  ["roiSmall", { ...common, kind: "roi", roiFraction: "-0.025", sample: "bets", sampleSize: 21 }],
-  ["hitRate", { ...common, kind: "rate", rateFraction: "0.45", sample: "bets", sampleSize: 1234 }],
-  ["matches", { ...common, kind: "matches", sampleSize: 142 }],
-  ["matchesEmpty", { ...common, kind: "matches", sampleSize: 0 }],
+  ["roi", { kind: "roi", roiFraction: "0.0412", sample: "bets", sampleSize: 1234 }],
+  ["roiSmall", { kind: "roi", roiFraction: "-0.025", sample: "bets", sampleSize: 21 }],
+  ["hitRate", { kind: "rate", rateFraction: "0.45", sample: "bets", sampleSize: 1234 }],
+  ["matches", { kind: "matches", sampleSize: 142 }],
+  ["matchesEmpty", { kind: "matches", sampleSize: 0 }],
 ];
 
 type DemoOutcome = Omit<CorridorOutcomeResult, "title"> & {
@@ -92,8 +80,8 @@ async function ThemePanel({ theme, title }: { theme: "light" | "dark"; title: st
       </div>
 
       <h3 className="font-medium">{t("corridor")}</h3>
-      <CorridorSummary matchesCount={142} outcomes={titled(OUTCOMES)} {...common} />
-      <CorridorSummary matchesCount={12} outcomes={titled(SMALL_OUTCOMES)} {...common} />
+      <CorridorSummary matchesCount={142} outcomes={titled(OUTCOMES)} />
+      <CorridorSummary matchesCount={12} outcomes={titled(SMALL_OUTCOMES)} />
 
       <h3 className="font-medium">{t("history")}</h3>
       <HistoryNote />
@@ -116,10 +104,6 @@ export default async function DevUiRatesPage() {
             {t("back")}
           </Link>
           <h1 className="font-semibold text-2xl">{t("title")}</h1>
-          <p className="text-muted-foreground text-sm">
-            {t("demoThreshold", { threshold: DEMO_THRESHOLD })}{" "}
-            {t("demoTimeZone", { timeZone: DEMO_TIME_ZONE })}
-          </p>
         </div>
         <ThemeToggle
           label={tUi("themeLabel")}

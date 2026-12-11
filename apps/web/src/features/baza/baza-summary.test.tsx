@@ -82,7 +82,8 @@ describe("BazaSummary", () => {
     expect(html).toContain(messages.Baza.summary.chartTitle.replace("{outcome}", "X"));
     expect(html).toContain('data-slot="chart"');
     expect(html).not.toContain(messages.Baza.summary.noBets);
-    // asOf 10:00 UTC, shown in the page's zone.
-    expect(html).toContain("10.12.2026, 13:00");
+    // The data moment is the page's one "Данные на" line; cards and the chart do not repeat it.
+    expect(html).not.toContain("10.12.2026");
+    expect(html).not.toContain("GMT");
   });
 });

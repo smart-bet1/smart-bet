@@ -10,8 +10,6 @@ export const badgeVariants = cva(
         default: "border-transparent bg-primary text-primary-foreground",
         secondary: "border-transparent bg-secondary text-secondary-foreground",
         outline: "border-border-strong text-foreground",
-        // Small samples are flagged, not hidden: this is the flag.
-        warning: "border-transparent bg-warning text-warning-foreground",
       },
     },
     defaultVariants: { variant: "default" },
