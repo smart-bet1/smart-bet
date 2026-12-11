@@ -37,12 +37,12 @@ describe("the grid's pending send", () => {
     expect(pending.urlChanged("/baza?home=2.1")).toBe(true);
   });
 
-  it("drops waiting typing when another URL arrives, e.g. a mode link or the markets picker", () => {
+  it("drops waiting typing when another URL arrives, e.g. back or forward", () => {
     const pending = createPendingSend(500);
     const send = vi.fn();
     pending.sent("/baza?home=2.1");
     pending.typed(send);
-    expect(pending.urlChanged("/baza?mode=twins&home=2.1")).toBe(true);
+    expect(pending.urlChanged("/baza?home=2.1&draw=3.4")).toBe(true);
     vi.advanceTimersByTime(1_000);
     expect(send).not.toHaveBeenCalled();
     // The grid's old send is forgotten: its URL coming back later is another URL too.
