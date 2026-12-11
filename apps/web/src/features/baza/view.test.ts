@@ -20,6 +20,7 @@ import {
   withFilters,
   withGridFilters,
   withNamesOf,
+  withUnreadableOdds,
 } from "./view.ts";
 
 const TEAM = "0b9a7f3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
@@ -139,6 +140,13 @@ describe("the grid's filter row", () => {
     expect(
       unreadableOddsOf({ home: "abc", draw: "1", away: " 2,1 ", over2_5: "", under2_5: "1.0001" }),
     ).toEqual({ home: "odds", draw: "odds" });
+  });
+
+  it("follows the URL but keeps the odds typed that were not sent", () => {
+    expect(withUnreadableOdds({ home: "3,4" }, { home: "3,4", draw: "abc", away: "2" })).toEqual({
+      home: "3,4",
+      draw: "abc",
+    });
   });
 
   it("round-trips through the URL", () => {

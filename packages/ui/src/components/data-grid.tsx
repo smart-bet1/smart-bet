@@ -615,7 +615,11 @@ function useHeaderFollowsPage(
     const scroll = scrollRef.current;
     const head = headRef.current;
     if (!enabled || scroll === null || head === null) return;
-    const place = () => {
+    const place = (event?: Event) => {
+      // Only the page or an element around the grid moves it; the grid's own sideways scroll
+      // and other scrolling elements do not, so they cost no layout.
+      const target = event?.target;
+      if (target instanceof Element && (target === scroll || !target.contains(scroll))) return;
       const shift = headerShift({
         areaTop: scroll.getBoundingClientRect().top + scroll.clientTop,
         areaHeight: scroll.clientHeight,
@@ -628,7 +632,7 @@ function useHeaderFollowsPage(
     const options = { capture: true, passive: true } as const;
     document.addEventListener("scroll", place, options);
     window.addEventListener("resize", place);
-    const observer = new ResizeObserver(place);
+    const observer = new ResizeObserver(() => place());
     observer.observe(scroll);
     return () => {
       document.removeEventListener("scroll", place, options);
@@ -684,9 +688,10 @@ const FilterRow = memo(function FilterRow<TRow>({
   onChange,
   labels,
 }: FilterRowProps<TRow>) {
+  const showing = columnsShowingErrors(columns, errors);
   return (
     <tr aria-rowindex={ariaRowIndex} onKeyDown={onFilterRowKeyDown}>
-      {columns.map((column, index) => (
+      {columns.map((column) => (
         <td
           key={column.id}
           className={cn(
@@ -700,9 +705,7 @@ const FilterRow = memo(function FilterRow<TRow>({
               filter={column.filter}
               value={values[column.id]}
               error={errors[column.id]}
-              // The same reason as the column before is said once, by the first of them: it
-              // spills over its neighbours and would cover the other.
-              errorShown={errors[column.id] !== errors[columns[index - 1]?.id ?? ""]}
+              errorShown={showing.has(column.id)}
               onChange={onChange}
               labels={labels}
             />
@@ -712,6 +715,25 @@ const FilterRow = memo(function FilterRow<TRow>({
     </tr>
   );
 }) as <TRow>(props: FilterRowProps<TRow>) => ReactNode;
+
+/**
+ * The columns that show their reason: the first one of each reason in the row. A shown reason
+ * spills over its neighbours, so the same one shown again nearby would cover it.
+ */
+function columnsShowingErrors(
+  columns: readonly { id: string }[],
+  errors: Readonly<Record<string, string>>,
+): ReadonlySet<string> {
+  const shown = new Set<string>();
+  const reasons = new Set<string>();
+  for (const { id } of columns) {
+    const reason = errors[id];
+    if (reason === undefined || reasons.has(reason)) continue;
+    reasons.add(reason);
+    shown.add(id);
+  }
+  return shown;
+}
 
 const CONTROL = cn(
   "w-full min-w-0 rounded-sm border border-input bg-background px-1 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive aria-invalid:ring-destructive",

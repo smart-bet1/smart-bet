@@ -214,12 +214,18 @@ test("an odds value the API would refuse is not sent: the last search stays on t
   );
   await expect(grid(page).locator('[data-slot="data-grid-filter-error"]')).toHaveCount(1);
 
-  await home.fill("");
+  // Another field's odds are sent; the unsent ones stay typed, with their reason.
+  await typeUntil(home, "3,4", () =>
+    expect(page).toHaveURL(/[?&]home=3%2C4(?:&|$)/, { timeout: 3_000 }),
+  );
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await expect(field).toHaveValue("abc");
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+  await expect(home).not.toHaveAttribute("aria-invalid", "true");
+
   await field.fill("");
   await expect(field).not.toHaveAttribute("aria-invalid", "true");
-  await expect(home).not.toHaveAttribute("aria-invalid", "true");
   await expect(hint).toHaveCount(0);
-  expect(page.url()).toBe(url);
 });
 
 test("a search with no rows still names its championship", async ({ page }) => {

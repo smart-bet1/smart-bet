@@ -158,6 +158,22 @@ export function unreadableOddsOf(grid: DataGridFilterValues): Record<string, "od
   return columns;
 }
 
+/**
+ * The filter row as the URL sets it, keeping the odds typed in `row` that the API would refuse:
+ * they were not sent, so the URL lacks them, and the field still says why.
+ */
+export function withUnreadableOdds(
+  fromUrl: DataGridFilterValues,
+  row: DataGridFilterValues,
+): DataGridFilterValues {
+  const kept: Record<string, DataGridFilterValues[string]> = { ...fromUrl };
+  for (const column of Object.keys(unreadableOddsOf(row))) {
+    const typed = row[column];
+    if (typed !== undefined) kept[column] = typed;
+  }
+  return kept;
+}
+
 const VIEW_FILTERS = ["championshipId", "teamId", "side"] as const;
 /** The keys the grid's filter row sets. */
 const FILTER_ROW_KEYS = ["from", "to", ...matchGridColumns] as const;
