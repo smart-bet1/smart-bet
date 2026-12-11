@@ -64,7 +64,9 @@ flowchart LR
   `packages/analytics`.
 - **Pages.** Rows come newest kickoff first, then by fixture ID, and pages continue from a cursor
   holding the first page's `asOf` and the last row's kickoff and ID (ADR-003, "API
-  Conventions"). Every page is read as of the same moment; records imported later with an earlier
+  Conventions"). A page also links back: `before`, holding its first row, reads the rows just
+  newer than it, so the previous page shows the same rows in the same order. Every page is read
+  as of the same moment; records imported later with an earlier
   `availableAt` ([ADR-011](../adr/011-odds-collector-ingestion.md)) can still appear. An `asOf`
   later than now is refused.
 - **Summary.** `GET /api/matches/summary` takes the same filters without a cursor and reads every

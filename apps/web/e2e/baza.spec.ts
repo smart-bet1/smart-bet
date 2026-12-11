@@ -551,3 +551,80 @@ test("an old twins link opens the corridor view with the odds it carries", async
   await expect.poll(() => shownSummary(page)).toEqual(await apiSummary(page));
   await expect(page.getByRole("button", { name: ru.Baza.save.submit })).toBeEnabled();
 });
+
+test("pages go forward, back and to the first one, each with its own rows, in the URL", async ({
+  page,
+}) => {
+  const { pagingChampionship: paging } = bazaSeed;
+  const PAGE_SIZE = 50;
+  // The kickoffs of a page as the grid shows them: one match a day, newest first.
+  const kickoffsOf = (index: number) =>
+    Array.from({ length: Math.min(PAGE_SIZE, paging.matches - index * PAGE_SIZE) }, (_, at) =>
+      formatDateTime(
+        new Date(
+          Date.parse(paging.firstKickoff) - (index * PAGE_SIZE + at) * 86_400_000,
+        ).toISOString(),
+        { locale: "ru", timeZone: ZONE },
+      ),
+    );
+  const shownKickoffs = () =>
+    grid(page)
+      .locator("tbody tr[data-row]")
+      .evaluateAll((rows) => rows.map((row) => row.querySelectorAll("td")[1]?.textContent ?? ""));
+  const pages = page.getByRole("navigation", { name: ru.Baza.pages.label });
+  const link = (name: string) => pages.getByRole("link", { name, exact: true });
+  const firstRow = grid(page).locator("tbody tr[data-row]").first();
+  /**
+   * The page shows the rows of page `index` (from 0) and its links; after a page turn, the
+   * grid's top row is in sight.
+   */
+  const shows = async (index: number, { turned = true } = {}) => {
+    await expect.poll(shownKickoffs).toEqual(kickoffsOf(index));
+    if (turned) await expect(firstRow).toBeInViewport();
+    const last = (index + 1) * PAGE_SIZE >= paging.matches;
+    await expect(link(ru.Baza.pages.next)).toHaveCount(last ? 0 : 1);
+    await expect(link(ru.Baza.pages.previous)).toHaveCount(index === 0 ? 0 : 1);
+    await expect(link(ru.Baza.pages.first)).toHaveCount(index === 0 ? 0 : 1);
+  };
+  /** Turns the page from the pager below the grid, as a reader at the last row would. */
+  const turn = async (name: string) => {
+    await link(name).scrollIntoViewIfNeeded();
+    await expect(firstRow).not.toBeInViewport();
+    const from = page.url();
+    await link(name).click();
+    await expect(page).not.toHaveURL(from);
+  };
+
+  // Shorter than the last page's 20 rows, so every pager sits out of sight of its top row.
+  await page.setViewportSize({ width: 1280, height: 400 });
+  await page.goto(`/baza?championshipId=${paging.id}`);
+  await waitForGrid(page);
+  await shows(0, { turned: false });
+  const asOf = await page.locator("time[datetime]").first().getAttribute("datetime");
+
+  await turn(ru.Baza.pages.next);
+  await shows(1);
+  await turn(ru.Baza.pages.next);
+  await shows(2);
+  const third = page.url();
+  await turn(ru.Baza.pages.previous);
+  await shows(1);
+  await expect(page).toHaveURL(/[?&]before=/);
+  // Every page of the search is read as of the first page's moment.
+  await expect(page.locator("time[datetime]").first()).toHaveAttribute("datetime", asOf ?? "");
+  const second = page.url();
+  await turn(ru.Baza.pages.first);
+  await shows(0);
+  await expect(page).toHaveURL(new RegExp(`/baza\\?championshipId=${paging.id}$`));
+
+  // The browser's Back returns to the page before, and a reload or shared link opens the same.
+  await page.goBack();
+  await expect(page).toHaveURL(second);
+  await shows(1);
+  await page.goBack();
+  await expect(page).toHaveURL(third);
+  await expect.poll(shownKickoffs).toEqual(kickoffsOf(2));
+  await page.goto(second);
+  await waitForGrid(page);
+  await shows(1, { turned: false });
+});

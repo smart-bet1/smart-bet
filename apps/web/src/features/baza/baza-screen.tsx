@@ -1,28 +1,51 @@
+import type { MatchGridPage } from "@smart-bet/contracts";
 import { FormMessage } from "@smart-bet/ui";
 import { buttonVariants } from "@smart-bet/ui/components/button";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { SearchResult } from "./api.ts";
 import { BazaGrid } from "./baza-grid.tsx";
-import { type BazaSearch, bazaHref, filtersOf, refusalsOf } from "./view.ts";
+import { type BazaSearch, bazaHref, filtersOf, isLaterPage, refusalsOf } from "./view.ts";
 
 const pageLink = buttonVariants({ variant: "outline", size: "sm" });
 const NO_COLUMN_ERRORS = {};
 
-/** Pages by the API's cursor: back to the first page, or on to the next one. */
-function Pager({ search, nextCursor }: { search: BazaSearch; nextCursor: string | null }) {
+/**
+ * Pages by the API's cursors: back to the first page, to the previous one, or on to the next.
+ * Each is a new history entry, so the browser's Back returns to the page before; the grid then
+ * brings its top row into view (BazaGrid).
+ */
+function Pager({ search, page }: { search: BazaSearch; page: MatchGridPage | null }) {
   const t = useTranslations("Baza");
-  if (search.cursor === undefined && nextCursor === null) return null;
+  const nextCursor = page?.nextCursor ?? null;
+  const prevCursor = page?.prevCursor ?? null;
+  // A link to a later page that shows nothing, or was refused, still leads back to the start.
+  const first =
+    isLaterPage(search) && (prevCursor !== null || page === null || page.rows.length === 0);
+  if (!first && prevCursor === null && nextCursor === null) return null;
   const filters = filtersOf(search);
   return (
     <nav aria-label={t("pages.label")} className="flex gap-2">
-      {search.cursor !== undefined && (
-        <Link href={bazaHref(filters)} className={pageLink}>
+      {first && (
+        <Link href={bazaHref(filters)} scroll={false} className={pageLink}>
           {t("pages.first")}
         </Link>
       )}
+      {prevCursor !== null && (
+        <Link
+          href={bazaHref({ ...filters, before: prevCursor })}
+          scroll={false}
+          className={pageLink}
+        >
+          {t("pages.previous")}
+        </Link>
+      )}
       {nextCursor !== null && (
-        <Link href={bazaHref({ ...filters, cursor: nextCursor })} className={pageLink}>
+        <Link
+          href={bazaHref({ ...filters, cursor: nextCursor })}
+          scroll={false}
+          className={pageLink}
+        >
           {t("pages.next")}
         </Link>
       )}
@@ -63,7 +86,7 @@ export function BazaScreen({
         trackFilterApplications={trackFilterApplications}
         pageAsOf={page?.asOf ?? null}
       />
-      <Pager search={search} nextCursor={page?.nextCursor ?? null} />
+      <Pager search={search} page={page} />
     </div>
   );
 }

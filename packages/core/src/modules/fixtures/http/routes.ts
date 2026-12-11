@@ -5,6 +5,7 @@ import {
   type ApiError,
   type Feature,
   MATCH_GRID_PAGE_DEFAULT,
+  type MatchGridPage,
   type MatchGridRow,
   type MatchSummary,
   matchGridCursor,
@@ -51,9 +52,9 @@ const searchRoute = (deps: MatchRoutesDeps) =>
     responses: {
       200: { description: "One page of matches", content: jsonContent(matchGridPageSchema) },
       400: errorResponse(
-        "Invalid cursor, limit, filter or odds value; a twins search without a value for each " +
-          "chosen market or with one for another column; an asOf other than the cursor's, or " +
-          "later than now",
+        "Invalid cursor, before, limit, filter or odds value; cursor with before; a twins " +
+          "search without a value for each chosen market or with one for another column; an " +
+          "asOf other than the cursor's, or later than now",
       ),
       401: errorResponse("No session"),
       403: errorResponse("Not permitted, or access has ended (ACCESS_EXPIRED)"),
@@ -94,7 +95,7 @@ const rowBody = (row: SettledGridRow): MatchGridRow => ({
 });
 
 // The future is not known yet: a later asOf would read records that may still change.
-const futureAsOf = (field: "asOf" | "cursor"): ApiError => ({
+const futureAsOf = (field: "asOf" | "cursor" | "before"): ApiError => ({
   code: API_ERROR_CODES.BAD_REQUEST,
   message: "Invalid request query",
   details: { [field]: ["expected a moment no later than now"] },
@@ -108,6 +109,33 @@ const summaryBody = (summary: CorridorSummary<GridColumn>, threshold: number): M
   outcomes: summary.outcomes,
 });
 
+/** The query field that names the page, if it is not the first one. */
+function pageField(query: { cursor?: unknown; before?: unknown }): "cursor" | "before" | undefined {
+  if (query.cursor) return "cursor";
+  if (query.before) return "before";
+  return undefined;
+}
+
+/**
+ * The cursors to the pages around one. `more` looks past the page in the direction read; the
+ * other side holds at least the row the query's cursor came from.
+ */
+function pageCursors(
+  asOf: Date,
+  rows: MatchGridRow[],
+  paged: "cursor" | "before" | undefined,
+  more: boolean,
+): Pick<MatchGridPage, "nextCursor" | "prevCursor"> {
+  const toCursor = (row: MatchGridRow | undefined) =>
+    row ? matchGridCursor(asOf.toISOString(), row) : null;
+  const nextFollows = paged === "before" || more;
+  const prevFollows = paged === "before" ? more : paged === "cursor";
+  return {
+    nextCursor: nextFollows ? toCursor(rows.at(-1)) : null,
+    prevCursor: prevFollows ? toCursor(rows[0]) : null,
+  };
+}
+
 export const createMatchRoutes = (deps: MatchRoutesDeps) => {
   const app = createOpenApiRoutes();
   app.use(PATH, asMiddleware(deps.flagGate));
@@ -115,24 +143,25 @@ export const createMatchRoutes = (deps: MatchRoutesDeps) => {
   return app
     .openapi(searchRoute(deps), async (c) => {
       const query = c.req.valid("query");
-      const { cursor, limit = MATCH_GRID_PAGE_DEFAULT } = query;
-      // A next page is read as of its first page's moment, whatever the clock says now.
+      const { cursor, before, limit = MATCH_GRID_PAGE_DEFAULT } = query;
+      // Another page is read as of its first page's moment, whatever the clock says now.
       const now = deps.now();
-      const asOf = cursor?.asOf ?? query.asOf ?? now;
-      if (asOf > now) return c.json(futureAsOf(cursor ? "cursor" : "asOf"), 400);
+      const paged = pageField(query);
+      const asOf = (cursor ?? before)?.asOf ?? query.asOf ?? now;
+      if (asOf > now) return c.json(futureAsOf(paged ?? "asOf"), 400);
       const found = await deps.search({
         ...matchFiltersOf(query, asOf),
         cursor: cursor && { kickoffAt: cursor.kickoffAt, id: cursor.id },
+        before: before && { kickoffAt: before.kickoffAt, id: before.id },
         limit,
       });
       const rows = found.rows.map(rowBody);
-      const last = rows.at(-1);
       return c.json(
         {
           asOf: asOf.toISOString(),
           smallSampleThreshold: deps.smallSampleThreshold,
           rows,
-          nextCursor: found.more && last ? matchGridCursor(asOf.toISOString(), last) : null,
+          ...pageCursors(asOf, rows, paged, found.more),
         },
         200,
       );

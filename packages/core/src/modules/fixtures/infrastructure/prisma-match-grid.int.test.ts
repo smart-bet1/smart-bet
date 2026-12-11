@@ -373,6 +373,33 @@ describe("pagination and filters", () => {
     expect(new Set(seen).size).toBe(seen.length);
   });
 
+  it("reads the rows nearest before a row, in grid order, and whether more lie ahead", async () => {
+    // Other tests may add fixtures to the championship: expect what the full list holds.
+    const all = await reader.list(page({ asOf, filter: { championshipId } }));
+    const order = all.map((row) => row.id);
+    const before = async (id: string | undefined, limit: number) => {
+      const row = all.find((r) => r.id === id);
+      if (!row) throw new Error("fixture not listed");
+      return listMatchGrid(
+        { reader },
+        {
+          asOf,
+          filter: { championshipId },
+          before: { kickoffAt: row.kickoffAt, id: row.id },
+          limit,
+        },
+      );
+    };
+
+    const at = order.indexOf(ids[3] ?? "");
+    const near = await before(ids[3], 2);
+    expect(near.rows.map((row) => row.id)).toEqual(order.slice(at - 2, at));
+    expect(near.more).toBe(at > 2);
+    const top = await before(order[2], 2);
+    expect(top.rows.map((row) => row.id)).toEqual(order.slice(0, 2));
+    expect(top.more).toBe(false);
+  });
+
   it("filters by a team at home or away", async () => {
     const rows = await reader.list(page({ asOf, filter: { teamId: teamC } }));
 

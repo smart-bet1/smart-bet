@@ -79,10 +79,10 @@ function teamFilter(teamId: string, side: GridPage["filter"]["side"]): Prisma.Sq
 
 /**
  * The fixtures the filter matches, as a SELECT of their IDs, kickoff, championship and teams for
- * the CTE `matching`. With a cut, only one page of them: in grid order, after the cursor, up to
- * the limit.
+ * the CTE `matching`. With a cut, only one page of them, up to the limit: after the cursor in
+ * grid order, or the nearest before `before`.
  */
-function matchingFixtures(scope: GridScope, cut?: Pick<GridPage, "cursor" | "limit">) {
+function matchingFixtures(scope: GridScope, cut?: Pick<GridPage, "cursor" | "before" | "limit">) {
   const { filter, asOf } = scope;
   const prices = (filter.prices ?? []).map((price, index) => priceFilter(scope, price, index));
   const conditions: Prisma.Sql[] = prices.map((price) => price.where);
@@ -102,6 +102,10 @@ function matchingFixtures(scope: GridScope, cut?: Pick<GridPage, "cursor" | "lim
     conditions.push(
       Prisma.sql`(f.kickoff_at, f.id) < (${cut.cursor.kickoffAt}::timestamptz, ${cut.cursor.id}::uuid)`,
     );
+  if (cut?.before)
+    conditions.push(
+      Prisma.sql`(f.kickoff_at, f.id) > (${cut.before.kickoffAt}::timestamptz, ${cut.before.id}::uuid)`,
+    );
   const joins =
     prices.length > 0
       ? Prisma.join(
@@ -111,8 +115,11 @@ function matchingFixtures(scope: GridScope, cut?: Pick<GridPage, "cursor" | "lim
       : Prisma.empty;
   const where =
     conditions.length > 0 ? Prisma.sql`WHERE ${Prisma.join(conditions, " AND ")}` : Prisma.empty;
+  // Before a row, the nearest rows are the oldest of those newer than it; readPage restores
+  // grid order.
+  const direction = cut?.before ? Prisma.sql`ASC` : Prisma.sql`DESC`;
   const order = cut
-    ? Prisma.sql`ORDER BY f.kickoff_at DESC, f.id DESC LIMIT ${cut.limit}`
+    ? Prisma.sql`ORDER BY f.kickoff_at ${direction}, f.id ${direction} LIMIT ${cut.limit}`
     : Prisma.empty;
   return Prisma.sql`
       SELECT f.id, f.kickoff_at, f.championship_id, f.home_team_id, f.away_team_id
@@ -152,7 +159,7 @@ function visibleRecords(asOf: Date): Prisma.Sql {
 function readPage(db: Db, page: GridPage): Promise<PageRow[]> {
   // The page is cut first, so names and records are read for its rows only.
   return db.$queryRaw<PageRow[]>`
-    WITH matching AS (${matchingFixtures(page, { cursor: page.cursor, limit: page.limit })})
+    WITH matching AS (${matchingFixtures(page, page)})
     SELECT matching.id::text AS id, matching.kickoff_at AS "kickoffAt",
       c.id::text AS "championshipId", c.name AS "championshipName",
       home.id::text AS "homeId", home.name AS "homeName",

@@ -309,6 +309,33 @@ describe("GET /api/matches", () => {
     expect(seen).toEqual(settledInOrder());
   });
 
+  it("goes back page by page to the same rows, in the same order, ties included", async () => {
+    const forward: MatchGridPage[] = [await page({ limit: "2" })];
+    expect(forward[0]?.prevCursor).toBeNull();
+    for (let next = forward[0]?.nextCursor; next; next = forward.at(-1)?.nextCursor)
+      forward.push(await page({ limit: "2", cursor: next }));
+    expect(forward.length).toBeGreaterThan(2);
+
+    let shown = forward.at(-1);
+    for (let index = forward.length - 2; index >= 0; index -= 1) {
+      const before = shown?.prevCursor;
+      expect(before).toEqual(expect.any(String));
+      shown = await page({ limit: "2", before: before ?? "" });
+      const expected = forward[index];
+      expect(idsOf(shown)).toEqual(expected ? idsOf(expected) : []);
+      expect(shown.asOf).toBe(expected?.asOf);
+      expect(shown.nextCursor).toBe(expected?.nextCursor);
+      expect(shown.prevCursor === null).toBe(index === 0);
+    }
+  });
+
+  it("answers 400 for cursor and before together", async () => {
+    const { nextCursor } = await page({ limit: "2" });
+    const res = await get({ cursor: nextCursor ?? "", before: nextCursor ?? "" });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ details: { before: [expect.any(String)] } });
+  });
+
   it("reads every page as of the first page's moment", async () => {
     // Its own championship: newest first are `settled`, `late` and `old`. As of `asOf`, `late`'s
     // result is not yet known; by the test clock's now, it is.
@@ -351,6 +378,9 @@ describe("GET /api/matches", () => {
     const paged = await get({ cursor });
     expect(paged.status).toBe(400);
     expect(await paged.json()).toMatchObject({ details: { cursor: [expect.any(String)] } });
+    const back = await get({ before: cursor });
+    expect(back.status).toBe(400);
+    expect(await back.json()).toMatchObject({ details: { before: [expect.any(String)] } });
 
     expect((await get({ asOf: NOW.toISOString() })).status).toBe(200);
   });

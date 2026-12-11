@@ -4,6 +4,16 @@
 export const bazaSeed = {
   user: { email: "baza-e2e@example.com", password: "baza e2e password" },
   championship: { id: "e2e0b0a0-0000-4000-8000-000000000001", name: "E2E League" },
+  /**
+   * Settled matches without prices, more than two pages of them, for paging: one a day, the
+   * newest kicking off at `firstKickoff`.
+   */
+  pagingChampionship: {
+    id: "e2e0b0a0-0000-4000-8000-000000000002",
+    name: "E2E Paging League",
+    matches: 120,
+    firstKickoff: "2024-12-31T18:00:00.000Z",
+  },
   teams: [
     { id: "e2e0b0a0-0000-4000-8000-000000000011", name: "Alpha FC" },
     { id: "e2e0b0a0-0000-4000-8000-000000000012", name: "Beta FC" },

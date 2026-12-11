@@ -34,9 +34,11 @@ const INSTANT = String.raw`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z`;
 const UUID = "[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
 
 /**
- * `<asOf ISO instant>_<kickoffAt ISO instant>_<fixture id>`: the moment of the first page and the
- * last row of this one. The next page starts after that row; every page is read as of the same
- * moment, though records imported later with an earlier availableAt (ADR-011) can still appear.
+ * `<asOf ISO instant>_<kickoffAt ISO instant>_<fixture id>`: the moment of the first page and a
+ * row of this one. As `cursor` it is the last row and the next page starts after it; as `before`
+ * it is the first row and the previous page ends just before it. Every page is read as of the
+ * same moment, though records imported later with an earlier availableAt (ADR-011) can still
+ * appear.
  */
 export const matchGridCursorSchema = z
   .string()
@@ -222,20 +224,33 @@ export type FilterAppliedInput = z.input<typeof filterAppliedSchema>;
  * Query of GET /api/matches: every filter given must match. With `mode=twins` the odds values
  * select the exact twins on `markets` (1X2 by default) instead of a corridor. `from` is included
  * and `to` is not. `asOf` defaults to now and may not be later than now. A next page repeats
- * the filters, `mode` and `markets` included, with the cursor; the cursor carries the first
- * page's asOf, and an asOf given with it must be the same moment.
+ * the filters, `mode` and `markets` included, with the cursor (`cursor` for the next page,
+ * `before` for the previous one, never both); the cursor carries the first page's asOf, and an
+ * asOf given with it must be the same moment.
  */
 export const matchGridQuerySchema = z
   .object({
     cursor: matchGridCursorSchema.optional(),
+    before: matchGridCursorSchema.optional().meta({
+      description:
+        "A page's prevCursor: the page before it, the rows just newer than that cursor's row, " +
+        "newest first",
+    }),
     limit: z.coerce.number().int().min(1).max(MATCH_GRID_PAGE_MAX).optional(),
     ...matchFilterShape,
   })
   .refine(...sideNeedsTeam)
-  .refine(({ cursor, asOf }) => !cursor || !asOf || cursor.asOf.getTime() === asOf.getTime(), {
-    message: "asOf differs from the cursor's",
-    path: ["asOf"],
+  .refine(({ cursor, before }) => !cursor || !before, {
+    message: "cursor and before cannot be combined",
+    path: ["before"],
   })
+  .refine(
+    ({ cursor, before, asOf }) => {
+      const paged = cursor ?? before;
+      return !paged || !asOf || paged.asOf.getTime() === asOf.getTime();
+    },
+    { message: "asOf differs from the cursor's", path: ["asOf"] },
+  )
   .refine(...fromBeforeTo)
   .superRefine(checkTwins);
 export type MatchGridQuery = z.output<typeof matchGridQuerySchema>;
@@ -257,14 +272,20 @@ export const matchGridRowSchema = z.object({
 });
 export type MatchGridRow = z.infer<typeof matchGridRowSchema>;
 
-/** Response of GET /api/matches: newest kickoff first; nextCursor is null on the last page. */
+/**
+ * Response of GET /api/matches: newest kickoff first; nextCursor is null on the last page and
+ * prevCursor on the first one.
+ */
 export const matchGridPageSchema = z.object({
   /** The moment the page shows: only prices and results known before it. */
   asOf: z.iso.datetime(),
   /** Samples below it are small (GLOSSARY, "Small sample"). */
   smallSampleThreshold: z.number().int().positive(),
   rows: z.array(matchGridRowSchema),
+  /** As `cursor`, the next page. */
   nextCursor: z.string().nullable(),
+  /** As `before`, the previous page. */
+  prevCursor: z.string().nullable(),
 });
 export type MatchGridPage = z.infer<typeof matchGridPageSchema>;
 

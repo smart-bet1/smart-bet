@@ -44,7 +44,10 @@ export type GridScope = {
 };
 
 export type GridPage = GridScope & {
+  /** The rows after it: the next page. */
   cursor?: GridCursor | undefined;
+  /** The rows just before it, nearest first: the previous page. Never with `cursor`. */
+  before?: GridCursor | undefined;
   limit: number;
 };
 
@@ -52,7 +55,10 @@ export type GridPage = GridScope & {
 export type GridRecord = Pick<GridRow, "id" | "kickoffAt" | "result" | "odds">;
 
 export interface MatchGridReader {
-  /** Grid rows newest kickoff first, then by ID descending. */
+  /**
+   * Grid rows newest kickoff first, then by ID descending. With `before`, the `limit` rows
+   * nearest before it, still in that order.
+   */
   list(page: GridPage): Promise<GridRow[]>;
   /** Every fixture the filter matches, in no set order, with what the grid would show. */
   listAll(scope: GridScope): Promise<GridRecord[]>;
@@ -60,13 +66,19 @@ export interface MatchGridReader {
   count(scope: GridScope): Promise<number>;
 }
 
-/** One page of the grid and whether more follow; asks for one row more than the page holds. */
+/**
+ * One page of the grid and whether more lie beyond it in the direction read: after it, or with
+ * `before`, ahead of it. Asks for one row more than the page holds.
+ */
 export async function listMatchGrid(
   deps: { reader: MatchGridReader },
   page: GridPage,
 ): Promise<{ rows: GridRow[]; more: boolean }> {
   const rows = await deps.reader.list({ ...page, limit: page.limit + 1 });
-  return { rows: rows.slice(0, page.limit), more: rows.length > page.limit };
+  const more = rows.length > page.limit;
+  // Read backwards, the extra row is the one furthest from `before`: the newest, first.
+  if (page.before) return { rows: more ? rows.slice(1) : rows, more };
+  return { rows: rows.slice(0, page.limit), more };
 }
 
 /** A settled grid row: its result and how each column's outcome settled on it. */
@@ -88,7 +100,7 @@ export type MatchFilters = {
   twins?: readonly GridColumn[] | undefined;
 };
 
-export type MatchSearch = MatchFilters & Pick<GridPage, "cursor" | "limit">;
+export type MatchSearch = MatchFilters & Pick<GridPage, "cursor" | "before" | "limit">;
 
 /** Translate the parsed API fields once for each entry point into the match grid. */
 export function matchFiltersOf(query: MatchSummaryQuery, asOf: Date): MatchFilters {
@@ -138,6 +150,7 @@ export async function searchMatches(
   const { rows, more } = await listMatchGrid(deps, {
     ...settledScope(search),
     cursor: search.cursor,
+    before: search.before,
     limit: search.limit,
   });
   return {
