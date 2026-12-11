@@ -55,6 +55,26 @@ test("the data health screen shows the jobs' states and the stale warning", asyn
     await expect(page.getByRole("heading", { name: section })).toBeVisible();
 });
 
+test("the beta overview links to operational details and the new-feedback inbox", async ({
+  page,
+}) => {
+  await signIn(page);
+  const text = ru.BetaOverview;
+  const overview = page.getByRole("region", { name: text.title });
+  await expect(overview).toBeVisible();
+  await expect(overview.getByRole("link", { name: text.freshness })).toHaveAttribute(
+    "href",
+    "/data-health",
+  );
+  await expect(overview.getByText(text.stale)).toBeVisible();
+  for (const name of [text.signedIn, text.pendingInvites])
+    await expect(overview.getByRole("link", { name })).toHaveAttribute("href", "/users");
+
+  await overview.getByRole("link", { name: text.newFeedback }).click();
+  await expect(page).toHaveURL(/\/feedback\?status=new$/);
+  await expect(page.getByRole("heading", { name: ru.Feedback.title, exact: true })).toBeVisible();
+});
+
 test("the data health page without a session shows sign-in", async ({ page }) => {
   await page.goto("/data-health");
   await expect(page).toHaveURL(/\/sign-in$/);

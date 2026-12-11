@@ -54,7 +54,6 @@ const PAIRS: [string, string, number][] = [
   ["void-foreground", "void", 4.5],
   ["warning-foreground", "warning", 4.5],
   ["muted-foreground", "warning", 4.5],
-  ...TEXT_ON.map((surface): [string, string, number] => ["warning-icon", surface, 3]),
   ["ring", "background", 3],
   ["ring", "card", 3],
 ];

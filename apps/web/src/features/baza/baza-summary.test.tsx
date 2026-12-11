@@ -21,7 +21,7 @@ const noBets = {
 
 function summaryWith(outcomes: Partial<MatchSummary["outcomes"]>): MatchSummary {
   return {
-    asOf: "2026-12-10T10:00:00.000Z",
+    asOf: AS_OF,
     smallSampleThreshold: 5,
     matchCount: 1,
     matches: [{ id: FIXTURE, kickoffAt: "2025-03-01T15:00:00.000Z" }],
@@ -32,10 +32,12 @@ function summaryWith(outcomes: Partial<MatchSummary["outcomes"]>): MatchSummary 
   };
 }
 
-const render = (result: SummaryResult, search = {}) =>
+const AS_OF = "2026-12-10T10:00:00.000Z";
+
+const render = (result: SummaryResult, search = {}, pageAsOf = AS_OF) =>
   renderToStaticMarkup(
     <NextIntlClientProvider locale="ru" messages={messages} timeZone="UTC">
-      <BazaSummary result={result} search={search} timeZone="Europe/Moscow" />
+      <BazaSummary result={result} search={search} pageAsOf={pageAsOf} timeZone="Europe/Moscow" />
     </NextIntlClientProvider>,
   );
 
@@ -82,7 +84,13 @@ describe("BazaSummary", () => {
     expect(html).toContain(messages.Baza.summary.chartTitle.replace("{outcome}", "X"));
     expect(html).toContain('data-slot="chart"');
     expect(html).not.toContain(messages.Baza.summary.noBets);
-    // asOf 10:00 UTC, shown in the page's zone.
-    expect(html).toContain("10.12.2026, 13:00");
+    // The data moment is the page's one "Данные на" line; cards and the chart do not repeat it.
+    expect(html).not.toContain("10.12.2026");
+    expect(html).not.toContain("GMT");
+  });
+
+  it("shows its own data moment when it was read as of another than the page's", () => {
+    const html = render({ ok: true, summary: summaryWith({}) }, {}, "2026-12-10T09:00:00.000Z");
+    expect(html).toContain("Данные на 10.12.2026, 13:00");
   });
 });

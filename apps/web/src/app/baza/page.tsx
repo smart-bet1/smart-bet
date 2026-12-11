@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { webConfig } from "../../config.ts";
 import { requireActiveAccount } from "../../features/access/session.ts";
 import { searchMatches, summarizeMatches } from "../../features/baza/api.ts";
+import { AsOfLine } from "../../features/baza/as-of-line.tsx";
 import { BazaScreen } from "../../features/baza/baza-screen.tsx";
 import { BazaSummary } from "../../features/baza/baza-summary.tsx";
 import { SaveFilter } from "../../features/baza/save-filter.tsx";
@@ -51,7 +52,16 @@ export default async function BazaPage({ searchParams }: PageProps<"/baza">) {
           // Keyed by the search: another search starts with no message from the last save.
           <SaveFilter key={bazaHref(filtersOf(search))} search={filtersOf(search)} />
         )}
-        {summary && <BazaSummary result={summary} search={search} timeZone={timeZone} />}
+        {/* One line for the summary and the grid: both are read as of the page's moment. */}
+        {result.ok && <AsOfLine asOf={result.page.asOf} timeZone={timeZone} />}
+        {summary && result.ok && (
+          <BazaSummary
+            result={summary}
+            search={search}
+            pageAsOf={result.page.asOf}
+            timeZone={timeZone}
+          />
+        )}
         <BazaScreen result={result} search={search} timeZone={timeZone} />
         <TimeZoneCookie />
       </main>

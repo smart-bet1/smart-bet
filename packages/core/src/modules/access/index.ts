@@ -14,6 +14,7 @@ import { createRequirePermission } from "./http/policy.ts";
 import { createAccessRoutes } from "./http/routes.ts";
 import { createAuth, PASSWORD_MAX_LENGTH, sessionUserFrom } from "./infrastructure/better-auth.ts";
 import {
+  createPrismaAccountCounts,
   createPrismaAccountDirectory,
   createPrismaBlockStore,
 } from "./infrastructure/prisma-account-directory.ts";
@@ -159,6 +160,7 @@ export function createAccess({
     createAccount,
     inviteUser,
     listAccounts: listAccountPage,
+    betaCounts: createPrismaAccountCounts(db),
   };
 }
 

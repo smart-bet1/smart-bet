@@ -32,6 +32,7 @@ export type AppDeps = {
   feedback: ModuleRoutes;
   matchGrid: ModuleRoutes;
   dataHealth: ModuleRoutes;
+  betaOverview: ModuleRoutes;
   savedFilters: ModuleRoutes;
 };
 
@@ -58,6 +59,7 @@ export const createApp = ({
   feedback,
   matchGrid,
   dataHealth,
+  betaOverview,
   savedFilters,
 }: AppDeps) => {
   // Every route is declared with a Zod contract, so the app can describe itself at OPENAPI_PATH.
@@ -127,7 +129,15 @@ export const createApp = ({
     async (c) => c.json(await flags.webValues(), 200),
   );
 
-  const modules = [access, entitlements, feedback, matchGrid, dataHealth, savedFilters];
+  const modules = [
+    access,
+    entitlements,
+    feedback,
+    matchGrid,
+    dataHealth,
+    betaOverview,
+    savedFilters,
+  ];
   // A disabled route stays not found even when the request has no Origin. Once enabled, every
   // admin write must pass the same origin check before reaching its permission or validation.
   for (const module of modules) {

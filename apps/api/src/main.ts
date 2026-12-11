@@ -48,6 +48,16 @@ const dataHealth = core.createDataHealth({
   dataJobs: dataJobsIn(core),
   staleAfterSeconds: config.dataStaleAfterSeconds,
 });
+const betaOverview = core.createBetaOverview({
+  flags,
+  log,
+  requirePermission: access.requirePermission,
+  sources: {
+    ...access.betaCounts,
+    newFeedback: feedback.countNew,
+    freshness: dataHealth.readFreshness,
+  },
+});
 const savedFilters = core.createSavedFilters({
   db,
   flags,
@@ -68,6 +78,7 @@ const app = createApp({
   feedback,
   matchGrid,
   dataHealth,
+  betaOverview,
   savedFilters,
 });
 

@@ -5,7 +5,7 @@ import { type Flags, requireFlag } from "../../platform/flags/index.ts";
 import type { JobDefinition } from "../../platform/jobs/index.ts";
 import type { Logger } from "../../platform/logger/index.ts";
 import type { Permission } from "../access/index.ts";
-import { readDataHealth } from "./application/data-health.ts";
+import { freshnessOf, readDataHealth } from "./application/data-health.ts";
 import { importCollectedOdds } from "./application/import-collected-odds.ts";
 import {
   countTwinMatches,
@@ -18,7 +18,10 @@ import { createMatchRoutes } from "./http/routes.ts";
 import { createOddsCollectorReader } from "./infrastructure/odds-collector/reader.ts";
 import { createCollectedOddsStore } from "./infrastructure/odds-collector/store.ts";
 import { createPgBossDataJobs } from "./infrastructure/pg-boss-data-jobs.ts";
-import { createPrismaDataHealth } from "./infrastructure/prisma-data-health.ts";
+import {
+  createPrismaDataHealth,
+  newestSuccessfulImport,
+} from "./infrastructure/prisma-data-health.ts";
 import { createPrismaFixtureRecords } from "./infrastructure/prisma-fixture-records.ts";
 import { createPrismaMatchGrid } from "./infrastructure/prisma-match-grid.ts";
 
@@ -156,7 +159,11 @@ export function createDataHealth({
     requirePermission,
     read: () => readDataHealth(deps, now()),
   });
-  return { routes };
+  return {
+    routes,
+    readFreshness: async (at: Date) =>
+      freshnessOf(await newestSuccessfulImport(db), at, staleAfterSeconds),
+  };
 }
 
 export type DataHealthApi = ReturnType<typeof createDataHealth>;

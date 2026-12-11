@@ -1,22 +1,11 @@
 import type { DisplaySign } from "@smart-bet/analytics";
 import { type RateTone, Rate as RateView, type RateProps as RateViewProps } from "@smart-bet/ui";
-import { useLocale, useTranslations } from "next-intl";
-import {
-  formatDateTimeWithZone,
-  formatRate,
-  formatSignedProfit,
-  formatSignedRoi,
-} from "../i18n/format.ts";
+import { useTranslations } from "next-intl";
+import { formatRate, formatSignedProfit, formatSignedRoi } from "../i18n/format.ts";
 
 type RateCommon = {
   /** Settled bets or matches behind the value (docs/GLOSSARY.md, "Sample size"). */
   sampleSize: number;
-  /** From server configuration (SMALL_SAMPLE_THRESHOLD); there is no default. */
-  smallSampleThreshold: number;
-  /** ISO 8601 instant with an offset: the moment the rate was computed for. */
-  asOf: string;
-  /** IANA zone the user sees, e.g. "Europe/Moscow"; its short name is shown next to `asOf`. */
-  timeZone: string;
   className?: string | undefined;
 };
 
@@ -74,9 +63,8 @@ function shownValue(props: RateProps): Shown | null | undefined {
  */
 export function useRateView(): (props: RateProps) => RateViewProps {
   const t = useTranslations("Rate");
-  const locale = useLocale();
   return (props) => {
-    const { sampleSize, smallSampleThreshold, asOf, timeZone, className } = props;
+    const { sampleSize, className } = props;
     const sample = t(`sample.${props.kind === "matches" ? "matches" : props.sample}`, {
       count: sampleSize,
     });
@@ -85,23 +73,13 @@ export function useRateView(): (props: RateProps) => RateViewProps {
       ...shownFields(shown),
       ...(props.kind === "matches" ? {} : { unit: t(`unit.${props.kind}`) }),
       sampleSize,
-      smallSampleThreshold,
-      labels: {
-        sample,
-        asOf: t("asOf", { dateTime: formatDateTimeWithZone(asOf, { locale, timeZone }) }),
-        smallSample: t("smallSample"),
-        smallSampleHint:
-          shown === null && sampleSize === 0
-            ? t("emptyHint")
-            : t("smallSampleHint", { sample, threshold: smallSampleThreshold }),
-        noValue: t("noValue"),
-      },
+      labels: { sample, noValue: t("noValue") },
       className,
     };
   };
 }
 
-/** A formatted rate with its sample size, `asOf` and small-sample flag. */
+/** A formatted rate with its sample size. */
 export function Rate(props: RateProps) {
   return <RateView {...useRateView()(props)} />;
 }

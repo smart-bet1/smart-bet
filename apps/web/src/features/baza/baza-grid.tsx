@@ -84,7 +84,7 @@ function useColumns(filter: Filter, timeZone: string): readonly DataGridColumn<M
       },
       {
         id: KICKOFF_COLUMN,
-        header: t("columns.kickoff", { timeZone }),
+        header: t("columns.kickoff"),
         value: (row) => row.kickoffAt,
         render: (row) => formatDateTime(row.kickoffAt, { locale: "ru", timeZone }),
         filter: { type: "dateRange" },

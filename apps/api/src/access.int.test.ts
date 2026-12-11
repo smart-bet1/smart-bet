@@ -14,7 +14,7 @@ import {
 } from "./test-access.ts";
 
 const databaseUrl = loadConfigOrExit().databaseUrl;
-const testApp = createTestApp({ databaseUrl });
+const testApp = createTestApp({ databaseUrl, betaOverviewOn: true });
 const { app, db, access, mails } = testApp;
 afterAll(() => db.$disconnect());
 const { call, newIp, signedIn: sessionCookie } = await createAccessFixtures(testApp, "access");

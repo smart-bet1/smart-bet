@@ -154,7 +154,8 @@ Source of truth: `docs/product/vision.md`.
   moment of the bet (no look-ahead). Closing odds, results and live events are timestamped.
 - Show the math: every number shown to a user (ROI, hit rate, yield, sample size) can be traced to
   the matches it came from.
-- Small samples are flagged, not hidden.
+- Every rate shows its sample size; the user judges whether it is enough. No rate is flagged,
+  muted or hidden because its sample is small.
 - AI explains and suggests; it never presents a bet as guaranteed and never invents statistics.
   Every AI claim about data is grounded in a query over our data.
 - Responsible gambling is a product requirement, not decoration.

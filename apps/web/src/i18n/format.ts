@@ -129,22 +129,6 @@ export function formatDateTime(instant: string, { locale, timeZone }: DateFormat
   });
 }
 
-/** Date and time with the zone's short name, e.g. "07.12.2026, 15:30 GMT+3" for ru. */
-export function formatDateTimeWithZone(
-  instant: string,
-  { locale, timeZone }: DateFormatOptions,
-): string {
-  return formatter(locale).dateTime(parseInstant(instant), {
-    timeZone,
-    timeZoneName: "short",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
 /** Calendar date, e.g. "07.12.2026" for ru. */
 export function formatDate(instant: string, { locale, timeZone }: DateFormatOptions): string {
   return formatter(locale).dateTime(parseInstant(instant), {

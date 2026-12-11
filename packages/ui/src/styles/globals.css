@@ -56,7 +56,6 @@
   --color-negative: var(--negative);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
-  --color-warning-icon: var(--warning-icon);
 
   --radius-sm: calc(var(--radius) - 2px);
   --radius-md: var(--radius);
@@ -108,8 +107,6 @@
   --negative: #b91c1c;
   --warning: #fef3c7;
   --warning-foreground: #92400e;
-  /* The small-sample flag's icon, on any surface a rate sits on. */
-  --warning-icon: #b45309;
 }
 
 .dark {
@@ -151,7 +148,6 @@
   --negative: #f87171;
   --warning: #451a03;
   --warning-foreground: #fcd34d;
-  --warning-icon: #fbbf24;
 }
 
 @layer base {

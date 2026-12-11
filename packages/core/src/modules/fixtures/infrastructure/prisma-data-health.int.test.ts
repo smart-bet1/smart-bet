@@ -4,7 +4,7 @@ import { Prisma } from "../../../generated/prisma/client.ts";
 import { loadConfigOrExit } from "../../../platform/config/index.ts";
 import { createDb } from "../../../platform/db/index.ts";
 import { utcDayOf } from "../domain/data-health.ts";
-import { createPrismaDataHealth } from "./prisma-data-health.ts";
+import { createPrismaDataHealth, newestSuccessfulImport } from "./prisma-data-health.ts";
 
 // The data health counts against PostgreSQL. Other suites write to the same tables at the same
 // time, so everything runs in one REPEATABLE READ transaction: the store and the hand-written SQL
@@ -116,6 +116,10 @@ it("counts tables and the import log as hand-written SQL does", async () => {
         issues: [{ path: ["kickoff"], message: "Required" }],
       });
       expect(log.latestRefusals.length).toBeLessThanOrEqual(5);
+      const previousSuccess = before.log.newestImportAt;
+      const latestSuccess = previousSuccess && previousSuccess > now ? previousSuccess : now;
+      expect(await newestSuccessfulImport(tx)).toEqual(latestSuccess);
+      expect(log.newestImportAt).toEqual(latestSuccess);
 
       // The same numbers, written out by hand.
       const [sql] = await tx.$queryRaw<

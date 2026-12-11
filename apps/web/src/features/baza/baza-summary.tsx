@@ -4,6 +4,7 @@ import { CorridorSummary } from "../../components/corridor-summary.tsx";
 import { HistoryNote } from "../../components/history-note.tsx";
 import { Rate } from "../../components/rate.tsx";
 import type { SummaryResult } from "./api.ts";
+import { AsOfLine } from "./as-of-line.tsx";
 import { ChartOutcomeSelect, EquityChart } from "./equity-chart.tsx";
 import { type BazaSearch, chartOutcomeOf, equityPointsOf, summaryCardsOf } from "./view.ts";
 
@@ -14,10 +15,13 @@ import { type BazaSearch, chartOutcomeOf, equityPointsOf, summaryCardsOf } from 
 export function BazaSummary({
   result,
   search,
+  pageAsOf,
   timeZone,
 }: {
   result: SummaryResult;
   search: BazaSearch;
+  /** The moment the page's "Данные на" line shows; a summary read as of another shows its own. */
+  pageAsOf: string;
   /** IANA zone the user sees, as the grid shows kickoffs in. */
   timeZone: string;
 }) {
@@ -25,11 +29,6 @@ export function BazaSummary({
   if (!result.ok)
     return <FormMessage tone="error">{t(`summary.errors.${result.error}`)}</FormMessage>;
   const { summary } = result;
-  const common = {
-    smallSampleThreshold: summary.smallSampleThreshold,
-    asOf: summary.asOf,
-    timeZone,
-  };
   const cards = summaryCardsOf(summary);
   const outcome = chartOutcomeOf(search);
   const chosen = cards.find((card) => card.column === outcome);
@@ -37,8 +36,8 @@ export function BazaSummary({
   const points = equityPointsOf(summary, outcome);
   return (
     <div className="flex flex-col gap-4">
+      {summary.asOf !== pageAsOf && <AsOfLine asOf={summary.asOf} timeZone={timeZone} />}
       <CorridorSummary
-        {...common}
         matchesCount={summary.matchCount}
         outcomes={cards.map((card) => ({
           id: card.column,
@@ -57,7 +56,6 @@ export function BazaSummary({
             <h2 className="font-medium">{t("summary.chartTitle", { outcome: outcomeName })}</h2>
             {chosen && (
               <Rate
-                {...common}
                 kind="units"
                 profitUnits={chosen.profit}
                 sample="bets"
