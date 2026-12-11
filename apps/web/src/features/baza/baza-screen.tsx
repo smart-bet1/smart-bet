@@ -2,7 +2,6 @@ import { FormMessage } from "@smart-bet/ui";
 import { buttonVariants } from "@smart-bet/ui/components/button";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { formatDateTimeWithZone } from "../../i18n/format.ts";
 import type { SearchResult } from "./api.ts";
 import { BazaGrid } from "./baza-grid.tsx";
 import { type BazaSearch, bazaHref, filtersOf, refusalsOf } from "./view.ts";
@@ -46,15 +45,6 @@ export function BazaScreen({
   const page = result.ok ? result.page : null;
   return (
     <div className="flex flex-col gap-4">
-      {page && (
-        <p className="text-muted-foreground text-sm">
-          <time dateTime={page.asOf}>
-            {t("asOf", {
-              dateTime: formatDateTimeWithZone(page.asOf, { locale: "ru", timeZone }),
-            })}
-          </time>
-        </p>
-      )}
       {!result.ok && result.error !== "invalid" && (
         <FormMessage tone="error">{t(`errors.${result.error}`)}</FormMessage>
       )}

@@ -24,31 +24,28 @@
     },
     "light": "Светлая тема (B1)",
     "dark": "Тёмная тема (B3)",
-    "smallSample": "Малая выборка",
     "match": "Матч",
     "home": "П1",
     "draw": "X",
     "away": "П2",
     "roi": "ROI",
-    "ratesLink": "Показатели и малые выборки",
+    "ratesLink": "Показатели",
     "feedbackLink": "Обратная связь"
   },
   "DevUiRatesPage": {
     "title": "Показатели с размером выборки",
     "back": "Дизайн-токены",
-    "demoThreshold": "Демо-порог малой выборки: {threshold}. В продукте порог приходит из конфигурации сервера (SMALL_SAMPLE_THRESHOLD).",
-    "demoTimeZone": "Демо-часовой пояс: {timeZone}.",
     "light": "Светлая тема",
     "dark": "Тёмная тема",
     "rates": "Rate",
     "cases": {
-      "belowThreshold": "n = порог − 1",
-      "atThreshold": "n = порог",
+      "positive": "Положительная прибыль",
+      "single": "n = 1",
       "empty": "n = 0, значение не рассчитано",
       "negative": "Отрицательная прибыль",
       "large": "Большое значение",
       "roi": "ROI",
-      "roiSmall": "ROI, выборка в ставках",
+      "roiNegative": "Отрицательный ROI, выборка в ставках",
       "hitRate": "Процент попаданий",
       "matches": "Количество матчей",
       "matchesEmpty": "Количество матчей, n = 0"
@@ -66,10 +63,6 @@
       "matches": "{count, plural, one {# матч} few {# матча} many {# матчей} other {# матча}}",
       "bets": "{count, plural, one {# ставка} few {# ставки} many {# ставок} other {# ставки}}"
     },
-    "asOf": "на {dateTime}",
-    "smallSample": "Малая выборка",
-    "smallSampleHint": "Малая выборка: {sample} при пороге {threshold}. Значение ненадёжно.",
-    "emptyHint": "Выборка пуста: значение не рассчитано.",
     "noValue": "—"
   },
   "CorridorSummary": {
@@ -236,7 +229,7 @@
     "filterByTeam": "Показать только матчи команды «{name}»",
     "columns": {
       "championship": "Чемпионат",
-      "kickoff": "Начало, {timeZone}",
+      "kickoff": "Начало",
       "homeTeam": "Хозяева",
       "awayTeam": "Гости",
       "result": "Счёт",

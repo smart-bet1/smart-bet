@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, type Request, test } from "@playwright
 import { displayProfit } from "@smart-bet/analytics";
 import { type MatchSummary, matchGridColumns, type SavedFilterPage } from "@smart-bet/contracts";
 import { apiQueryOf, bazaSearchFrom, summaryQueryOf } from "../src/features/baza/view.ts";
+import { formatDateTime } from "../src/i18n/format.ts";
 import { bazaSeed, E2E_API_PORT } from "./baza-data.ts";
 import { ru } from "./support.ts";
 
@@ -13,7 +14,6 @@ const { championship, teams, user } = bazaSeed;
 const API_URL = `http://127.0.0.1:${E2E_API_PORT}`;
 // Every seeded match of the championship; one kicks off at 22:30 UTC on 10 March 2025.
 const MATCH_COUNT = 9;
-const kickoffHeader = (timeZone: string) => ru.Baza.columns.kickoff.replace("{timeZone}", timeZone);
 
 /**
  * Signs in and waits for the API's answer, however long a cold `next dev` takes to compile the
@@ -144,13 +144,15 @@ async function apiRows(page: Page, timeZone: string): Promise<string[]> {
 // The browser's zone: the page learns it from the browser and shows kickoffs, and reads the date
 // filter's days, in it.
 const ZONE = "Europe/Moscow";
+const LATE_IN_ZONE = "11.03.2025, 01:30";
 test.use({ timezoneId: ZONE });
 
 test.beforeEach(async ({ page }) => {
   await signIn(page);
   await page.goto(`/baza?championshipId=${championship.id}`);
-  // The first render is in UTC; the page then refreshes itself in the zone its cookie names.
-  await expect(grid(page).getByRole("columnheader", { name: kickoffHeader(ZONE) })).toBeVisible();
+  // The first render is in UTC; the page then refreshes itself in the zone its cookie names:
+  // 22:30 UTC on 10 March is 01:30 on 11 March in Moscow.
+  await expect(grid(page).locator("tbody tr[data-row]", { hasText: LATE_IN_ZONE })).toHaveCount(1);
   await waitForGrid(page);
   await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(MATCH_COUNT);
 });
@@ -198,17 +200,15 @@ const summaryCards = (page: Page) =>
     .getByRole("region", { name: ru.CorridorSummary.label, exact: true })
     .locator('[data-slot="rate-card"]');
 
-/** Each summary card as "title|value|sample count|small", the matches card first. */
+/** Each summary card as "title|value|sample count", the matches card first. */
 async function shownSummary(page: Page): Promise<string[]> {
   return summaryCards(page).evaluateAll((cards) =>
     cards.map((card) => {
       const text = (slot: string) =>
         card.querySelector(`[data-slot="${slot}"]`)?.textContent?.replace(/\s+/g, " ").trim();
-      const rate = card.querySelector('[data-slot="rate"]');
       const sample = text("rate-sample") ?? text("rate-value") ?? "";
       const value = text("rate-sample") === undefined ? "" : (text("rate-value") ?? "");
-      const small = rate?.getAttribute("data-small-sample") === "true";
-      return `${card.querySelector("p")?.textContent}|${value}|${sample.replace(/\D/g, "")}|${small}`;
+      return `${card.querySelector("p")?.textContent}|${value}|${sample.replace(/\D/g, "")}`;
     }),
   );
 }
@@ -221,13 +221,13 @@ async function apiSummary(page: Page): Promise<string[]> {
   const res = await page.request.get(`${API_URL}/api/matches/summary?${query}`);
   expect(res.status()).toBe(200);
   const body = (await res.json()) as MatchSummary;
-  const matches = `${ru.CorridorSummary.matches}||${body.matchCount}|${body.matchCount < body.smallSampleThreshold}`;
+  const matches = `${ru.CorridorSummary.matches}||${body.matchCount}`;
   return [
     matches,
     ...matchGridColumns.map((column) => {
-      const { bets, profit, smallSample } = body.outcomes[column];
+      const { bets, profit } = body.outcomes[column];
       const value = bets === 0 ? ru.Rate.noValue : `${displayProfit(profit)}${ru.Rate.unit.units}`;
-      return `${ru.Baza.columns[column]}|${value}|${bets}|${smallSample}`;
+      return `${ru.Baza.columns[column]}|${value}|${bets}`;
     }),
   ];
 }
@@ -236,10 +236,18 @@ const chartSelect = (page: Page) => page.getByLabel(ru.Baza.summary.chartOutcome
 const chartTitle = (column: (typeof matchGridColumns)[number]) =>
   ru.Baza.summary.chartTitle.replace("{outcome}", ru.Baza.columns[column]);
 
-test("the summary is the API's for the grid's filters, flags a small sample and survives a reload", async ({
+test("the summary is the API's for the grid's filters, under one data moment, and survives a reload", async ({
   page,
 }) => {
   await expect.poll(() => shownSummary(page)).toEqual(await apiSummary(page));
+  // The data moment is one "Данные на" line in the browser's zone, without naming it; no card or
+  // chart repeats it.
+  const moment = page.locator("time[datetime]");
+  await expect(moment).toHaveCount(1);
+  const asOf = (await moment.getAttribute("datetime")) ?? "";
+  const shown = formatDateTime(asOf, { locale: "ru", timeZone: ZONE });
+  await expect(moment).toHaveText(ru.Baza.asOf.replace("{dateTime}", shown));
+  await expect(page.getByText(ru.Baza.asOf.replace("{dateTime}", ""))).toHaveCount(1);
   await expect(page.getByRole("heading", { name: chartTitle("home") })).toBeVisible();
   await expect(page.locator(".recharts-line-curve")).toHaveCount(1);
   await expect(page.getByText(ru.HistoryNote.label)).toBeVisible();
@@ -249,9 +257,7 @@ test("the summary is the API's for the grid's filters, flags a small sample and 
     expect(page).toHaveURL(/[?&]home=2%2C1(?:&|$)/, { timeout: 3_000 }),
   );
   await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(5);
-  // Five matches at a threshold of five: no card is flagged.
   await expect.poll(() => shownSummary(page)).toEqual(await apiSummary(page));
-  await expect(summaryCards(page).locator('[data-small-sample="true"]')).toHaveCount(0);
 
   await expect(async () => {
     await chartSelect(page).selectOption("home");
@@ -264,12 +270,9 @@ test("the summary is the API's for the grid's filters, flags a small sample and 
   await grid(page).getByRole("button", { name: alpha.name, exact: true }).first().click();
   await expect(page).toHaveURL(new RegExp(`[?&]teamId=${alpha.id}(?:&|$)`));
   await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(3);
-  // Three matches: every card is a small sample, and so is the chart's outcome.
+  // Three matches: every card still shows its value with its sample.
   const small = await apiSummary(page);
   await expect.poll(() => shownSummary(page)).toEqual(small);
-  expect(small.every((card) => card.endsWith("|true"))).toBe(true);
-  const curve = page.getByTestId("equity-curve");
-  await expect(curve.getByRole("button", { name: ru.Rate.smallSample })).toBeVisible();
   await expect(page).toHaveURL(/[?&]chart=draw(?:&|$)/);
 
   await page.reload();
@@ -281,13 +284,14 @@ test("the summary is the API's for the grid's filters, flags a small sample and 
 });
 
 test("kickoffs and the date filter are in the browser's zone", async ({ page }) => {
-  // 22:30 UTC on 10 March is 01:30 on 11 March in Moscow.
-  const late = grid(page).locator("tbody tr[data-row]", { hasText: "11.03.2025, 01:30" });
+  const late = grid(page).locator("tbody tr[data-row]", { hasText: LATE_IN_ZONE });
   await expect(late).toHaveCount(1);
   await expect(late).toContainText("Gamma FC");
   await expect(late).toContainText("Delta FC");
 
-  const header = kickoffHeader(ZONE);
+  // Times are in the browser's zone, which the header does not name.
+  const header = ru.Baza.columns.kickoff;
+  await expect(grid(page).getByRole("columnheader", { name: header, exact: true })).toBeVisible();
   const from = grid(page).getByLabel(`${header}: ${ru.DataGrid.dateFrom}`, { exact: true });
   const to = grid(page).getByLabel(`${header}: ${ru.DataGrid.dateTo}`, { exact: true });
   await typeUntil(from, "2025-03-11", () =>
@@ -301,13 +305,12 @@ test("kickoffs and the date filter are in the browser's zone", async ({ page }) 
   expect(await apiRows(page, ZONE)).toEqual(expected);
 });
 
-test("without a known zone the page shows UTC and says so", async ({ page }) => {
+test("without a known zone the page shows times in UTC", async ({ page }) => {
   // As on a first visit, or without JS: no cookie names the browser's zone.
   await page.context().clearCookies({ name: "tz" });
   const res = await page.request.get(`/baza?championshipId=${championship.id}`);
   expect(res.status()).toBe(200);
   const html = await res.text();
-  expect(html).toContain(kickoffHeader("UTC"));
   expect(html).toContain("10.03.2025, 22:30");
 });
 

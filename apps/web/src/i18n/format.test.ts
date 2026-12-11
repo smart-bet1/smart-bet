@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   formatDate,
   formatDateTime,
-  formatDateTimeWithZone,
   formatOdds,
   formatProfit,
   formatRate,
@@ -91,18 +90,6 @@ describe("formatProfit", () => {
 
   it("throws on invalid input", () => {
     expect(() => formatProfit("abc")).toThrow();
-  });
-});
-
-describe("formatDateTimeWithZone", () => {
-  it("names the zone it shows the time in", () => {
-    const instant = "2026-12-07T12:30:00Z";
-    expect(formatDateTimeWithZone(instant, { locale: "ru", timeZone: "Europe/Moscow" })).toBe(
-      "07.12.2026, 15:30 GMT+3",
-    );
-    expect(formatDateTimeWithZone(instant, { locale: "ru", timeZone: "UTC" })).toBe(
-      "07.12.2026, 12:30 UTC",
-    );
   });
 });
 

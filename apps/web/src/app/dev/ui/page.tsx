@@ -64,7 +64,7 @@ const ROWS: { id: string; odds: [string, string, string]; won: Outcome; roi: str
 const OUTCOMES: Outcome[] = ["home", "draw", "away"];
 const CURRENT_ROW = "3";
 
-type TableCopy = Record<"smallSample" | "match" | "home" | "draw" | "away" | "roi", string>;
+type TableCopy = Record<"match" | "home" | "draw" | "away" | "roi", string>;
 
 function ThemePanel({
   theme,
@@ -124,7 +124,6 @@ function ThemePanel({
             {variant}
           </Badge>
         ))}
-        <Badge variant="warning">{copy.smallSample}</Badge>
       </div>
 
       <Table className="border border-border">
@@ -164,7 +163,6 @@ export default async function DevUiPage() {
   const t = await getTranslations("DevUiPage");
   const tGrid = await getTranslations("DevUiGridPage");
   const copy: TableCopy = {
-    smallSample: t("smallSample"),
     match: t("match"),
     home: t("home"),
     draw: t("draw"),
