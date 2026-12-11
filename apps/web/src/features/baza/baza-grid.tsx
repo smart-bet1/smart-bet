@@ -27,10 +27,16 @@ import {
   bazaHref,
   gridFiltersOf,
   KICKOFF_COLUMN,
+  type KnownNames,
   nameOf,
+  oddsToneOf,
+  opensNewView,
   resultOf,
+  unreadableOddsOf,
   withFilters,
   withGridFilters,
+  withNamesOf,
+  withUnreadableOdds,
 } from "./view.ts";
 
 // The grid and the filters above it. Every change becomes the page's URL, which the server reads
@@ -106,7 +112,7 @@ function useColumns(filter: Filter, timeZone: string): readonly DataGridColumn<M
           },
           numeric: true,
           filter: { type: "odds" },
-          tone: (row) => (row.outcomes[column] === "win" ? "win" : undefined),
+          tone: (row) => oddsToneOf(row, column),
           width: 76,
         }),
       ),
@@ -118,11 +124,11 @@ const isSide = (value: string): value is TeamSide =>
   (teamSides as readonly string[]).includes(value);
 
 function OtherFilters({
-  rows,
+  names,
   search,
   filter,
 }: {
-  rows: readonly MatchGridRow[];
+  names: KnownNames;
   search: BazaSearch;
   filter: Filter;
 }) {
@@ -136,7 +142,7 @@ function OtherFilters({
       {championshipId !== undefined && (
         <span className="flex items-center gap-2">
           {t("filters.championship", {
-            name: nameOf(rows, "championship", championshipId) ?? t("filters.unknownChampionship"),
+            name: nameOf(names, "championship", championshipId) ?? t("filters.unknownChampionship"),
           })}
           <Button variant="outline" size="sm" onClick={() => filter({ championshipId: undefined })}>
             {t("filters.clearChampionship")}
@@ -145,7 +151,7 @@ function OtherFilters({
       )}
       {teamId !== undefined && (
         <span className="flex items-center gap-2">
-          {t("filters.team", { name: nameOf(rows, "team", teamId) ?? t("filters.unknownTeam") })}
+          {t("filters.team", { name: nameOf(names, "team", teamId) ?? t("filters.unknownTeam") })}
           <NativeSelect
             size="sm"
             aria-label={t("filters.side")}
@@ -170,6 +176,30 @@ function OtherFilters({
 }
 
 const rowKey = (row: MatchGridRow) => row.id;
+const NO_NAMES: KnownNames = new Map();
+const NO_ERRORS: Readonly<Record<string, "odds">> = {};
+
+/** The names the rows have shown in this visit, so the filters stay named on a search without rows. */
+function useKnownNames(rows: readonly MatchGridRow[]): KnownNames {
+  const [known, setKnown] = useState(NO_NAMES);
+  // Adjusted while rendering, like useViewCount: the same map once nothing new is named.
+  const names = withNamesOf(known, rows);
+  if (names !== known) setKnown(names);
+  return names;
+}
+
+/** Counts the views the grid has opened: each new one starts scrolled to the grid's start. */
+function useViewCount(search: BazaSearch, href: string): number {
+  const [view, setView] = useState({ href, search, count: 0 });
+  // Adjusted while rendering, as React advises for state that follows a prop: the new view's
+  // first render already scrolls back.
+  if (view.href !== href) {
+    const count = opensNewView(view.search, search) ? view.count + 1 : view.count;
+    setView({ href, search, count });
+    return count;
+  }
+  return view.count;
+}
 
 export function BazaGrid({
   rows,
@@ -205,6 +235,8 @@ export function BazaGrid({
   // The filter row is edited here and sent after a pause in typing; until then the URL lags.
   const fromUrl = useMemo(() => gridFiltersOf(search), [search]);
   const [filters, setFilters] = useState<DataGridFilterValues>(fromUrl);
+  // Filter row columns whose odds were not sent, as of the last send.
+  const [unreadable, setUnreadable] = useState(NO_ERRORS);
   // What a delayed send or a filter click reads: the latest search and filter row, never a
   // render's copy.
   const latest = useRef({ search, filters });
@@ -236,8 +268,12 @@ export function BazaGrid({
   // biome-ignore lint/correctness/useExhaustiveDependencies: href stands for the search.
   useEffect(() => {
     if (!queue.urlChanged(href)) return;
-    latest.current.filters = fromUrl;
-    setFilters(fromUrl);
+    // The grid's own send came back: odds typed but not sent stay in their field, with why.
+    const own = queue.isOwn(href);
+    const next = own ? withUnreadableOdds(fromUrl, latest.current.filters) : fromUrl;
+    latest.current.filters = next;
+    setFilters(next);
+    setUnreadable(own ? unreadableOddsOf(next) : NO_ERRORS);
   }, [href]);
   useEffect(() => () => queue.dispose(), [queue]);
 
@@ -246,6 +282,10 @@ export function BazaGrid({
     (change) => {
       const { search: current, filters: row } = latest.current;
       const next = withFilters(withGridFilters(current, row), change);
+      // Odds the API would refuse are said under their field, by the grid, not sent.
+      setUnreadable(unreadableOddsOf(row));
+      // Nothing changed, e.g. only unreadable odds were typed: the page stays as it is.
+      if (bazaHref(next) === bazaHref(current)) return;
       // The URL renders later; a send before then must build on this one, not the old search.
       latest.current.search = next;
       application.current = trackFilterApplications
@@ -270,14 +310,19 @@ export function BazaGrid({
   const filterErrors = useMemo(
     () =>
       Object.fromEntries(
-        Object.entries(columnErrors).map(([column, key]) => [column, t(`errors.${key}`)]),
+        Object.entries({ ...unreadable, ...columnErrors }).map(([column, key]) => [
+          column,
+          t(`errors.${key}`),
+        ]),
       ),
-    [columnErrors, t],
+    [unreadable, columnErrors, t],
   );
+  const names = useKnownNames(rows);
+  const view = useViewCount(search, href);
 
   return (
     <div className="flex flex-col gap-3" aria-busy={pending || undefined}>
-      <OtherFilters rows={rows} search={search} filter={send} />
+      <OtherFilters names={names} search={search} filter={send} />
       <DataGrid
         label={t("gridLabel")}
         columns={columns}
@@ -287,6 +332,7 @@ export function BazaGrid({
         filters={filters}
         filterErrors={filterErrors}
         onFiltersChange={onFiltersChange}
+        scrollResetKey={view}
         className={pending ? "opacity-70" : ""}
       />
     </div>

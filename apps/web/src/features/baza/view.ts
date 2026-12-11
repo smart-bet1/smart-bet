@@ -1,6 +1,7 @@
 import {
   type FilterAppliedInput,
   filterAppliedSchema,
+  isOddsFilterValue,
   type MatchGridColumn,
   type MatchGridRow,
   type MatchSummary,
@@ -8,7 +9,7 @@ import {
   SAVED_FILTER_STATE_VERSION,
   type SavedFilterState,
 } from "@smart-bet/contracts";
-import type { DataGridFilterValues } from "@smart-bet/ui";
+import type { DataGridCellTone, DataGridFilterValues } from "@smart-bet/ui";
 import { calendarDate, startOfDay } from "../../lib/time-zone.ts";
 
 // What the База page keeps in its URL and sends to GET /api/matches, apart from how it is drawn.
@@ -167,11 +168,65 @@ export function withGridFilters(search: BazaSearch, grid: DataGridFilterValues):
     if (kickoff.from !== "") next.from = kickoff.from;
     if (kickoff.to !== "") next.to = kickoff.to;
   }
+  return { ...next, ...oddsToSend(search, grid) };
+}
+
+/** The filter row's odds by column; odds the API would refuse keep the last value sent. */
+function oddsToSend(search: BazaSearch, grid: DataGridFilterValues): BazaSearch {
+  const odds: BazaSearch = {};
   for (const column of matchGridColumns) {
     const value = grid[column];
-    if (typeof value === "string" && value.trim() !== "") next[column] = value.trim();
+    if (typeof value !== "string" || value.trim() === "") continue;
+    // Not sent, so the last search's rows, summary and names stay on the page.
+    const sent = readableOdds(value) ? value.trim() : search[column];
+    if (sent !== undefined) odds[column] = sent;
   }
-  return next;
+  return odds;
+}
+
+/** Whether typed odds are a value the API takes; it reads a comma as the decimal point. */
+const readableOdds = (value: string): boolean => isOddsFilterValue(value.trim().replace(",", "."));
+
+/** The odds columns of the filter row whose typed value the API would refuse. */
+export function unreadableOddsOf(grid: DataGridFilterValues): Record<string, "odds"> {
+  const columns: Record<string, "odds"> = {};
+  for (const column of matchGridColumns) {
+    const value = grid[column];
+    if (typeof value === "string" && value.trim() !== "" && !readableOdds(value))
+      columns[column] = "odds";
+  }
+  return columns;
+}
+
+/**
+ * The filter row as the URL sets it, keeping the odds typed in `row` that the API would refuse:
+ * they were not sent, so the URL lacks them, and the field still says why.
+ */
+export function withUnreadableOdds(
+  fromUrl: DataGridFilterValues,
+  row: DataGridFilterValues,
+): DataGridFilterValues {
+  const kept: Record<string, DataGridFilterValues[string]> = { ...fromUrl };
+  for (const column of Object.keys(unreadableOddsOf(row))) {
+    const typed = row[column];
+    if (typed !== undefined) kept[column] = typed;
+  }
+  return kept;
+}
+
+const VIEW_FILTERS = ["championshipId", "teamId", "side"] as const;
+/** The keys the grid's filter row sets. */
+const FILTER_ROW_KEYS = ["from", "to", ...matchGridColumns] as const;
+
+/**
+ * Whether the grid shows another view, which opens scrolled to its start: another championship,
+ * team or side, or another page. Typing in the filter row is not one, though it starts again
+ * from the first page: the field typed in must stay in sight.
+ */
+export function opensNewView(before: BazaSearch, after: BazaSearch): boolean {
+  if (VIEW_FILTERS.some((key) => before[key] !== after[key])) return true;
+  const sameFilterRow = FILTER_ROW_KEYS.every((key) => before[key] === after[key]);
+  return before.cursor !== after.cursor && sameFilterRow;
 }
 
 /** The search with its other filters changed (undefined drops one), from the first page. */
@@ -236,18 +291,51 @@ export function refusalsOf(fields: readonly string[]): {
 export const resultOf = (row: MatchGridRow): string =>
   `${row.result.homeGoals}:${row.result.awayGoals}`;
 
-/** The name of the filtered championship or team, from a row that has it; null if none does. */
+/** Championship and team names by kind and id, as rows have shown them. */
+export type KnownNames = ReadonlyMap<string, string>;
+
+const nameKey = (kind: "championship" | "team", id: string) => `${kind}:${id}`;
+
+/**
+ * The names known with those the rows show; the same map when they show none new. The filters'
+ * labels read names from it, so a search with no rows, or a refused one, still names them.
+ */
+export function withNamesOf(known: KnownNames, rows: readonly MatchGridRow[]): KnownNames {
+  let names: Map<string, string> | null = null;
+  const add = (key: string, name: string) => {
+    if ((names ?? known).get(key) === name) return;
+    names ??= new Map(known);
+    names.set(key, name);
+  };
+  for (const row of rows) {
+    add(nameKey("championship", row.championship.id), row.championship.name);
+    add(nameKey("team", row.home.id), row.home.name);
+    add(nameKey("team", row.away.id), row.away.name);
+  }
+  return names ?? known;
+}
+
+/** The name of the filtered championship or team; null if no row has shown it. */
 export function nameOf(
-  rows: readonly MatchGridRow[],
+  known: KnownNames,
   kind: "championship" | "team",
   id: string,
 ): string | null {
-  for (const row of rows) {
-    if (kind === "championship" && row.championship.id === id) return row.championship.name;
-    if (kind === "team" && row.home.id === id) return row.home.name;
-    if (kind === "team" && row.away.id === id) return row.away.name;
-  }
-  return null;
+  return known.get(nameKey(kind, id)) ?? null;
+}
+
+/**
+ * The tone of an odds cell: green when its outcome won. A cell without a price is not a bet, so
+ * it is never green, though the API settles every outcome.
+ */
+export function oddsToneOf(
+  row: MatchGridRow,
+  column: MatchGridColumn,
+): DataGridCellTone | undefined {
+  const price = row.odds[column];
+  return price !== null && price !== undefined && row.outcomes[column] === "win"
+    ? "win"
+    : undefined;
 }
 
 const isGridColumnId = (value: string | undefined): value is MatchGridColumn =>

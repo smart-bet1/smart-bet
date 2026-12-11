@@ -187,17 +187,118 @@ test("odds and team filters show the API's rows and survive a reload", async ({ 
   expect(await shownRows(page)).toEqual(expected);
 });
 
-test("an odds value the API refuses is shown under its column", async ({ page }) => {
+test("an odds value the API would refuse is not sent: the last search stays on the page", async ({
+  page,
+}) => {
+  const url = page.url();
+  const championshipLabel = page.getByText(
+    ru.Baza.filters.championship.replace("{name}", championship.name),
+  );
+  await expect(championshipLabel).toBeVisible();
+  await expect(summaryCards(page)).toHaveCount(1 + matchGridColumns.length);
   const field = grid(page).getByRole("textbox", { name: ru.Baza.columns.draw, exact: true });
-  await typeUntil(field, "1", () =>
+  await typeUntil(field, "abc", () =>
     expect(field).toHaveAttribute("aria-invalid", "true", { timeout: 3_000 }),
   );
+  const hint = grid(page).getByText(ru.Baza.errors.odds);
+  await expect(hint).toBeVisible();
+  // Readable: one or two lines, not a column of words as narrow as the field.
+  const lineHeight = await hint.evaluate((el) =>
+    Number.parseFloat(getComputedStyle(el).lineHeight),
+  );
+  expect((await hint.boundingBox())?.height).toBeLessThanOrEqual(2 * lineHeight + 1);
+
+  expect(page.url()).toBe(url);
+  await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(MATCH_COUNT);
+  await expect(championshipLabel).toBeVisible();
+  await expect(summaryCards(page)).toHaveCount(1 + matchGridColumns.length);
+  await expect(page.locator(".recharts-line-curve")).toHaveCount(1);
+
+  // A neighbour refused for the same reason: it is shown once, not one hint over the other.
+  const home = grid(page).getByRole("textbox", { name: ru.Baza.columns.home, exact: true });
+  await typeUntil(home, "abc", () =>
+    expect(home).toHaveAttribute("aria-invalid", "true", { timeout: 3_000 }),
+  );
+  await expect(grid(page).locator('[data-slot="data-grid-filter-error"]')).toHaveCount(1);
+
+  // Another field's odds are sent; the unsent ones stay typed, with their reason.
+  await typeUntil(home, "3,4", () =>
+    expect(page).toHaveURL(/[?&]home=3%2C4(?:&|$)/, { timeout: 3_000 }),
+  );
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await expect(field).toHaveValue("abc");
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+  await expect(home).not.toHaveAttribute("aria-invalid", "true");
+
+  await field.fill("");
+  await expect(field).not.toHaveAttribute("aria-invalid", "true");
+  await expect(hint).toHaveCount(0);
+});
+
+test("a search with no rows still names its championship", async ({ page }) => {
+  const field = grid(page).getByRole("textbox", { name: ru.Baza.columns.draw, exact: true });
+  await typeUntil(field, "999", () =>
+    expect(page).toHaveURL(/[?&]draw=999(?:&|$)/, { timeout: 3_000 }),
+  );
+  await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(0);
+  await expect(
+    page.getByText(ru.Baza.filters.championship.replace("{name}", championship.name)),
+  ).toBeVisible();
+});
+
+test("an odds value in a link that the API refuses is shown under its column", async ({ page }) => {
+  await page.goto(`/baza?championshipId=${championship.id}&draw=1`);
+  const field = grid(page).getByRole("textbox", { name: ru.Baza.columns.draw, exact: true });
+  await expect(field).toHaveAttribute("aria-invalid", "true");
   await expect(grid(page).getByText(ru.Baza.errors.odds)).toBeVisible();
   await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(0);
 
-  await field.fill("");
-  await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(MATCH_COUNT);
+  await typeUntil(field, "", () =>
+    expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(MATCH_COUNT, { timeout: 3_000 }),
+  );
   await expect(field).not.toHaveAttribute("aria-invalid", "true");
+});
+
+/** The grid's scroll area: the table's parent. */
+const scrollArea = (page: Page) => grid(page).locator("xpath=..");
+const scrollLeft = (page: Page) => scrollArea(page).evaluate((area) => area.scrollLeft);
+
+test("the header row stays in sight, over its columns, while the rows scroll", async ({ page }) => {
+  // Shorter than the grid, so its rows cannot all be in sight at once.
+  await page.setViewportSize({ width: 900, height: 220 });
+  const header = (name: string) => grid(page).getByRole("columnheader", { name, exact: true });
+  const last = grid(page).locator("tbody tr[data-row]").last();
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport();
+  await expect(header(ru.Baza.columns.championship)).toBeInViewport();
+
+  await scrollArea(page).evaluate((area) => {
+    area.scrollLeft = 300;
+  });
+  const away = header(ru.Baza.columns.away);
+  await expect(away).toBeInViewport();
+  const index = await away.evaluate((th) => (th as HTMLTableCellElement).cellIndex);
+  const cell = last.locator("td").nth(index);
+  const [headerBox, cellBox] = [await away.boundingBox(), await cell.boundingBox()];
+  expect(headerBox?.x).toBe(cellBox?.x);
+  expect(headerBox?.width).toBe(cellBox?.width);
+});
+
+test("another view opens scrolled to the grid's start; typing a filter keeps the scroll", async ({
+  page,
+}) => {
+  const lastColumn = matchGridColumns[matchGridColumns.length - 1] ?? "home";
+  const field = grid(page).getByRole("textbox", { name: ru.Baza.columns[lastColumn], exact: true });
+  await typeUntil(field, "1,2", () =>
+    expect(page).toHaveURL(new RegExp(`[?&]${lastColumn}=1%2C2(?:&|$)`), { timeout: 3_000 }),
+  );
+  // The new rows are in: typing has not scrolled the grid back.
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await expect.poll(() => scrollLeft(page)).toBeGreaterThan(0);
+
+  await page.getByRole("button", { name: ru.Baza.filters.clearChampionship }).click();
+  await expect(page).not.toHaveURL(/[?&]championshipId=/);
+  await expect.poll(() => scrollLeft(page)).toBe(0);
 });
 
 const summaryCards = (page: Page) =>
