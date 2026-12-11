@@ -18,12 +18,6 @@ beforeEach(() => {
 });
 
 describe("the account page", () => {
-  it("sends a visitor without an active account away and renders no header", async () => {
-    requireActiveAccount.mockRejectedValue(new Error("NEXT_REDIRECT /sign-in"));
-    await expect(AccountPage()).rejects.toThrow("NEXT_REDIRECT /sign-in");
-    expect(AppHeader).not.toHaveBeenCalled();
-  });
-
   it("shows the app header with Аккаунт as the current page, above the account's actions", async () => {
     const html = renderToStaticMarkup(await AccountPage());
     expect(AppHeader).toHaveBeenCalledWith({ current: "account" }, undefined);

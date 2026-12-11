@@ -2,7 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { SavedFilter } from "@smart-bet/contracts";
 import { TIME_ZONE_COOKIE } from "../src/lib/time-zone.ts";
 import { bazaSeed, E2E_API_PORT } from "./baza-data.ts";
-import { ru } from "./support.ts";
+import { ru, signIn } from "./support.ts";
 
 // "Мои фильтры" against the real API and the seeded test database (playwright.config.ts): a
 // filter saved in База is listed with its conditions, opens in База on the same matches, and is
@@ -14,14 +14,6 @@ const API_URL = `http://127.0.0.1:${E2E_API_PORT}`;
 const WEB_ORIGIN = "http://127.0.0.1:3100";
 const ZONE = "Europe/Moscow";
 test.use({ timezoneId: ZONE });
-
-async function signIn(page: Page) {
-  await page.goto("/sign-in");
-  await page.getByLabel(ru.Access.fields.email).fill(user.email);
-  await page.getByLabel(ru.Access.fields.password).fill(user.password);
-  await page.getByRole("button", { name: ru.Access.signIn.submit }).click();
-  await expect(page).toHaveURL(/\/account$/);
-}
 
 const grid = (page: Page) => page.getByRole("table", { name: ru.Baza.gridLabel });
 
@@ -73,7 +65,7 @@ const item = (page: Page, name: string): Locator =>
     .filter({ has: page.getByRole("heading", { name, exact: true }) });
 
 test.beforeEach(async ({ page }) => {
-  await signIn(page);
+  await signIn(page, user);
   // The zone's cookie up front: the page's own refresh that sets it would read the list again,
   // and drop a filter a test deletes behind its back.
   await page

@@ -18,8 +18,13 @@ const links = (html: string) =>
     return `${href} ${label}${attributes.includes('aria-current="page"') ? " *" : ""}`;
   });
 
+/** Every web flag is on apart from those named. */
+const flagsOff = (...off: string[]) =>
+  isWebFlagOn.mockImplementation(async (name: string) => !off.includes(name));
+
 beforeEach(() => {
-  isWebFlagOn.mockReset().mockResolvedValue(true);
+  isWebFlagOn.mockReset();
+  flagsOff();
 });
 
 describe("the app header", () => {
@@ -33,21 +38,27 @@ describe("the app header", () => {
     expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 
-  it("links to База, Мои фильтры and Аккаунт while savedFilters is on", async () => {
+  it("links to База, Мои фильтры and Аккаунт while matchGrid and savedFilters are on", async () => {
     expect(links(await render("baza"))).toEqual([
       "/baza links.baza *",
       "/saved-filters links.savedFilters",
       "/account links.account",
     ]);
+    expect(isWebFlagOn).toHaveBeenCalledWith("matchGrid");
     expect(isWebFlagOn).toHaveBeenCalledWith("savedFilters");
   });
 
   it("hides the Мои фильтры link while savedFilters is off", async () => {
-    isWebFlagOn.mockResolvedValue(false);
+    flagsOff("savedFilters");
     expect(links(await render("account"))).toEqual([
       "/baza links.baza",
       "/account links.account *",
     ]);
+  });
+
+  it("hides the База and Мои фильтры links while matchGrid is off: both pages need it", async () => {
+    flagsOff("matchGrid");
+    expect(links(await render("account"))).toEqual(["/account links.account *"]);
   });
 
   it("marks only the current page", async () => {

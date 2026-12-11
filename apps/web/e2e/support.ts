@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page, type Request } from "@playwright/test";
 import ru from "../messages/ru.json" with { type: "json" };
 
 // UI text comes from the catalogue, so a copy change does not break the tests.
@@ -32,4 +32,36 @@ export async function tabTo(
     await page.keyboard.press(tabKey(browserName));
   }
   throw new Error(`Tab did not reach the target in ${maxPresses} presses`);
+}
+
+/**
+ * Signs in and waits for the account page. A click before hydration submits the form natively
+ * (a page reload) instead of sending the API request, so the form is filled and submitted again
+ * until the request goes out.
+ */
+export async function signIn(page: Page, user: { email: string; password: string }): Promise<void> {
+  await page.goto("/sign-in");
+  let sent: Request | undefined;
+  const capture = (request: Request) => {
+    if (
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/api/auth/sign-in/email"
+    )
+      sent ??= request;
+  };
+  page.on("request", capture);
+  try {
+    await expect(async () => {
+      if (sent) return;
+      await page.getByLabel(ru.Access.fields.email).fill(user.email, { timeout: 3_000 });
+      await page.getByLabel(ru.Access.fields.password).fill(user.password, { timeout: 3_000 });
+      if (!sent)
+        await page.getByRole("button", { name: ru.Access.signIn.submit }).click({ timeout: 8_000 });
+      await expect.poll(() => sent, { timeout: 2_000 }).toBeDefined();
+    }).toPass({ intervals: [1_000, 2_000], timeout: 20_000 });
+  } finally {
+    page.off("request", capture);
+  }
+  expect((await sent?.response())?.status()).toBe(200);
+  await expect(page).toHaveURL(/\/account$/);
 }
