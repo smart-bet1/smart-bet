@@ -157,18 +157,17 @@ export type PageLinks = Record<"first" | "previous" | "next", BazaSearch | null>
 
 /**
  * The pager's links around the page shown: previous and next where the API says rows lie, and
- * the first page from any later one. The first page is read as of the page's moment, as every
- * page of the search is. A later page that was refused or shows nothing still leads back.
+ * the first page from any later one. The first page drops the page and so is read as of the
+ * moment its URL names, or now. A later page that was refused or shows nothing still leads back.
  */
 export function pageLinksOf(
   search: BazaSearch,
-  page: Pick<MatchGridPage, "asOf" | "rows" | "nextCursor" | "prevCursor"> | null,
+  page: Pick<MatchGridPage, "rows" | "nextCursor" | "prevCursor"> | null,
 ): PageLinks {
   const filters = filtersOf(search);
   const onFirst = page !== null && page.rows.length > 0 && page.prevCursor === null;
   return {
-    first:
-      isLaterPage(search) && !onFirst ? { ...filters, ...(page && { asOf: page.asOf }) } : null,
+    first: isLaterPage(search) && !onFirst ? filters : null,
     previous: page?.prevCursor ? { ...filters, before: page.prevCursor } : null,
     next: page?.nextCursor ? { ...filters, cursor: page.nextCursor } : null,
   };
@@ -184,8 +183,8 @@ function searchOf(search: BazaSearch): string {
 }
 
 /**
- * Whether only the page changed: the same filters and chart on another page. The first page's
- * link names the moment the later pages carried in their cursor, so the moment may appear.
+ * Whether only the page changed: the same filters and chart on another page. The moment is not
+ * compared: later pages carry it in their cursor, the first page in the URL or not at all.
  */
 export const turnsPage = (from: BazaSearch, to: BazaSearch): boolean =>
   !samePage(from, to) && searchOf(from) === searchOf(to);

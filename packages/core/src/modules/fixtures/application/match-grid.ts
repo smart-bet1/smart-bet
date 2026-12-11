@@ -71,7 +71,8 @@ export type PageSides = { newer: boolean; older: boolean };
 
 /**
  * One page of the grid and which sides of it hold more rows. Asks for one row more than the page
- * holds, on the side it reads towards; the other side holds the row its cursor came from.
+ * holds, on the side it reads towards; the other side holds the row its cursor came from, unless
+ * a stale or edited cursor names a row the filters no longer match.
  */
 export async function listMatchGrid(
   deps: { reader: MatchGridReader },

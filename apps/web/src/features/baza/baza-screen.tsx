@@ -18,12 +18,15 @@ const NO_COLUMN_ERRORS = {};
 function Pager({ search, page }: { search: BazaSearch; page: MatchGridPage | null }) {
   const t = useTranslations("Baza");
   const links = pageLinksOf(search, page);
-  const shown = (["first", "previous", "next"] as const).filter((key) => links[key] !== null);
+  const shown = (["first", "previous", "next"] as const).flatMap((key) => {
+    const to = links[key];
+    return to === null ? [] : [{ key, to }];
+  });
   if (shown.length === 0) return null;
   return (
     <nav aria-label={t("pages.label")} className="flex gap-2">
-      {shown.map((key) => (
-        <Link key={key} href={bazaHref(links[key] ?? {})} scroll={false} className={pageLink}>
+      {shown.map(({ key, to }) => (
+        <Link key={key} href={bazaHref(to)} scroll={false} className={pageLink}>
           {t(`pages.${key}`)}
         </Link>
       ))}
