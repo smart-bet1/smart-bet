@@ -2,9 +2,9 @@ import { FormMessage } from "@smart-bet/ui";
 import { useTranslations } from "next-intl";
 import { CorridorSummary } from "../../components/corridor-summary.tsx";
 import { HistoryNote } from "../../components/history-note.tsx";
-import { AsOfLine } from "./as-of-line.tsx";
 import { Rate } from "../../components/rate.tsx";
 import type { SummaryResult } from "./api.ts";
+import { AsOfLine } from "./as-of-line.tsx";
 import { ChartOutcomeSelect, EquityChart } from "./equity-chart.tsx";
 import { type BazaSearch, chartOutcomeOf, equityPointsOf, summaryCardsOf } from "./view.ts";
 
