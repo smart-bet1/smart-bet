@@ -80,8 +80,8 @@ Planning the config and flags work
 - `platform/` holds no business rules and never imports `modules/`; it may import
   `packages/contracts`. Modules (except their `domain/`) and the composition roots (`apps/api`,
   `apps/worker`) may import `platform/`.
-- `domain/` receives settings as parameters: a domain function that needs the small-sample
-  threshold takes it as an argument; `application/` reads it from config.
+- `domain/` receives settings as parameters: a domain function that needs the data staleness
+  limit takes it as an argument; `application/` reads it from config.
 - The composition roots create the database client and inject it; inside a module only
   `infrastructure/` uses it, as ADR-003 section 2 already requires for Prisma and SQL.
 - **Only the config concern reads `process.env`:** `packages/core/src/platform/config/` on the

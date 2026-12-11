@@ -1,5 +1,4 @@
 import { Decimal } from "decimal.js";
-import { isSmallSample } from "../sample/small-sample.ts";
 import { type Score, type Selection, type Settlement, settle } from "../settlement/settle.ts";
 
 // Flat-stake results of an odds corridor (GLOSSARY, "Odds corridor", "Profit"): one stake unit on
@@ -21,7 +20,6 @@ export type OutcomeSummary = {
   losses: number;
   voids: number;
   profit: string;
-  smallSample: boolean;
   /** Profit after each bet: `profit[k]` is the total after the bet on `matches[match[k]]`. */
   equityCurve: { match: number[]; profit: string[] };
 };
@@ -48,8 +46,7 @@ const byKickoffThenId = (a: CorridorMatch<string>, b: CorridorMatch<string>): nu
 /**
  * Flat-stake results per outcome over the matches given, which must already be the corridor's
  * settled matches as of `asOf` (echoed back). Each outcome is the selection it settles as. A match
- * without a price for an outcome is not a bet on it. Small samples are flagged on the number of
- * bets, voids included, against `smallSampleThreshold` from configuration.
+ * without a price for an outcome is not a bet on it.
  *
  * Each bet is struck at the price given, which callers pass as the match's shown price. For a
  * settled match that is its last pre-match price, since every price's availableAt is at most the
@@ -60,7 +57,6 @@ export function summarizeCorridor<O extends string>(input: {
   asOf: Date;
   outcomes: Record<O, Selection>;
   matches: readonly CorridorMatch<O>[];
-  smallSampleThreshold: number;
 }): CorridorSummary<O> {
   const matches = [...input.matches].sort(byKickoffThenId);
   const outcomes = {} as Record<O, OutcomeSummary>;
@@ -72,7 +68,6 @@ export function summarizeCorridor<O extends string>(input: {
       losses: 0,
       voids: 0,
       profit: "0",
-      smallSample: true,
       equityCurve: { match: [], profit: [] },
     };
     let total = new Decimal(0);
@@ -89,7 +84,6 @@ export function summarizeCorridor<O extends string>(input: {
       summary.equityCurve.profit.push(total.toFixed());
     });
     summary.profit = total.toFixed();
-    summary.smallSample = isSmallSample(summary.bets, input.smallSampleThreshold);
     outcomes[outcome] = summary;
   }
   return {

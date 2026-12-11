@@ -281,8 +281,6 @@ export type MatchGridRow = z.infer<typeof matchGridRowSchema>;
 export const matchGridPageSchema = z.object({
   /** The moment the page shows: only prices and results known before it. */
   asOf: z.iso.datetime(),
-  /** Samples below it are small (GLOSSARY, "Small sample"). */
-  smallSampleThreshold: z.number().int().positive(),
   rows: z.array(matchGridRowSchema),
   /** As `cursor`, the next page. */
   nextCursor: z.string().nullable(),
@@ -312,11 +310,6 @@ export const outcomeSummarySchema = z.object({
   /** Odds − 1 per win, −1 per loss, 0 per void (GLOSSARY, "Profit"). */
   profit: profitSchema,
   /**
-   * Whether the profit's sample, `bets` (voids included), is below smallSampleThreshold
-   * (GLOSSARY, "Small sample"). A hit rate, should one be added, needs its own sample and flag.
-   */
-  smallSample: z.boolean(),
-  /**
    * The equity curve (GLOSSARY, "Equity curve"), oldest kickoff first: `profit[k]` is the total after the bet on
    * `matches[match[k]]`.
    */
@@ -333,8 +326,6 @@ export const outcomeSummarySchema = z.object({
 export const matchSummarySchema = z.object({
   /** The moment the summary is read as of: only prices and results known before it. */
   asOf: z.iso.datetime(),
-  /** Samples below it are small (GLOSSARY, "Small sample"). */
-  smallSampleThreshold: z.number().int().positive(),
   matchCount: z.number().int().nonnegative(),
   /** Every match summed, oldest kickoff first, then by ID; equity curve points refer to it. */
   matches: z.array(z.object({ id: z.uuid(), kickoffAt: z.iso.datetime() })),

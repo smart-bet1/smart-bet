@@ -22,5 +22,4 @@ export {
   type OddsPrefixRange,
   parseOddsPrefix,
 } from "./odds/odds-prefix.ts";
-export { isSmallSample } from "./sample/small-sample.ts";
 export { type Score, type Selection, type Settlement, settle } from "./settlement/settle.ts";

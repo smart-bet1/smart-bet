@@ -39,8 +39,6 @@ export type MatchRoutesDeps = {
   summarize: (filters: MatchFilters) => Promise<CorridorSummary<GridColumn>>;
   /** The default asOf, and the latest one accepted. */
   now: () => Date;
-  /** Configuration's small-sample threshold, returned with every page and summary. */
-  smallSampleThreshold: number;
 };
 
 const searchRoute = (deps: MatchRoutesDeps) =>
@@ -102,9 +100,8 @@ const futureAsOf = (field: "asOf" | "cursor" | "before"): ApiError => ({
   details: { [field]: ["expected a moment no later than now"] },
 });
 
-const summaryBody = (summary: CorridorSummary<GridColumn>, threshold: number): MatchSummary => ({
+const summaryBody = (summary: CorridorSummary<GridColumn>): MatchSummary => ({
   asOf: summary.asOf.toISOString(),
-  smallSampleThreshold: threshold,
   matchCount: summary.matches.length,
   matches: summary.matches.map(({ id, kickoffAt }) => ({ id, kickoffAt: kickoffAt.toISOString() })),
   outcomes: summary.outcomes,
@@ -153,7 +150,6 @@ export const createMatchRoutes = (deps: MatchRoutesDeps) => {
       return c.json(
         {
           asOf: asOf.toISOString(),
-          smallSampleThreshold: deps.smallSampleThreshold,
           rows,
           ...pageCursors(asOf, rows, found),
         },
@@ -166,6 +162,6 @@ export const createMatchRoutes = (deps: MatchRoutesDeps) => {
       const asOf = query.asOf ?? now;
       if (asOf > now) return c.json(futureAsOf("asOf"), 400);
       const summary = await deps.summarize(matchFiltersOf(query, asOf));
-      return c.json(summaryBody(summary, deps.smallSampleThreshold), 200);
+      return c.json(summaryBody(summary), 200);
     });
 };

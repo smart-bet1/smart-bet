@@ -37,7 +37,6 @@ describe("parseConfig", () => {
       environment: "development",
       apiPort: 3001,
       databaseUrl,
-      smallSampleThreshold: 10,
       dataStaleAfterSeconds: 10_800,
       savedFilterLimit: 50,
       logLevel: "info",
@@ -56,7 +55,6 @@ describe("parseConfig", () => {
       parse({
         API_PORT: "4000",
         DATABASE_URL: "postgresql://other:secret@db.internal:6543/smartbet",
-        SMALL_SAMPLE_THRESHOLD: "30",
         DATA_STALE_AFTER_SECONDS: "3600",
         SAVED_FILTER_LIMIT: "20",
         LOG_LEVEL: "debug",
@@ -67,7 +65,6 @@ describe("parseConfig", () => {
       environment: "test",
       apiPort: 4000,
       databaseUrl: "postgresql://other:secret@db.internal:6543/smartbet",
-      smallSampleThreshold: 30,
       dataStaleAfterSeconds: 3600,
       savedFilterLimit: 20,
       logLevel: "debug",
@@ -92,22 +89,17 @@ describe("parseConfig", () => {
   });
 
   it("treats an empty value as unset", () => {
-    expect(parse({ API_PORT: "", SMALL_SAMPLE_THRESHOLD: "" })).toMatchObject({
+    expect(parse({ API_PORT: "", DATA_STALE_AFTER_SECONDS: "" })).toMatchObject({
       apiPort: 3001,
-      smallSampleThreshold: 10,
+      dataStaleAfterSeconds: 10_800,
     });
   });
 
-  it.each(["abc", "0", "-5", "1.5", "1e3", " 10"])(
-    "rejects SMALL_SAMPLE_THRESHOLD=%j and names the variable",
-    (value) => {
-      expect(() => parse({ SMALL_SAMPLE_THRESHOLD: value })).toThrow(
-        /SMALL_SAMPLE_THRESHOLD: expected a positive integer/,
-      );
-    },
-  );
+  it("ignores a variable it does not read, such as one left in an old .env", () => {
+    expect(parse({ RETIRED_SETTING: "abc" })).toEqual(parse({}));
+  });
 
-  it.each(["0", "3h", "-1"])(
+  it.each(["abc", "0", "-5", "1.5", "1e3", " 10", "3h"])(
     "rejects DATA_STALE_AFTER_SECONDS=%j and names the variable",
     (value) => {
       expect(() => parse({ DATA_STALE_AFTER_SECONDS: value })).toThrow(
@@ -328,7 +320,7 @@ describe("parseAccessConfig", () => {
 describe("loadConfigOrExit", () => {
   it("prints the invalid variable and exits with code 1", () => {
     vi.stubEnv("DATABASE_URL", databaseUrl);
-    vi.stubEnv("SMALL_SAMPLE_THRESHOLD", "abc");
+    vi.stubEnv("DATA_STALE_AFTER_SECONDS", "abc");
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const exit = vi.spyOn(process, "exit").mockImplementation((code) => {
       throw new Error(`exit ${code}`);
@@ -336,6 +328,6 @@ describe("loadConfigOrExit", () => {
 
     expect(() => loadConfigOrExit()).toThrow("exit 1");
     expect(exit).toHaveBeenCalledWith(1);
-    expect(error).toHaveBeenCalledWith(expect.stringMatching(/SMALL_SAMPLE_THRESHOLD/));
+    expect(error).toHaveBeenCalledWith(expect.stringMatching(/DATA_STALE_AFTER_SECONDS/));
   });
 });
