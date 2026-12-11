@@ -15,6 +15,17 @@ type Row = Omit<AccountEntry, "kind" | "role" | "expiresAt"> & {
   expiresAt: Date | null;
 };
 
+const unusedInviteWithoutAccount = Prisma.sql`i.used_at IS NULL
+  -- OFFSET 0 keeps the directory's check per row rather than scanning every invite.
+  AND NOT EXISTS (SELECT 1 FROM "user" u WHERE u.email = i.email OFFSET 0)`;
+
+const pendingInvite = Prisma.sql`${unusedInviteWithoutAccount}
+  AND NOT EXISTS (
+    SELECT 1 FROM invite newer
+    WHERE newer.email = i.email AND newer.used_at IS NULL
+      AND (newer.created_at, newer.id::text COLLATE "C") > (i.created_at, i.id::text COLLATE "C")
+  )`;
+
 // Accounts, and the newest unused invite of each address that has no account, as one list for
 // keyset pagination: ordered by (created_at, id) descending, both tables' IDs compared as text in
 // the "C" collation, so the order does not depend on the database's locale. Each branch applies
@@ -50,20 +61,24 @@ const entries = (cursor: AccountCursor | undefined, limit: number) => {
           i.expires_at, i.created_at, NULL::timestamptz, NULL::timestamptz
    FROM invite i
    LEFT JOIN "user" inviter ON inviter.id = i.created_by_id
-   WHERE i.used_at IS NULL
-     -- OFFSET 0 keeps this a per-row check on the index scan: as an anti join, the planner
-     -- assumes most invites have an account and reads every invite instead.
-     AND NOT EXISTS (SELECT 1 FROM "user" u WHERE u.email = i.email OFFSET 0)
-     AND NOT EXISTS (
-       SELECT 1 FROM invite newer
-       WHERE newer.email = i.email AND newer.used_at IS NULL
-         AND (newer.created_at, newer.id::text COLLATE "C") > (i.created_at, i.id::text COLLATE "C")
-     )
+   WHERE ${pendingInvite}
      ${after(Prisma.sql`i.created_at`, Prisma.sql`i.id::text COLLATE "C"`)}
    -- A UUID orders like its text in the "C" collation, and this order matches the index.
    ORDER BY i.created_at DESC, i.id DESC
    LIMIT ${limit})`;
 };
+
+export const createPrismaAccountCounts = (db: Db) => ({
+  signedIn: (from: Date, now: Date) =>
+    db.user.count({ where: { role: { not: "admin" }, lastSignInAt: { gte: from, lte: now } } }),
+  pendingInvites: async (now: Date) => {
+    const [row] = await db.$queryRaw<{ count: bigint }[]>`
+      SELECT count(*) FROM invite i
+      WHERE ${unusedInviteWithoutAccount} AND i.expires_at > ${now}`;
+    if (!row) throw new Error("Missing invite count");
+    return Number(row.count);
+  },
+});
 
 export const createPrismaAccountDirectory = (db: Db): AccountDirectory => ({
   list: async ({ cursor, limit }) => {

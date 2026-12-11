@@ -17,6 +17,18 @@ export type ReadDataHealthDeps = {
   refusalsLimit: number;
 };
 
+export function freshnessOf(
+  newestImportAt: Date | null,
+  now: Date,
+  staleAfterSeconds: number,
+): DataHealthReport["freshness"] {
+  return {
+    newestImportAt,
+    staleAfterSeconds,
+    stale: isStale(newestImportAt, now, staleAfterSeconds),
+  };
+}
+
 export type DataHealthReport = {
   asOf: Date;
   todayFrom: Date;
@@ -44,10 +56,6 @@ export async function readDataHealth(
     jobs,
     counts,
     imports,
-    freshness: {
-      newestImportAt,
-      staleAfterSeconds: deps.staleAfterSeconds,
-      stale: isStale(newestImportAt, now, deps.staleAfterSeconds),
-    },
+    freshness: freshnessOf(newestImportAt, now, deps.staleAfterSeconds),
   };
 }
