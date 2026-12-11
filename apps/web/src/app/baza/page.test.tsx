@@ -7,6 +7,7 @@ const requireActiveAccount = vi.hoisted(() => vi.fn());
 const searchMatches = vi.hoisted(() => vi.fn());
 const summarizeMatches = vi.hoisted(() => vi.fn());
 const BazaSummary = vi.hoisted(() => vi.fn(() => "summary"));
+const AsOfLine = vi.hoisted(() => vi.fn(({ asOf }: { asOf: string }) => `as-of:${asOf}`));
 const requestTimeZone = vi.hoisted(() => vi.fn());
 const SaveFilter = vi.hoisted(() => vi.fn(() => "save"));
 const BazaScreen = vi.hoisted(() =>
@@ -25,6 +26,7 @@ vi.mock("../../flags.ts", () => ({ requireWebFlag, isWebFlagOn }));
 vi.mock("../../features/access/session.ts", () => ({ requireActiveAccount }));
 vi.mock("../../features/baza/api.ts", () => ({ searchMatches, summarizeMatches }));
 vi.mock("../../features/baza/baza-summary.tsx", () => ({ BazaSummary }));
+vi.mock("../../features/baza/as-of-line.tsx", () => ({ AsOfLine }));
 vi.mock("../../features/baza/baza-screen.tsx", () => ({ BazaScreen }));
 vi.mock("../../features/baza/save-filter.tsx", () => ({ SaveFilter }));
 vi.mock("../../lib/request-time-zone.ts", () => ({ requestTimeZone }));
@@ -49,6 +51,7 @@ beforeEach(() => {
   requestTimeZone.mockReset().mockResolvedValue("Europe/Moscow");
   BazaScreen.mockClear();
   BazaSummary.mockClear();
+  AsOfLine.mockClear();
   SaveFilter.mockClear();
 });
 
@@ -106,11 +109,16 @@ describe("the База page", () => {
     expect(BazaSummary).toHaveBeenCalledWith(
       expect.objectContaining({
         result: { ok: false, error: "unavailable" },
+        pageAsOf: asOf,
         timeZone: "Europe/Moscow",
       }),
       undefined,
     );
     expect(html).toContain("summary");
+    // One data moment for the summary and the grid, above both.
+    expect(AsOfLine).toHaveBeenCalledOnce();
+    expect(AsOfLine).toHaveBeenCalledWith({ asOf, timeZone: "Europe/Moscow" }, undefined);
+    expect(html.indexOf(`as-of:${asOf}`)).toBeLessThan(html.indexOf("summary"));
     expect(BazaScreen).toHaveBeenCalled();
   });
 
@@ -119,6 +127,7 @@ describe("the База page", () => {
     await render({ home: "2,1" });
     expect(summarizeMatches).not.toHaveBeenCalled();
     expect(BazaSummary).not.toHaveBeenCalled();
+    expect(AsOfLine).not.toHaveBeenCalled();
     expect(SaveFilter).not.toHaveBeenCalled();
     expect(BazaScreen).toHaveBeenCalled();
   });

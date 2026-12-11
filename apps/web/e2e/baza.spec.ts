@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, type Request, test } from "@playwright
 import { displayProfit } from "@smart-bet/analytics";
 import { type MatchSummary, matchGridColumns, type SavedFilterPage } from "@smart-bet/contracts";
 import { apiQueryOf, bazaSearchFrom, summaryQueryOf } from "../src/features/baza/view.ts";
+import { formatDateTime } from "../src/i18n/format.ts";
 import { bazaSeed, E2E_API_PORT } from "./baza-data.ts";
 import { ru } from "./support.ts";
 
@@ -239,14 +240,14 @@ test("the summary is the API's for the grid's filters, under one data moment, an
   page,
 }) => {
   await expect.poll(() => shownSummary(page)).toEqual(await apiSummary(page));
-  // The data moment is one "Данные на" line, without a zone; no card or chart repeats it.
-  const asOfPrefix = ru.Baza.asOf.replace("{dateTime}", "");
-  const asOfLine = page.getByText(asOfPrefix);
-  await expect(asOfLine).toHaveCount(1);
-  await expect(asOfLine).toHaveText(
-    new RegExp(`^${asOfPrefix}\\d{2}\\.\\d{2}\\.\\d{4}, \\d{2}:\\d{2}$`),
-  );
-  await expect(page.locator("time[datetime]")).toHaveCount(1);
+  // The data moment is one "Данные на" line in the browser's zone, without naming it; no card or
+  // chart repeats it.
+  const moment = page.locator("time[datetime]");
+  await expect(moment).toHaveCount(1);
+  const asOf = (await moment.getAttribute("datetime")) ?? "";
+  const shown = formatDateTime(asOf, { locale: "ru", timeZone: ZONE });
+  await expect(moment).toHaveText(ru.Baza.asOf.replace("{dateTime}", shown));
+  await expect(page.getByText(ru.Baza.asOf.replace("{dateTime}", ""))).toHaveCount(1);
   await expect(page.getByRole("heading", { name: chartTitle("home") })).toBeVisible();
   await expect(page.locator(".recharts-line-curve")).toHaveCount(1);
   await expect(page.getByText(ru.HistoryNote.label)).toBeVisible();
