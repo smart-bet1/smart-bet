@@ -7,9 +7,8 @@ const AppHeader = vi.hoisted(() =>
 );
 vi.mock("next-intl/server", () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock("../../../features/access/session.ts", () => ({ requireActiveAccount }));
-vi.mock("../../../features/access/account-actions.tsx", () => ({
-  AccountActions: () => "actions",
-}));
+vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
+vi.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
 vi.mock("../../app-header.tsx", () => ({ AppHeader }));
 
 const { default: AccountPage } = await import("./page.tsx");
@@ -24,6 +23,12 @@ describe("the account page", () => {
     const html = renderToStaticMarkup(await AccountPage());
     expect(html).toMatch(/^header:account/);
     expect(html.indexOf("header:account")).toBeLessThan(html.indexOf("account.title"));
-    expect(html).toContain("actions");
+    expect(html).toContain("account.signOutEverywhere");
+  });
+
+  it("leaves the sign-out button to the header and keeps signing out on all devices", async () => {
+    const html = renderToStaticMarkup(await AccountPage());
+    expect(html).toContain(">account.signOutEverywhere<");
+    expect(html).not.toContain(">account.signOut<");
   });
 });

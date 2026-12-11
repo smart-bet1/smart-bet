@@ -13,7 +13,7 @@ export default async function AccountPage() {
         <h1 className="font-semibold text-2xl">{t("account.title")}</h1>
         <p className="text-sm">{t("account.signedInAs", { email: session.user.email })}</p>
         <div className="w-full max-w-sm">
-          <AccountActions />
+          <AccountActions withSignOut={false} />
         </div>
       </main>
     </>
