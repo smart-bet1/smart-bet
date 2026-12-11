@@ -5,6 +5,9 @@ const requireWebFlag = vi.hoisted(() => vi.fn());
 const requireActiveAccount = vi.hoisted(() => vi.fn());
 const listSavedFilters = vi.hoisted(() => vi.fn());
 const SavedFiltersScreen = vi.hoisted(() => vi.fn(() => "screen"));
+const AppHeader = vi.hoisted(() =>
+  vi.fn(({ current }: { current: string }) => `header:${current}`),
+);
 vi.mock("next/server", () => ({ connection: async () => {} }));
 vi.mock("next-intl/server", () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock("@smart-bet/web-platform/server", () => ({ apiRequest: async () => ({}) }));
@@ -17,6 +20,7 @@ vi.mock("../../features/saved-filters/api.ts", () => ({ listSavedFilters }));
 vi.mock("../../features/saved-filters/saved-filters-screen.tsx", () => ({ SavedFiltersScreen }));
 vi.mock("../../lib/request-time-zone.ts", () => ({ requestTimeZone: async () => "Europe/Moscow" }));
 vi.mock("../../lib/time-zone-cookie.tsx", () => ({ TimeZoneCookie: () => null }));
+vi.mock("../app-header.tsx", () => ({ AppHeader }));
 
 const { default: SavedFiltersPage } = await import("./page.tsx");
 
@@ -53,6 +57,11 @@ describe("the Мои фильтры page", () => {
     requireActiveAccount.mockRejectedValue(new Error("NEXT_REDIRECT /sign-in"));
     await expect(render({})).rejects.toThrow("NEXT_REDIRECT /sign-in");
     expect(listSavedFilters).not.toHaveBeenCalled();
+  });
+
+  it("shows the app header with Мои фильтры as the current page", async () => {
+    const html = await render({});
+    expect(html).toContain("header:savedFilters");
   });
 
   it("lists the page the URL's cursor names, in the user's zone", async () => {

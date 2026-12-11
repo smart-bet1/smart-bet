@@ -1,34 +1,25 @@
 "use client";
 
 import { Button, FormMessage } from "@smart-bet/ui";
-import { postAuth } from "@smart-bet/web-platform";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
-import { type AuthErrorKey, authErrorKey } from "./errors.ts";
+import { useEndSession } from "./use-end-session.ts";
 
-/** Sign out here, or end every session of the account on all devices. */
-export function AccountActions() {
+/**
+ * Sign out here, or end every session of the account on all devices. Pages with the app header
+ * leave out the sign-out button: the header already has one.
+ */
+export function AccountActions({ withSignOut = true }: { withSignOut?: boolean }) {
   const t = useTranslations("Access");
-  const router = useRouter();
-  const [error, setError] = useState<AuthErrorKey | null>(null);
-  const [pending, setPending] = useState(false);
-
-  const run = async (path: "sign-out" | "revoke-sessions") => {
-    setPending(true);
-    const result = await postAuth(path, {}, authErrorKey);
-    setPending(false);
-    if (!result.ok) return setError(result.error);
-    router.replace("/sign-in");
-    router.refresh();
-  };
+  const { end, error, pending } = useEndSession();
 
   return (
     <div className="flex flex-col gap-3">
-      <Button variant="outline" disabled={pending} onClick={() => run("sign-out")}>
-        {t("account.signOut")}
-      </Button>
-      <Button variant="destructive" disabled={pending} onClick={() => run("revoke-sessions")}>
+      {withSignOut && (
+        <Button variant="outline" disabled={pending} onClick={() => end("sign-out")}>
+          {t("account.signOut")}
+        </Button>
+      )}
+      <Button variant="destructive" disabled={pending} onClick={() => end("revoke-sessions")}>
         {t("account.signOutEverywhere")}
       </Button>
       {error && <FormMessage tone="error">{t(`errors.${error}`)}</FormMessage>}

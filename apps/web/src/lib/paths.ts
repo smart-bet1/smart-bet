@@ -5,3 +5,6 @@ export const BAZA_PATH = "/baza";
 
 /** "Мои фильтры": the user's saved База filters. */
 export const SAVED_FILTERS_PATH = "/saved-filters";
+
+/** Аккаунт: who is signed in, and signing out. */
+export const ACCOUNT_PATH = "/account";
