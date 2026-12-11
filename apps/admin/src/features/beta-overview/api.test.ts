@@ -14,6 +14,7 @@ const data = {
   signedIn: { status: "available", value: 2 },
   pendingInvites: { status: "available", value: 0 },
   newFeedback: { status: "unavailable" },
+  appliedFilters: { status: "available", value: 0 },
 } satisfies BetaOverview;
 
 const respond = (status: number, body: unknown) =>
@@ -35,9 +36,30 @@ describe("getBetaOverview", () => {
     expect(headers.get(FORWARDED_CLIENT_IP_HEADER)).toBe(request.clientIp);
   });
 
-  it("rejects a malformed metric instead of rendering a bogus count", async () => {
+  it("keeps the four existing sources when an older API omits the fifth", async () => {
+    const { appliedFilters: _omitted, ...legacy } = data;
+    const fetch = respond(200, legacy);
+    expect(await getBetaOverview({ apiUrl: "http://api.test", request, fetch })).toEqual({
+      ok: true,
+      data: { ...legacy, appliedFilters: { status: "unavailable" } },
+    });
+  });
+
+  it("accepts applied filters being independently unavailable", async () => {
+    const unavailable = {
+      ...data,
+      appliedFilters: { status: "unavailable" },
+    } satisfies BetaOverview;
+    const fetch = respond(200, unavailable);
+    expect(await getBetaOverview({ apiUrl: "http://api.test", request, fetch })).toEqual({
+      ok: true,
+      data: unavailable,
+    });
+  });
+
+  it("rejects a malformed applied-filter metric instead of rendering a bogus count", async () => {
     using _log = vi.spyOn(console, "error").mockImplementation(() => {});
-    const fetch = respond(200, { ...data, signedIn: { status: "available", value: -1 } });
+    const fetch = respond(200, { ...data, appliedFilters: { status: "available", value: -1 } });
     expect(await getBetaOverview({ apiUrl: "http://api.test", request, fetch })).toEqual({
       ok: false,
       error: "unexpected",

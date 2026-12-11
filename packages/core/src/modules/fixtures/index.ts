@@ -1,4 +1,9 @@
-import { DATA_HEALTH_REFUSALS_LIMIT, type Feature } from "@smart-bet/contracts";
+import {
+  DATA_HEALTH_REFUSALS_LIMIT,
+  type Feature,
+  MATCH_GRID_PAGE_DEFAULT,
+  type MatchSummaryQuery,
+} from "@smart-bet/contracts";
 import type { MiddlewareHandler } from "hono";
 import type { Db } from "../../platform/db/index.ts";
 import { type Flags, requireFlag } from "../../platform/flags/index.ts";
@@ -9,6 +14,7 @@ import { freshnessOf, readDataHealth } from "./application/data-health.ts";
 import { importCollectedOdds } from "./application/import-collected-odds.ts";
 import {
   countTwinMatches,
+  matchFiltersOf,
   searchMatches,
   summarizeMatches,
   type TwinCount,
@@ -110,6 +116,9 @@ export function createMatchGrid({
   });
   return {
     routes,
+    /** Read a first page for another use case, using the same search as the grid route. */
+    searchFirstPage: (query: MatchSummaryQuery, asOf: Date) =>
+      searchMatches({ reader }, { ...matchFiltersOf(query, asOf), limit: MATCH_GRID_PAGE_DEFAULT }),
     /**
      * How many settled matches are exact twins of the given odds as of `asOf`: the same read as
      * a twins search, counted. Rejects with a TypeError on an invalid value or market set, or

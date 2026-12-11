@@ -33,6 +33,7 @@ export type AppDeps = {
   matchGrid: ModuleRoutes;
   dataHealth: ModuleRoutes;
   betaOverview: ModuleRoutes;
+  filterUsage: ModuleRoutes;
   savedFilters: ModuleRoutes;
 };
 
@@ -60,6 +61,7 @@ export const createApp = ({
   matchGrid,
   dataHealth,
   betaOverview,
+  filterUsage,
   savedFilters,
 }: AppDeps) => {
   // Every route is declared with a Zod contract, so the app can describe itself at OPENAPI_PATH.
@@ -136,6 +138,7 @@ export const createApp = ({
     matchGrid,
     dataHealth,
     betaOverview,
+    filterUsage,
     savedFilters,
   ];
   // A disabled route stays not found even when the request has no Origin. Once enabled, every

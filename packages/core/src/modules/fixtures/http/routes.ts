@@ -5,22 +5,23 @@ import {
   type ApiError,
   type Feature,
   MATCH_GRID_PAGE_DEFAULT,
-  type MatchGridColumn,
   type MatchGridRow,
   type MatchSummary,
-  type MatchSummaryQuery,
-  matchGridColumns,
   matchGridCursor,
   matchGridPageSchema,
   matchGridQuerySchema,
   matchSummaryQuerySchema,
   matchSummarySchema,
-  twinMarketsOf,
 } from "@smart-bet/contracts";
 import type { MiddlewareHandler } from "hono";
 import { createOpenApiRoutes, errorResponse, jsonContent } from "../../../platform/http/index.ts";
 import { asMiddleware, type Permission } from "../../access/index.ts";
-import type { MatchFilters, MatchSearch, SettledGridRow } from "../application/match-grid.ts";
+import {
+  type MatchFilters,
+  type MatchSearch,
+  matchFiltersOf,
+  type SettledGridRow,
+} from "../application/match-grid.ts";
 import type { GridColumn } from "../domain/match-grid.ts";
 
 const PATH = "/api/matches";
@@ -99,27 +100,6 @@ const futureAsOf = (field: "asOf" | "cursor"): ApiError => ({
   details: { [field]: ["expected a moment no later than now"] },
 });
 
-/** The filters of a query, read as of `asOf`. */
-function filtersOf(query: MatchSummaryQuery, asOf: Date): MatchFilters {
-  const odds: Partial<Record<MatchGridColumn, string>> = {};
-  for (const column of matchGridColumns) {
-    const value = query[column];
-    if (value !== undefined) odds[column] = value;
-  }
-  return {
-    asOf,
-    odds,
-    twins: twinMarketsOf(query),
-    filter: {
-      championshipId: query.championshipId,
-      teamId: query.teamId,
-      side: query.side,
-      kickoffFrom: query.from,
-      kickoffBefore: query.to,
-    },
-  };
-}
-
 const summaryBody = (summary: CorridorSummary<GridColumn>, threshold: number): MatchSummary => ({
   asOf: summary.asOf.toISOString(),
   smallSampleThreshold: threshold,
@@ -141,7 +121,7 @@ export const createMatchRoutes = (deps: MatchRoutesDeps) => {
       const asOf = cursor?.asOf ?? query.asOf ?? now;
       if (asOf > now) return c.json(futureAsOf(cursor ? "cursor" : "asOf"), 400);
       const found = await deps.search({
-        ...filtersOf(query, asOf),
+        ...matchFiltersOf(query, asOf),
         cursor: cursor && { kickoffAt: cursor.kickoffAt, id: cursor.id },
         limit,
       });
@@ -162,7 +142,7 @@ export const createMatchRoutes = (deps: MatchRoutesDeps) => {
       const now = deps.now();
       const asOf = query.asOf ?? now;
       if (asOf > now) return c.json(futureAsOf("asOf"), 400);
-      const summary = await deps.summarize(filtersOf(query, asOf));
+      const summary = await deps.summarize(matchFiltersOf(query, asOf));
       return c.json(summaryBody(summary, deps.smallSampleThreshold), 200);
     });
 };

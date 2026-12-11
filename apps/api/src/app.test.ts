@@ -24,6 +24,7 @@ const setup = (query: () => Promise<unknown> = async () => {}) =>
     matchGrid: { routes: createOpenApiRoutes() },
     dataHealth: { routes: createOpenApiRoutes() },
     betaOverview: { routes: createOpenApiRoutes() },
+    filterUsage: { routes: createOpenApiRoutes() },
     savedFilters: { routes: createOpenApiRoutes() },
   });
 

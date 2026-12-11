@@ -1,12 +1,14 @@
 import { matchGridColumns } from "@smart-bet/contracts";
 import { describe, expect, it, vi } from "vitest";
-import { saveBazaFilter } from "./actions.ts";
-import { saveFilter, searchMatches, summarizeMatches } from "./api.ts";
+import { recordBazaFilterApplied, saveBazaFilter } from "./actions.ts";
+import { confirmFilterApplied, saveFilter, searchMatches, summarizeMatches } from "./api.ts";
 
 // The server action's own dependencies; any call to them would mean the API was asked.
 const webConfig = vi.hoisted(() => vi.fn());
 const apiRequest = vi.hoisted(() => vi.fn());
+const isWebFlagOn = vi.hoisted(() => vi.fn());
 vi.mock("../../config.ts", () => ({ webConfig }));
+vi.mock("../../flags.ts", () => ({ isWebFlagOn }));
 vi.mock("../../lib/request-time-zone.ts", () => ({ requestTimeZone: vi.fn() }));
 vi.mock("@smart-bet/web-platform/server", async (original) => ({
   ...(await original<typeof import("@smart-bet/web-platform/server")>()),
@@ -29,6 +31,47 @@ const PAGE = {
 function answering(status: number, body: unknown) {
   return vi.fn<typeof fetch>(async () => Response.json(body, { status }));
 }
+
+describe("explicit filter application", () => {
+  const record = (fetch: typeof globalThis.fetch) =>
+    confirmFilterApplied(
+      { home: "2.1", to: "2025-03-31T21:00:00.000Z" },
+      { apiUrl: "http://api.test", request: { ...request, origin: "http://web.test" }, fetch },
+    );
+
+  it("posts JSON with the session and browser origin; 204 needs no response body", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(null, { status: 204 }));
+    expect(await record(fetch)).toBe(true);
+    const [rawUrl, init] = fetch.mock.calls[0] ?? [];
+    const url = new URL(String(rawUrl));
+    expect(url.pathname).toBe("/api/baza/filter-applied");
+    expect(url.search).toBe("");
+    expect(init?.method).toBe("POST");
+    expect(init?.body).toBe(JSON.stringify({ home: "2.1", to: "2025-03-31T21:00:00.000Z" }));
+    const headers = new Headers(init?.headers);
+    expect(headers.get("cookie")).toBe("session=s");
+    expect(headers.get("origin")).toBe("http://web.test");
+    expect(headers.get("content-type")).toContain("application/json");
+  });
+
+  it("does not expose a refusal body or transport error", async () => {
+    const response = Response.json({ details: "not for logs" }, { status: 500 });
+    expect(await record(async () => response)).toBe(false);
+    expect(response.bodyUsed).toBe(false);
+    expect(
+      await record(async () => {
+        throw new Error("not for logs");
+      }),
+    ).toBe(false);
+  });
+
+  it("does not construct a request when the flag is off", async () => {
+    isWebFlagOn.mockResolvedValueOnce(false);
+    await recordBazaFilterApplied({ home: "2.1" });
+    expect(isWebFlagOn).toHaveBeenCalledWith("betaOverview");
+    expect(apiRequest).not.toHaveBeenCalled();
+  });
+});
 
 const search = (fetch: typeof globalThis.fetch, query = {}) =>
   searchMatches(query, { apiUrl: "http://api.test", request, fetch, timeZone: "Europe/Moscow" });

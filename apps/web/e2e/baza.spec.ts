@@ -1,6 +1,11 @@
 import { expect, type Locator, type Page, type Request, test } from "@playwright/test";
 import { displayProfit } from "@smart-bet/analytics";
-import { type MatchSummary, matchGridColumns, type SavedFilterPage } from "@smart-bet/contracts";
+import {
+  type MatchSummary,
+  matchGridColumns,
+  matchGridCursor,
+  type SavedFilterPage,
+} from "@smart-bet/contracts";
 import { apiQueryOf, bazaSearchFrom, summaryQueryOf } from "../src/features/baza/view.ts";
 import { formatDateTime } from "../src/i18n/format.ts";
 import { bazaSeed, E2E_API_PORT } from "./baza-data.ts";
@@ -235,6 +240,93 @@ async function apiSummary(page: Page): Promise<string[]> {
 const chartSelect = (page: Page) => page.getByLabel(ru.Baza.summary.chartOutcome);
 const chartTitle = (column: (typeof matchGridColumns)[number]) =>
   ru.Baza.summary.chartTitle.replace("{outcome}", ru.Baza.columns[column]);
+
+test("only a new effective filter sends an application, without waiting to show zero rows", async ({
+  page,
+}) => {
+  let allowFailure: () => void = () => {};
+  const stalled = new Promise<void>((resolve) => {
+    allowFailure = resolve;
+  });
+  const posts: Request[] = [];
+  await page.route("**/baza?*", async (route) => {
+    const request = route.request();
+    if (request.method() !== "POST") return route.continue();
+    posts.push(request);
+    if (!request.postData()?.includes("99998")) return route.continue();
+    await stalled;
+    await route.fulfill({ status: 503 });
+  });
+
+  const rows = grid(page).locator("tbody tr[data-row]");
+  try {
+    const cursor = matchGridCursor("2025-04-01T00:00:00.000Z", {
+      id: championship.id,
+      kickoffAt: "2025-03-31T00:00:00.000Z",
+    });
+    await page.goto(`/baza?championshipId=${championship.id}&cursor=${cursor}`);
+    await waitForGrid(page);
+    await page.getByRole("link", { name: ru.Baza.pages.first }).click();
+    await expect(page).toHaveURL(new RegExp(`/baza\\?championshipId=${championship.id}$`));
+    await page.goto(`/baza?championshipId=${championship.id}&home=2.1`);
+    await waitForGrid(page);
+    await page.reload();
+    await waitForGrid(page);
+    await expect(async () => {
+      await chartSelect(page).selectOption("home");
+      await chartSelect(page).selectOption("draw");
+      await expect(page).toHaveURL(/[?&]chart=draw(?:&|$)/, { timeout: 3_000 });
+    }).toPass({ intervals: [1_000, 2_000], timeout: 20_000 });
+    const home = grid(page).getByRole("textbox", { name: ru.Baza.columns.home, exact: true });
+    await typeUntil(home, "02,1000", () =>
+      expect(page).toHaveURL(/[?&]home=02%2C1000(?:&|$)/, { timeout: 3_000 }),
+    );
+    await expect(rows).toHaveCount(5);
+    expect(posts).toHaveLength(0);
+
+    await typeUntil(home, "99999", () =>
+      expect(page).toHaveURL(/[?&]home=99999(?:&|$)/, { timeout: 3_000 }),
+    );
+    await expect(rows).toHaveCount(0);
+    await expect.poll(() => posts.length).toBe(1);
+    const [accepted] = posts;
+    expect((await accepted?.response())?.status()).toBe(200);
+    expect(accepted?.postData()).toContain("99999");
+    const asOf = await page.locator("time[datetime]").getAttribute("datetime");
+    expect(asOf).not.toBeNull();
+    expect(accepted?.postData()).toContain(`"asOf":"${asOf}"`);
+    expect(accepted?.postData()).not.toContain('"chart"');
+
+    await typeUntil(home, "99998", () =>
+      expect(page).toHaveURL(/[?&]home=99998(?:&|$)/, { timeout: 3_000 }),
+    );
+    await expect(rows).toHaveCount(0);
+    await expect.poll(() => posts.length).toBe(2);
+  } finally {
+    allowFailure();
+    await page.unrouteAll({ behavior: "wait" });
+  }
+  await expect(rows).toHaveCount(0);
+});
+
+test("a valid filter edit does not send an application when the displayed read fails", async ({
+  page,
+}) => {
+  const posts: Request[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && new URL(request.url()).pathname === "/baza")
+      posts.push(request);
+  });
+  await page.goto(`/baza?championshipId=${championship.id}&asOf=2090-01-01T00%3A00%3A00Z`);
+  await expect(page.getByText(ru.Baza.errors.link)).toBeVisible();
+  const home = grid(page).getByRole("textbox", { name: ru.Baza.columns.home, exact: true });
+  await typeUntil(home, "2.1", () =>
+    expect(page).toHaveURL(/[?&]home=2\.1(?:&|$)/, { timeout: 3_000 }),
+  );
+  await expect(page.getByText(ru.Baza.errors.link)).toBeVisible();
+  await expect(page.locator('[aria-busy="true"]').filter({ has: grid(page) })).toHaveCount(0);
+  expect(posts).toHaveLength(0);
+});
 
 test("the summary is the API's for the grid's filters, under one data moment, and survives a reload", async ({
   page,

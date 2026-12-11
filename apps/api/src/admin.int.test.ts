@@ -8,7 +8,7 @@ import { ADMIN_ORIGIN, createAccessFixtures, createTestApp, WEB_ORIGIN } from ".
 // admin app, and each cookie-authenticated write is bound to the origin of the app it belongs to.
 
 const databaseUrl = loadConfigOrExit().databaseUrl;
-const testApp = createTestApp({ databaseUrl });
+const testApp = createTestApp({ databaseUrl, betaOverviewOn: true });
 const { app, db } = testApp;
 afterAll(() => db.$disconnect());
 

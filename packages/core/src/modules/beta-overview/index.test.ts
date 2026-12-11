@@ -14,6 +14,7 @@ it("returns the exact source values through the admin route", async () => {
     sources: {
       freshness: async () => ({ newestImportAt, stale: false }),
       signedIn: async () => 3,
+      appliedFilters: async () => 6,
       pendingInvites: async () => 4,
       newFeedback: async () => 5,
     },
@@ -27,6 +28,7 @@ it("returns the exact source values through the admin route", async () => {
       value: { newestImportAt: newestImportAt.toISOString(), stale: false },
     },
     signedIn: { status: "available", value: 3 },
+    appliedFilters: { status: "available", value: 6 },
     pendingInvites: { status: "available", value: 4 },
     newFeedback: { status: "available", value: 5 },
   });

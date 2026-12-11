@@ -2,6 +2,7 @@ import { type MatchSummary, matchGridColumns } from "@smart-bet/contracts";
 import { describe, expect, it } from "vitest";
 import {
   apiQueryOf,
+  appliedFilterChange,
   bazaHref,
   bazaSearchFrom,
   chartOutcomeOf,
@@ -19,6 +20,62 @@ import {
 
 const TEAM = "0b9a7f3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
 const CHAMPIONSHIP = "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
+
+describe("appliedFilterChange", () => {
+  const change = (
+    before: Parameters<typeof appliedFilterChange>[0],
+    after: Parameters<typeof appliedFilterChange>[1],
+  ) => appliedFilterChange(before, after, "America/New_York");
+
+  it("sends only effective wire filters, including exact odds and the DST-aware date range", () => {
+    expect(
+      change(
+        {},
+        {
+          cursor: "not-a-filter",
+          chart: "draw",
+          asOf: "2025-03-01T00:00:00Z",
+          teamId: TEAM.toUpperCase(),
+          side: "either",
+          home: "00002,0001 ",
+          from: "2025-03-09",
+          to: "2025-03-09",
+        },
+      ),
+    ).toEqual({
+      teamId: TEAM,
+      home: "2.0001",
+      from: "2025-03-09T05:00:00.000Z",
+      to: "2025-03-10T04:00:00.000Z",
+    });
+  });
+
+  it("does not send equivalent non-default filters", () => {
+    expect(
+      change(
+        { home: "00002,1000", teamId: TEAM, side: "either", from: "2025-03-09", chart: "draw" },
+        { home: "2.1", teamId: TEAM.toUpperCase(), from: "2025-03-09T00:00:00-05:00", cursor: "c" },
+      ),
+    ).toBeNull();
+  });
+
+  it("does not send a clearing to default or values GET would refuse", () => {
+    expect(change({ home: "2.1" }, { chart: "draw" })).toBeNull();
+    expect(change({ championshipId: CHAMPIONSHIP }, { home: "1.0000" })).toBeNull();
+    expect(change({}, { side: "away", home: "2.1" })).toBeNull();
+    expect(change({}, { from: "2025-03-10", to: "2025-03-09" })).toBeNull();
+    expect(change({ home: "2.1" }, { home: "2.1", asOf: "2025-03-01T00:00:00Z" })).toBeNull();
+  });
+
+  it("compares to the immediately preceding dispatch, even when the same filter recurs", () => {
+    const a = { home: "2.0001" };
+    const b = { home: "2.0002" };
+    expect(change({}, a)).toEqual(a);
+    expect(change(a, b)).toEqual(b);
+    expect(change(b, a)).toEqual(a);
+    expect(change(a, a)).toBeNull();
+  });
+});
 
 describe("the URL and the API query", () => {
   it("reads single, non-empty values of known keys only", () => {
