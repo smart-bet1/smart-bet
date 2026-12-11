@@ -2,8 +2,11 @@
 
 import { SAVED_FILTER_NAME_MAX_LENGTH } from "@smart-bet/contracts";
 import { Button, Field, FormMessage } from "@smart-bet/ui";
+import { buttonVariants } from "@smart-bet/ui/components/button";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useState, useTransition } from "react";
+import { SAVED_FILTERS_PATH } from "../../lib/paths.ts";
 import { saveBazaFilter } from "./actions.ts";
 import type { SaveResult } from "./api.ts";
 import type { BazaSearch } from "./view.ts";
@@ -45,6 +48,9 @@ export function SaveFilter({ search, twins = false }: { search: BazaSearch; twin
         <Button type="submit" variant="outline" disabled={pending || twins}>
           {t("submit")}
         </Button>
+        <Link href={SAVED_FILTERS_PATH} className={buttonVariants({ variant: "ghost" })}>
+          {t("myFilters")}
+        </Link>
       </div>
       {twins && (
         <p id={twinsHintId} className="text-muted-foreground text-sm">

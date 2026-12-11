@@ -94,3 +94,8 @@ export function startOfDay(date: string, timeZone: string): string | null {
   if (starts.length === 0) return null;
   return new Date(Math.min(...starts)).toISOString();
 }
+
+/** The calendar date `YYYY-MM-DD` in a zone at an instant given in ms. */
+export function calendarDayAt(instant: number, timeZone: string): string {
+  return wallClock(instant, timeZone).date;
+}
