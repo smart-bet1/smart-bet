@@ -199,13 +199,14 @@ export function BazaGrid({
   // The filter row is edited here and sent after a pause in typing; until then the URL lags.
   const fromUrl = useMemo(() => gridFiltersOf(search), [search]);
   const [filters, setFilters] = useState<DataGridFilterValues>(fromUrl);
-  // What a delayed send or a click reads: the latest search and filter row, never a render's copy.
+  // What a delayed send or a filter click reads: the latest search and filter row, never a
+  // render's copy.
   const latest = useRef({ search, filters });
   useEffect(() => {
     latest.current.search = search;
   }, [search]);
-  // Back, forward or another link changed the URL: the filter row follows, and
-  // typing still waiting is dropped. The grid's own earlier send keeps the typing that followed it.
+  // Back, forward or another link changed the URL: the filter row follows, and typing still
+  // waiting is dropped. The grid's own earlier send keeps the typing that followed it.
   const href = bazaHref(search);
   // biome-ignore lint/correctness/useExhaustiveDependencies: href stands for the search.
   useEffect(() => {

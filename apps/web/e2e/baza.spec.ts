@@ -345,6 +345,10 @@ test("an old twins link opens the corridor view with the odds it carries", async
   ).toHaveValue("2.1");
   // The corridor around 2.1 holds five matches; twins to the thousandth would be four.
   await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(5);
+  // Championship, kickoff, teams and score, then the odds: no column of row actions.
+  await expect(grid(page).getByRole("columnheader")).toHaveCount(5 + matchGridColumns.length);
+  // No mode links: one page of results has no navigation in the page's main part.
+  await expect(page.getByRole("main").getByRole("navigation")).toHaveCount(0);
   await expect.poll(() => shownRows(page)).toEqual(await apiRows(page, ZONE));
   await expect.poll(() => shownSummary(page)).toEqual(await apiSummary(page));
   await expect(page.getByRole("button", { name: ru.Baza.save.submit })).toBeEnabled();
