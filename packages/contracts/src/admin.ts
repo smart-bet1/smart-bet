@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { accessUntilDateSchema } from "./entitlements.ts";
+import { formatKeysetCursor, keysetCursor, pageOf, pageQuery } from "./pagination.ts";
 
 // The admin app (docs/adr/007-admin-app.md). Shared with apps/admin, which shows a page only after
 // the API confirmed that the signed-in user may use it.
@@ -27,26 +28,17 @@ export const userStatuses = ["active", "accessEnded", "blocked", "invited", "exp
 export type UserStatus = (typeof userStatuses)[number];
 
 /** `<createdAt ISO instant>_<id>` of the last row of a page: the next page starts after it. */
-export const usersCursorSchema = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z_[\w-]{1,100}$/, "expected a cursor")
-  .transform((cursor) => {
-    const split = cursor.indexOf("_");
-    return { createdAt: new Date(cursor.slice(0, split)), id: cursor.slice(split + 1) };
-  })
-  .refine(({ createdAt }) => !Number.isNaN(createdAt.getTime()), "expected a cursor");
+export const usersCursorSchema = keysetCursor({ idPattern: /[\w-]{1,100}/ });
 
 export const usersCursor = (row: { createdAt: string; id: string }): string =>
-  `${row.createdAt}_${row.id}`;
+  formatKeysetCursor(row.createdAt, row.id);
 
 export const USERS_PAGE_MAX = 100;
-export const USERS_PAGE_DEFAULT = 50;
+const usersPaging = pageQuery({ cursor: usersCursorSchema, max: USERS_PAGE_MAX, default: 50 });
+export const USERS_PAGE_DEFAULT = usersPaging.defaultLimit;
 
 /** Query of GET /api/admin/users. */
-export const usersQuerySchema = z.object({
-  cursor: usersCursorSchema.optional(),
-  limit: z.coerce.number().int().min(1).max(USERS_PAGE_MAX).optional(),
-});
+export const usersQuerySchema = usersPaging.schema;
 
 /**
  * One row of the users screen: an account, or the newest unused invite of an address that has no
@@ -73,10 +65,7 @@ export const adminUserSchema = z.object({
 export type AdminUser = z.infer<typeof adminUserSchema>;
 
 /** Response of GET /api/admin/users: newest first; nextCursor is null on the last page. */
-export const usersPageSchema = z.object({
-  users: z.array(adminUserSchema),
-  nextCursor: z.string().nullable(),
-});
+export const usersPageSchema = pageOf({ users: z.array(adminUserSchema) });
 export type UsersPage = z.infer<typeof usersPageSchema>;
 
 /** Body of POST /api/admin/users/{id}/access: a new last day with access (UTC), or end it now. */

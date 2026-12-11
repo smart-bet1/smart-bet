@@ -24,6 +24,7 @@ import {
   onRefusal,
   refusalResponse,
 } from "../../../platform/http/index.ts";
+import { nextCursor } from "../../../platform/pagination/index.ts";
 import { asMiddleware, type Permission } from "../../access/index.ts";
 import { noEntitlement } from "../../entitlements/index.ts";
 import {
@@ -205,8 +206,7 @@ export const createFeedbackRoutes = ({
       const { cursor, limit = FEEDBACK_PAGE_DEFAULT, ...filter } = c.req.valid("query");
       const { reports, more } = await list({ filter, cursor, limit });
       const rows = reports.map(reportBody);
-      const last = rows.at(-1);
-      return c.json({ reports: rows, nextCursor: more && last ? feedbackCursor(last) : null }, 200);
+      return c.json({ reports: rows, nextCursor: nextCursor(rows, more, feedbackCursor) }, 200);
     })
     .openapi(report, async (c) => {
       const report = await get(c.req.valid("param").id);

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { createdAtCursor, createdAtCursorSchema } from "./cursor.ts";
+import { pageOf, pageQuery } from "./pagination.ts";
 
 // Feedback from beta testers: what the web app sends and the API stores. Context is what the
 // team needs to rebuild the tester's view: the page with its filters, the theme and the version.
@@ -216,13 +217,11 @@ export type FeedbackCategoryFilter = (typeof feedbackCategoryFilters)[number];
 export const feedbackCursorSchema = createdAtCursorSchema;
 export const feedbackCursor = createdAtCursor;
 
-const FEEDBACK_PAGE_MAX = 100;
-export const FEEDBACK_PAGE_DEFAULT = 50;
+const feedbackPaging = pageQuery({ cursor: feedbackCursorSchema, max: 100, default: 50 });
+export const FEEDBACK_PAGE_DEFAULT = feedbackPaging.defaultLimit;
 
 /** Query of GET /api/admin/feedback: every filter given must match. */
-export const feedbackQuerySchema = z.object({
-  cursor: feedbackCursorSchema.optional(),
-  limit: z.coerce.number().int().min(1).max(FEEDBACK_PAGE_MAX).optional(),
+export const feedbackQuerySchema = feedbackPaging.schema.extend({
   status: z.enum(feedbackStatuses).optional(),
   category: z.enum(feedbackCategoryFilters).optional(),
 });
@@ -255,10 +254,7 @@ export const feedbackReportSchema = z.object({
 export type FeedbackReport = z.infer<typeof feedbackReportSchema>;
 
 /** Response of GET /api/admin/feedback: newest first; nextCursor is null on the last page. */
-export const feedbackPageSchema = z.object({
-  reports: z.array(feedbackReportSchema),
-  nextCursor: z.string().nullable(),
-});
+export const feedbackPageSchema = pageOf({ reports: z.array(feedbackReportSchema) });
 export type FeedbackPage = z.infer<typeof feedbackPageSchema>;
 
 /**

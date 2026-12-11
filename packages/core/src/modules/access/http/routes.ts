@@ -23,6 +23,7 @@ import {
   onRefusal,
   refusalResponse,
 } from "../../../platform/http/index.ts";
+import { nextCursor } from "../../../platform/pagination/index.ts";
 import type { AuditSearch } from "../application/audit.ts";
 import { type BlockProblem, BlockRefused } from "../application/blocks.ts";
 import { AccessUntilInvalid, type InviteProblem, InviteRefused } from "../application/invites.ts";
@@ -266,8 +267,7 @@ export function createAccessRoutes({
       const { cursor, limit = AUDIT_PAGE_DEFAULT, ...search } = c.req.valid("query");
       const { records, more } = await listAudit({ search, cursor, limit });
       const rows = records.map(auditRow);
-      const last = rows.at(-1);
-      return c.json({ records: rows, nextCursor: more && last ? auditCursor(last) : null }, 200);
+      return c.json({ records: rows, nextCursor: nextCursor(rows, more, auditCursor) }, 200);
     })
     .openapi(invite, async (c) => {
       try {

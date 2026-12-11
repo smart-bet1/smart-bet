@@ -1,3 +1,4 @@
+import { takePage } from "../../../platform/pagination/index.ts";
 import type { AccountCursor, AccountDirectory, AccountEntry } from "./ports.ts";
 
 /**
@@ -9,5 +10,6 @@ export async function listAccounts(
   page: { cursor?: AccountCursor | undefined; limit: number },
 ): Promise<{ entries: AccountEntry[]; more: boolean }> {
   const rows = await deps.directory.list({ cursor: page.cursor, limit: page.limit + 1 });
-  return { entries: rows.slice(0, page.limit), more: rows.length > page.limit };
+  const { items: entries, more } = takePage(rows, page.limit);
+  return { entries, more };
 }

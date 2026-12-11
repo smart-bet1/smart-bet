@@ -22,6 +22,7 @@ import {
   onRefusal,
   refusalResponse,
 } from "../../../platform/http/index.ts";
+import { nextCursor } from "../../../platform/pagination/index.ts";
 import {
   type AccountCursor,
   asMiddleware,
@@ -164,8 +165,7 @@ export const createEntitlementRoutes = ({
       const { cursor, limit = USERS_PAGE_DEFAULT } = c.req.valid("query");
       const { users, more } = await listUsers({ cursor, limit });
       const rows = users.map(userRow);
-      const last = rows.at(-1);
-      return c.json({ users: rows, nextCursor: more && last ? usersCursor(last) : null }, 200);
+      return c.json({ users: rows, nextCursor: nextCursor(rows, more, usersCursor) }, 200);
     })
     .openapi(access, async (c) => {
       const body = c.req.valid("json");

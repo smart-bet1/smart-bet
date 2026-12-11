@@ -1,5 +1,6 @@
 import { type FeedbackStatus, isFeedbackPagePath } from "@smart-bet/contracts";
 import { Refusal } from "../../../platform/errors/index.ts";
+import { takePage } from "../../../platform/pagination/index.ts";
 import type { FeedbackCursor, FeedbackFilter, FeedbackListing, FeedbackStore } from "./ports.ts";
 
 // The admin feedback inbox: reading reports and moving them between statuses.
@@ -40,10 +41,8 @@ export async function listFeedback(
   page: { filter: FeedbackFilter; cursor?: FeedbackCursor | undefined; limit: number },
 ): Promise<{ reports: FeedbackReport[]; more: boolean }> {
   const rows = await deps.store.list({ ...page, limit: page.limit + 1 });
-  return {
-    reports: rows.slice(0, page.limit).map(withLink(deps.webOrigin)),
-    more: rows.length > page.limit,
-  };
+  const { items, more } = takePage(rows, page.limit);
+  return { reports: items.map(withLink(deps.webOrigin)), more };
 }
 
 /** Admin use case: one report; null when none has this ID. */
