@@ -5,7 +5,9 @@ const requireWebFlag = vi.hoisted(() => vi.fn());
 const requireActiveAccount = vi.hoisted(() => vi.fn());
 const listSavedFilters = vi.hoisted(() => vi.fn());
 const SavedFiltersScreen = vi.hoisted(() => vi.fn(() => "screen"));
-const AppHeader = vi.hoisted(() => vi.fn(() => "header"));
+const AppHeader = vi.hoisted(() =>
+  vi.fn(({ current }: { current: string }) => `header:${current}`),
+);
 vi.mock("next/server", () => ({ connection: async () => {} }));
 vi.mock("next-intl/server", () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock("@smart-bet/web-platform/server", () => ({ apiRequest: async () => ({}) }));
@@ -59,8 +61,7 @@ describe("the Мои фильтры page", () => {
 
   it("shows the app header with Мои фильтры as the current page", async () => {
     const html = await render({});
-    expect(html).toContain("header");
-    expect(AppHeader).toHaveBeenCalledWith({ current: "savedFilters" }, undefined);
+    expect(html).toContain("header:savedFilters");
   });
 
   it("lists the page the URL's cursor names, in the user's zone", async () => {

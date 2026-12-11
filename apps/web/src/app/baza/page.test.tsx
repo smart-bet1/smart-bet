@@ -13,7 +13,9 @@ const ModeSwitch = vi.hoisted(() => vi.fn(() => "mode"));
 const BazaScreen = vi.hoisted(() =>
   vi.fn(({ search }: { search: Record<string, string> }) => JSON.stringify(search)),
 );
-const AppHeader = vi.hoisted(() => vi.fn(() => "header"));
+const AppHeader = vi.hoisted(() =>
+  vi.fn(({ current }: { current: string }) => `header:${current}`),
+);
 vi.mock("next/server", () => ({ connection: async () => {} }));
 vi.mock("next-intl/server", () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock("@smart-bet/web-platform/server", () => ({ apiRequest: async () => ({}) }));
@@ -80,8 +82,7 @@ describe("the База page", () => {
 
   it("shows the app header with База as the current page", async () => {
     const html = await render({});
-    expect(html).toContain("header");
-    expect(AppHeader).toHaveBeenCalledWith({ current: "baza" }, undefined);
+    expect(html).toContain("header:baza");
   });
 
   it("asks the API with the URL's search and shows it", async () => {

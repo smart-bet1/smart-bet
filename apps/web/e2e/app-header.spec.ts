@@ -1,6 +1,6 @@
-import { expect, type Page, type Request, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { bazaSeed } from "./baza-data.ts";
-import { ru, signIn } from "./support.ts";
+import { ru, signIn, untilPosted } from "./support.ts";
 
 // The header of every signed-in page against the real API (playwright.config.ts): it links the
 // signed-in pages, marks the current one, and signs out. Signed-out pages have none.
@@ -34,25 +34,11 @@ test("the header links the signed-in pages and signs out", async ({ page }) => {
     nav(page).getByRole("link", { name: ru.AppHeader.links.savedFilters }),
   ).toBeVisible();
 
-  // A click before hydration does nothing, so click until the sign-out request goes out.
-  let sent: Request | undefined;
-  const capture = (request: Request) => {
-    if (request.method() === "POST" && new URL(request.url()).pathname === "/api/auth/sign-out")
-      sent ??= request;
-  };
-  page.on("request", capture);
-  try {
-    await expect(async () => {
-      if (!sent)
-        await header(page)
-          .getByRole("button", { name: ru.Access.account.signOut })
-          .click({ timeout: 5_000 });
-      await expect.poll(() => sent, { timeout: 2_000 }).toBeDefined();
-    }).toPass({ intervals: [1_000, 2_000], timeout: 20_000 });
-  } finally {
-    page.off("request", capture);
-  }
-  expect((await sent?.response())?.status()).toBe(200);
+  const signOut = header(page).getByRole("button", { name: ru.Access.account.signOut });
+  const response = await untilPosted(page, "/api/auth/sign-out", () =>
+    signOut.click({ timeout: 5_000 }),
+  );
+  expect(response?.status()).toBe(200);
   await expect(page).toHaveURL(/\/sign-in$/);
   await expect(header(page)).toHaveCount(0);
 

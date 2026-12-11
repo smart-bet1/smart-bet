@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, type Request } from "@playwright/test";
+import { expect, type Locator, type Page, type Request, type Response } from "@playwright/test";
 import ru from "../messages/ru.json" with { type: "json" };
 
 // UI text comes from the catalogue, so a copy change does not break the tests.
@@ -35,33 +35,41 @@ export async function tabTo(
 }
 
 /**
- * Signs in and waits for the account page. A click before hydration submits the form natively
- * (a page reload) instead of sending the API request, so the form is filled and submitted again
- * until the request goes out.
+ * Repeats an action until the browser sends `POST path`, and returns the request's response.
+ * An action taken before React hydrates the page is lost (a click does nothing, or submits the
+ * form natively), so it is repeated, but never once the request has gone out.
  */
-export async function signIn(page: Page, user: { email: string; password: string }): Promise<void> {
-  await page.goto("/sign-in");
+export async function untilPosted(
+  page: Page,
+  path: string,
+  act: (sent: () => boolean) => Promise<void>,
+): Promise<Response | null | undefined> {
   let sent: Request | undefined;
   const capture = (request: Request) => {
-    if (
-      request.method() === "POST" &&
-      new URL(request.url()).pathname === "/api/auth/sign-in/email"
-    )
-      sent ??= request;
+    if (request.method() === "POST" && new URL(request.url()).pathname === path) sent ??= request;
   };
   page.on("request", capture);
   try {
     await expect(async () => {
       if (sent) return;
-      await page.getByLabel(ru.Access.fields.email).fill(user.email, { timeout: 3_000 });
-      await page.getByLabel(ru.Access.fields.password).fill(user.password, { timeout: 3_000 });
-      if (!sent)
-        await page.getByRole("button", { name: ru.Access.signIn.submit }).click({ timeout: 8_000 });
+      await act(() => sent !== undefined);
       await expect.poll(() => sent, { timeout: 2_000 }).toBeDefined();
     }).toPass({ intervals: [1_000, 2_000], timeout: 20_000 });
   } finally {
     page.off("request", capture);
   }
-  expect((await sent?.response())?.status()).toBe(200);
+  return sent?.response();
+}
+
+/** Signs in and waits for the account page. */
+export async function signIn(page: Page, user: { email: string; password: string }): Promise<void> {
+  await page.goto("/sign-in");
+  const response = await untilPosted(page, "/api/auth/sign-in/email", async (sent) => {
+    await page.getByLabel(ru.Access.fields.email).fill(user.email, { timeout: 3_000 });
+    await page.getByLabel(ru.Access.fields.password).fill(user.password, { timeout: 3_000 });
+    if (!sent())
+      await page.getByRole("button", { name: ru.Access.signIn.submit }).click({ timeout: 8_000 });
+  });
+  expect(response?.status()).toBe(200);
   await expect(page).toHaveURL(/\/account$/);
 }
