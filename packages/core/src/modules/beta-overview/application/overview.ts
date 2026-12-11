@@ -4,6 +4,7 @@ import type { Logger } from "../../../platform/logger/index.ts";
 export type OverviewSources = {
   freshness: (now: Date) => Promise<{ newestImportAt: Date | null; stale: boolean }>;
   signedIn: (from: Date, now: Date) => Promise<number>;
+  appliedFilters: (from: Date, now: Date) => Promise<number>;
   pendingInvites: (now: Date) => Promise<number>;
   newFeedback: () => Promise<number>;
 };
@@ -25,14 +26,15 @@ export async function readOverview(
   }
 
   const from = new Date(now.getTime() - WEEK_MS);
-  const [freshness, signedIn, pendingInvites, newFeedback] = await Promise.all([
+  const [freshness, signedIn, appliedFilters, pendingInvites, newFeedback] = await Promise.all([
     read("freshness", async () => {
       const { newestImportAt, stale } = await sources.freshness(now);
       return { newestImportAt: newestImportAt?.toISOString() ?? null, stale };
     }),
     read("signedIn", () => sources.signedIn(from, now)),
+    read("appliedFilters", () => sources.appliedFilters(from, now)),
     read("pendingInvites", () => sources.pendingInvites(now)),
     read("newFeedback", sources.newFeedback),
   ]);
-  return { freshness, signedIn, pendingInvites, newFeedback };
+  return { freshness, signedIn, appliedFilters, pendingInvites, newFeedback };
 }

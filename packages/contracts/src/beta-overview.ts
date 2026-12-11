@@ -11,6 +11,8 @@ const count = source(z.number().int().nonnegative());
 export const betaOverviewSchema = z.object({
   freshness: source(z.object({ newestImportAt: z.iso.datetime().nullable(), stale: z.boolean() })),
   signedIn: count,
+  // During an independent admin rollout the previous API does not supply the fifth source.
+  appliedFilters: count.default({ status: "unavailable" }),
   pendingInvites: count,
   newFeedback: count,
 });

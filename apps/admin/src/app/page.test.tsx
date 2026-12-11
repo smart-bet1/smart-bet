@@ -47,6 +47,7 @@ const overview = {
   signedIn: { status: "available", value: 1234 },
   pendingInvites: { status: "available", value: 0 },
   newFeedback: { status: "unavailable" },
+  appliedFilters: { status: "available", value: 1234 },
 } satisfies BetaOverview;
 
 describe("the admin home page", () => {
@@ -94,7 +95,7 @@ describe("the admin home page", () => {
     expect(getBetaOverview).not.toHaveBeenCalled();
   });
 
-  it("renders the four linked cards with localized values and independent availability", async () => {
+  it("renders all five cards with localized values and independent availability", async () => {
     requireAdmin.mockResolvedValue({ id: "u1", role: "admin" });
     isFlagOn.mockResolvedValue(true);
     const request = { cookie: "session=s" };
@@ -105,7 +106,7 @@ describe("the admin home page", () => {
     expect(getBetaOverview).toHaveBeenCalledExactlyOnceWith({ apiUrl: "http://api.test", request });
     expect(html).toContain(text.title);
     const cards = html.match(/<dt\b.*?<\/div>/g) ?? [];
-    expect(cards).toHaveLength(4);
+    expect(cards).toHaveLength(5);
     const expected = [
       [text.freshness, "/data-health", "10.12.2026, 11:10 UTC"],
       [text.signedIn, "/users", "1 234"],
@@ -117,6 +118,10 @@ describe("the admin home page", () => {
       expect(card).toContain(`href="${href}"`);
       expect(card).toContain(`>${value}</dd>`);
     }
+    const appliedFilters = cards.find((part) => part.includes(text.appliedFilters));
+    expect(appliedFilters).not.toContain("href=");
+    expect(appliedFilters).toContain(">1 234</dd>");
+    expect(appliedFilters).toContain(text.appliedFiltersSinceRollout);
     expect(cards[0]).toContain(text.stale);
 
     getBetaOverview.mockResolvedValue({
@@ -127,6 +132,20 @@ describe("the admin home page", () => {
       },
     });
     expect(renderToStaticMarkup(await AdminHomePage())).not.toContain(text.stale);
+  });
+
+  it.each([
+    [{ status: "available", value: 0 }, "0"],
+    [{ status: "unavailable" }, text.unavailable],
+  ] as const)("renders applied filters with source %j as %s", async (appliedFilters, value) => {
+    isFlagOn.mockResolvedValue(true);
+    const data = { ...overview, appliedFilters } satisfies BetaOverview;
+    getBetaOverview.mockResolvedValue({ ok: true, data });
+
+    const html = renderToStaticMarkup(await AdminHomePage());
+    const card = html.match(/<dt\b.*?<\/div>/g)?.find((part) => part.includes(text.appliedFilters));
+    expect(card).toContain(`>${value}</dd>`);
+    expect(card).toContain(text.appliedFiltersSinceRollout);
   });
 
   it("distinguishes a missing import from an unavailable freshness source", async () => {

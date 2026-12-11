@@ -4,15 +4,15 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { formatInstant } from "../../i18n/format.ts";
 
-const counts = ["signedIn", "pendingInvites", "newFeedback"] as const;
-type Metric = "freshness" | (typeof counts)[number];
+const counts = ["signedIn", "pendingInvites", "newFeedback", "appliedFilters"] as const;
+type LinkedMetric = "freshness" | Exclude<(typeof counts)[number], "appliedFilters">;
 
 export function BetaOverviewCards({
   overview,
   links,
 }: {
   overview: BetaOverview;
-  links: Record<Metric, string>;
+  links: Record<LinkedMetric, string>;
 }) {
   const t = useTranslations("BetaOverview");
   const freshness = overview.freshness.status === "available" ? overview.freshness.value : null;
@@ -41,11 +41,18 @@ export function BetaOverviewCards({
         {values.map(({ metric, text }) => (
           <div key={metric} className="flex flex-col gap-1 rounded-lg border border-border p-4">
             <dt className="text-sm">
-              <Link href={links[metric]} className="underline underline-offset-4">
-                {t(metric)}
-              </Link>
+              {metric === "appliedFilters" ? (
+                t(metric)
+              ) : (
+                <Link href={links[metric]} className="underline underline-offset-4">
+                  {t(metric)}
+                </Link>
+              )}
             </dt>
             <dd className="font-semibold tabular-nums">{text}</dd>
+            {metric === "appliedFilters" && (
+              <dd className="text-muted-foreground text-sm">{t("appliedFiltersSinceRollout")}</dd>
+            )}
             {metric === "freshness" && freshness?.stale && (
               <dd>
                 <Badge

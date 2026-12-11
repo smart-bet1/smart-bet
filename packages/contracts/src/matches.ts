@@ -121,8 +121,18 @@ const momentSchema = (description: string) =>
     .transform((value) => new Date(value.length === 10 ? `${value}T00:00:00.000Z` : value))
     .meta({ description: `${description}; a date means the start of that day in UTC` });
 
+const bazaFilterShape = {
+  championshipId: z.uuid().optional(),
+  teamId: z.uuid().optional(),
+  side: z.enum(teamSides).optional(),
+  from: momentSchema("Kickoff at or after this instant").optional(),
+  to: momentSchema("Kickoff before this instant, which is excluded").optional(),
+  ...oddsFilters,
+};
+
 /** The filters GET /api/matches and its summary share; every filter given must match. */
 const matchFilterShape = {
+  ...bazaFilterShape,
   asOf: z.iso
     .datetime({ offset: true })
     .transform((value) => new Date(value))
@@ -131,11 +141,6 @@ const matchFilterShape = {
       description:
         "The moment the search is read as of; defaults to now and may not be later than now.",
     }),
-  championshipId: z.uuid().optional(),
-  teamId: z.uuid().optional(),
-  side: z.enum(teamSides).optional(),
-  from: momentSchema("Kickoff at or after this instant").optional(),
-  to: momentSchema("Kickoff before this instant, which is excluded").optional(),
   mode: z
     .enum(matchSearchModes)
     .optional()
@@ -145,7 +150,6 @@ const matchFilterShape = {
         "repeats it, and markets, with the cursor",
     }),
   markets: twinMarketsSchema.optional(),
-  ...oddsFilters,
 };
 
 type TwinsFields = Partial<
@@ -197,6 +201,22 @@ const fromBeforeTo: FilterRule = [
   (query) => !query.from || !query.to || query.from < query.to,
   { message: "from must be before to", path: ["to"] },
 ];
+
+/** Body of POST /api/baza/filter-applied: select a non-default Baza filter, not a page or view. */
+export const filterAppliedSchema = z
+  .strictObject({ ...bazaFilterShape, asOf: matchFilterShape.asOf })
+  .refine(...sideNeedsTeam)
+  .refine(...fromBeforeTo)
+  .refine(
+    (query) =>
+      query.championshipId !== undefined ||
+      query.teamId !== undefined ||
+      query.from !== undefined ||
+      query.to !== undefined ||
+      matchGridColumns.some((column) => query[column] !== undefined),
+    "expected at least one filter",
+  );
+export type FilterAppliedInput = z.input<typeof filterAppliedSchema>;
 
 /**
  * Query of GET /api/matches: every filter given must match. With `mode=twins` the odds values

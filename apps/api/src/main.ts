@@ -48,12 +48,22 @@ const dataHealth = core.createDataHealth({
   dataJobs: dataJobsIn(core),
   staleAfterSeconds: config.dataStaleAfterSeconds,
 });
+const filterUsage = core.createFilterUsage({
+  db,
+  flags,
+  log,
+  webOrigin: accessConfig.webOrigin,
+  requirePermission: access.requirePermission,
+  requireEntitlement: entitlements.requireEntitlement,
+  search: matchGrid.searchFirstPage,
+});
 const betaOverview = core.createBetaOverview({
   flags,
   log,
   requirePermission: access.requirePermission,
   sources: {
     ...access.betaCounts,
+    appliedFilters: filterUsage.count,
     newFeedback: feedback.countNew,
     freshness: dataHealth.readFreshness,
   },
@@ -79,6 +89,7 @@ const app = createApp({
   matchGrid,
   dataHealth,
   betaOverview,
+  filterUsage,
   savedFilters,
 });
 
