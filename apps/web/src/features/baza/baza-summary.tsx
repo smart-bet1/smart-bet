@@ -5,12 +5,11 @@ import { HistoryNote } from "../../components/history-note.tsx";
 import { Rate } from "../../components/rate.tsx";
 import type { SummaryResult } from "./api.ts";
 import { ChartOutcomeSelect, EquityChart } from "./equity-chart.tsx";
-import { type BazaSearch, chartOutcomeOf, equityPointsOf, modeOf, summaryCardsOf } from "./view.ts";
+import { type BazaSearch, chartOutcomeOf, equityPointsOf, summaryCardsOf } from "./view.ts";
 
 /**
- * The summary above the grid: every match the grid's filters match, not one page, in the search's
- * mode (corridor or twins), with the equity curve of the outcome the URL names. Its failure is
- * its own: the grid still shows.
+ * The summary above the grid: every match the grid's filters match, not one page, with the
+ * equity curve of the outcome the URL names. Its failure is its own: the grid still shows.
  */
 export function BazaSummary({
   result,
@@ -41,7 +40,6 @@ export function BazaSummary({
       <CorridorSummary
         {...common}
         matchesCount={summary.matchCount}
-        label={modeOf(search) === "twins" ? t("summary.twinsLabel") : undefined}
         outcomes={cards.map((card) => ({
           id: card.column,
           title: t(`columns.${card.column}`),

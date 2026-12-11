@@ -7,11 +7,8 @@ import { apiQueryOf, type BazaSearch, bazaSearchFrom, savedFilterStateOf } from 
 // matches it was saved with: the link is read back here as База's page reads its URL. The search
 // holds every key База's URL has, so a filter added to База but not to the link fails here.
 
-/**
- * What the page keeps in its URL but a saved filter does not: the page, the moment, the chart,
- * and the search mode with its markets (saved filters are corridor searches only).
- */
-const PAGE_ONLY = ["cursor", "asOf", "chart", "mode", "markets"];
+/** What the page keeps in its URL but a saved filter does not: the page, the moment, the chart. */
+const PAGE_ONLY = ["cursor", "asOf", "chart"];
 
 /**
  * Every key bazaSearchFrom reads from the URL, found by watching it read. Every key read on this
