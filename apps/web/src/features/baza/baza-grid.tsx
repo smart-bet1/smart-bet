@@ -21,6 +21,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import { useDataGridLabels } from "../../components/use-data-grid-labels.ts";
 import { formatDateTime, formatOdds } from "../../i18n/format.ts";
 import { recordBazaFilterApplied } from "./actions.ts";
+import { MatchTeams } from "./match-teams.tsx";
 import { createPendingSend } from "./pending-send.ts";
 import {
   appliedFilterChange,
@@ -70,16 +71,6 @@ function useColumns(
         {label}
       </button>
     );
-    const team = (side: "home" | "away") => ({
-      id: side,
-      header: t(`columns.${side}Team`),
-      value: (row: MatchGridRow) => row[side].name,
-      render: (row: MatchGridRow) =>
-        filterButton(row[side].name, t("filterByTeam", { name: row[side].name }), () =>
-          filter({ teamId: row[side].id }),
-        ),
-      width: 150,
-    });
     return [
       {
         id: "championship",
@@ -101,8 +92,13 @@ function useColumns(
         filter: { type: "dateRange" },
         width: 232,
       },
-      { ...team("home"), id: "homeTeam" },
-      { ...team("away"), id: "awayTeam" },
+      {
+        id: "match",
+        header: t("columns.match"),
+        value: (row) => `${row.home.name} – ${row.away.name}`,
+        render: (row) => <MatchTeams row={row} filterByTeam={(teamId) => filter({ teamId })} />,
+        width: 240,
+      },
       {
         id: "result",
         header: t("columns.result"),

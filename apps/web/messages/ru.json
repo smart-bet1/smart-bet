@@ -231,8 +231,7 @@
     "columns": {
       "championship": "Чемпионат",
       "kickoff": "Начало",
-      "homeTeam": "Хозяева",
-      "awayTeam": "Гости",
+      "match": "Матч",
       "result": "Счёт",
       "home": "П1",
       "draw": "X",

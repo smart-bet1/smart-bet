@@ -25,7 +25,7 @@ async function shownRows(page: Page): Promise<string[]> {
     .evaluateAll((rows) =>
       rows.map((row) => {
         const cells = Array.from(row.querySelectorAll("td"), (cell) => cell.textContent ?? "");
-        return `${cells[2]} – ${cells[3]} ${cells[4]}`;
+        return `${cells[2]} ${cells[3]}`;
       }),
     );
 }
