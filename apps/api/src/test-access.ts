@@ -153,9 +153,6 @@ type Options = {
 /** How old imported data may be before the test app calls it stale: 3 hours. */
 export const STALE_AFTER_SECONDS = 10_800;
 
-/** The small-sample threshold the test app returns with every page. */
-export const SMALL_SAMPLE_THRESHOLD = 10;
-
 /** Most saved filters a test user may keep: small, so the limit test stays quick. */
 export const SAVED_FILTER_LIMIT = 3;
 
@@ -204,7 +201,6 @@ export function createTestApp({
     flags,
     requirePermission: access.requirePermission,
     requireEntitlement: entitlements.requireEntitlement,
-    smallSampleThreshold: SMALL_SAMPLE_THRESHOLD,
     now,
   });
   const dataHealth = core.createDataHealth({

@@ -174,7 +174,7 @@ export async function searchMatches(
  * importing in-play odds must revisit this.
  */
 export async function summarizeMatches(
-  deps: { reader: MatchGridReader; smallSampleThreshold: number },
+  deps: { reader: MatchGridReader },
   filters: MatchFilters,
 ): Promise<CorridorSummary<GridColumn>> {
   const rows = await deps.reader.listAll(settledScope(filters));
@@ -187,7 +187,6 @@ export async function summarizeMatches(
       score: knownResult(row),
       prices: row.odds,
     })),
-    smallSampleThreshold: deps.smallSampleThreshold,
   });
 }
 

@@ -23,7 +23,6 @@ const request = {
 };
 const PAGE = {
   asOf: "2026-12-10T10:00:00.000Z",
-  smallSampleThreshold: 10,
   rows: [],
   nextCursor: null,
   prevCursor: null,
@@ -153,7 +152,6 @@ describe("searchMatches", () => {
 
 const SUMMARY = {
   asOf: "2026-12-10T10:00:00.000Z",
-  smallSampleThreshold: 10,
   matchCount: 0,
   matches: [],
   outcomes: Object.fromEntries(
@@ -165,7 +163,6 @@ const SUMMARY = {
         losses: 0,
         voids: 0,
         profit: "0",
-        smallSample: true,
         equityCurve: { match: [], profit: [] },
       },
     ]),

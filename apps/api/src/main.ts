@@ -38,7 +38,6 @@ const matchGrid = core.createMatchGrid({
   flags,
   requirePermission: access.requirePermission,
   requireEntitlement: entitlements.requireEntitlement,
-  smallSampleThreshold: config.smallSampleThreshold,
 });
 const dataHealth = core.createDataHealth({
   db,

@@ -89,8 +89,6 @@ export type MatchGridDeps = {
   requirePermission: (permission: Permission) => MiddlewareHandler;
   /** From the entitlements module. */
   requireEntitlement: (feature: Feature) => MiddlewareHandler;
-  /** From configuration, returned with every page. */
-  smallSampleThreshold: number;
   /** Now: the default asOf of a search, and the latest asOf it accepts. */
   now?: () => Date;
 };
@@ -101,7 +99,6 @@ export function createMatchGrid({
   flags,
   requirePermission,
   requireEntitlement,
-  smallSampleThreshold,
   now = () => new Date(),
 }: MatchGridDeps) {
   const reader = createPrismaMatchGrid(db);
@@ -110,9 +107,8 @@ export function createMatchGrid({
     requirePermission,
     requireEntitlement,
     search: (search) => searchMatches({ reader }, search),
-    summarize: (filters) => summarizeMatches({ reader, smallSampleThreshold }, filters),
+    summarize: (filters) => summarizeMatches({ reader }, filters),
     now,
-    smallSampleThreshold,
   });
   return {
     routes,

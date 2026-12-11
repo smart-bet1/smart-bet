@@ -402,14 +402,12 @@ const noBets = {
   losses: 0,
   voids: 0,
   profit: "0",
-  smallSample: true,
   equityCurve: { match: [], profit: [] },
 };
 
 function summaryWith(outcomes: Partial<MatchSummary["outcomes"]>): MatchSummary {
   return {
     asOf: "2026-12-10T10:00:00.000Z",
-    smallSampleThreshold: 30,
     matchCount: 2,
     matches: [
       { id: FIXTURE, kickoffAt: "2025-03-01T15:00:00.000Z" },
