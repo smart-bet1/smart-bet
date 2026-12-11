@@ -20,6 +20,7 @@ import {
 import { isWebFlagOn, requireWebFlag } from "../../flags.ts";
 import { requestTimeZone } from "../../lib/request-time-zone.ts";
 import { TimeZoneCookie } from "../../lib/time-zone-cookie.tsx";
+import { AppHeader } from "../app-header.tsx";
 
 // База: settled matches with their odds as of a moment. Filters and the page's cursor are in the
 // URL, so a reload or a shared link shows the same view. Above the grid, the summary of every match
@@ -51,21 +52,24 @@ export default async function BazaPage({ searchParams }: PageProps<"/baza">) {
       ? await summarizeMatches(summarySearchOf(search, result.page.asOf), deps)
       : null;
   return (
-    <main className="flex flex-col gap-4 p-6">
-      <h1 className="font-semibold text-2xl">{t("title")}</h1>
-      {/* Only filters the API took can be saved; refused ones are shown by the grid. */}
-      {result.ok && canSave && (
-        // Keyed by the search: another search starts with no message from the last save.
-        <SaveFilter
-          key={bazaHref(filtersOf(search))}
-          search={filtersOf(search)}
-          twins={modeOf(search) === "twins"}
-        />
-      )}
-      <ModeSwitch search={search} droppedFromLink={droppedFromLinkOf(params)} />
-      {summary && <BazaSummary result={summary} search={search} timeZone={timeZone} />}
-      <BazaScreen result={result} search={search} timeZone={timeZone} />
-      <TimeZoneCookie />
-    </main>
+    <>
+      <AppHeader current="baza" />
+      <main className="flex flex-col gap-4 p-6">
+        <h1 className="font-semibold text-2xl">{t("title")}</h1>
+        {/* Only filters the API took can be saved; refused ones are shown by the grid. */}
+        {result.ok && canSave && (
+          // Keyed by the search: another search starts with no message from the last save.
+          <SaveFilter
+            key={bazaHref(filtersOf(search))}
+            search={filtersOf(search)}
+            twins={modeOf(search) === "twins"}
+          />
+        )}
+        <ModeSwitch search={search} droppedFromLink={droppedFromLinkOf(params)} />
+        {summary && <BazaSummary result={summary} search={search} timeZone={timeZone} />}
+        <BazaScreen result={result} search={search} timeZone={timeZone} />
+        <TimeZoneCookie />
+      </main>
+    </>
   );
 }

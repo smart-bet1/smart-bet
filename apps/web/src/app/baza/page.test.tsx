@@ -13,6 +13,7 @@ const ModeSwitch = vi.hoisted(() => vi.fn(() => "mode"));
 const BazaScreen = vi.hoisted(() =>
   vi.fn(({ search }: { search: Record<string, string> }) => JSON.stringify(search)),
 );
+const AppHeader = vi.hoisted(() => vi.fn(() => "header"));
 vi.mock("next/server", () => ({ connection: async () => {} }));
 vi.mock("next-intl/server", () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock("@smart-bet/web-platform/server", () => ({ apiRequest: async () => ({}) }));
@@ -28,6 +29,7 @@ vi.mock("../../features/baza/save-filter.tsx", () => ({ SaveFilter }));
 vi.mock("../../features/baza/mode-switch.tsx", () => ({ ModeSwitch }));
 vi.mock("../../lib/request-time-zone.ts", () => ({ requestTimeZone }));
 vi.mock("../../lib/time-zone-cookie.tsx", () => ({ TimeZoneCookie: () => null }));
+vi.mock("../app-header.tsx", () => ({ AppHeader }));
 
 const { default: BazaPage } = await import("./page.tsx");
 
@@ -74,6 +76,12 @@ describe("the База page", () => {
     requireActiveAccount.mockRejectedValue(new Error("NEXT_REDIRECT /sign-in"));
     await expect(render({})).rejects.toThrow("NEXT_REDIRECT /sign-in");
     expect(searchMatches).not.toHaveBeenCalled();
+  });
+
+  it("shows the app header with База as the current page", async () => {
+    const html = await render({});
+    expect(html).toContain("header");
+    expect(AppHeader).toHaveBeenCalledWith({ current: "baza" }, undefined);
   });
 
   it("asks the API with the URL's search and shows it", async () => {

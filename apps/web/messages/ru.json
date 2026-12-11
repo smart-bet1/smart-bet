@@ -5,6 +5,15 @@
   "HomePage": {
     "title": "Smart Bet"
   },
+  "AppHeader": {
+    "brand": "Smart Bet",
+    "navigation": "Разделы",
+    "links": {
+      "baza": "База",
+      "savedFilters": "Мои фильтры",
+      "account": "Аккаунт"
+    }
+  },
   "DevUiPage": {
     "title": "Дизайн-токены",
     "themeLabel": "Тема",

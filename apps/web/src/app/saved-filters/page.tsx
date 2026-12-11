@@ -9,6 +9,7 @@ import { cursorFrom, SAVED_FILTERS_HEADING_ID } from "../../features/saved-filte
 import { requireWebFlag } from "../../flags.ts";
 import { requestTimeZone } from "../../lib/request-time-zone.ts";
 import { TimeZoneCookie } from "../../lib/time-zone-cookie.tsx";
+import { AppHeader } from "../app-header.tsx";
 
 // "Мои фильтры": the user's saved База filters, newest first, paged by the API's cursor in the
 // URL. Each is renamed or deleted in place, or opened in База.
@@ -30,17 +31,20 @@ export default async function SavedFiltersPage({ searchParams }: PageProps<"/sav
     requestTimeZone(),
   ]);
   return (
-    <main className="flex flex-col gap-4 p-6">
-      {/* Focusable from script only: focus lands here once a deleted filter leaves the list. */}
-      <h1
-        id={SAVED_FILTERS_HEADING_ID}
-        tabIndex={-1}
-        className="font-semibold text-2xl outline-none"
-      >
-        {t("title")}
-      </h1>
-      <SavedFiltersScreen result={result} cursor={cursor} timeZone={timeZone} />
-      <TimeZoneCookie />
-    </main>
+    <>
+      <AppHeader current="savedFilters" />
+      <main className="flex flex-col gap-4 p-6">
+        {/* Focusable from script only: focus lands here once a deleted filter leaves the list. */}
+        <h1
+          id={SAVED_FILTERS_HEADING_ID}
+          tabIndex={-1}
+          className="font-semibold text-2xl outline-none"
+        >
+          {t("title")}
+        </h1>
+        <SavedFiltersScreen result={result} cursor={cursor} timeZone={timeZone} />
+        <TimeZoneCookie />
+      </main>
+    </>
   );
 }

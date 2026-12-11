@@ -105,7 +105,8 @@ test("a filter saved in База is listed with its conditions and opens on the 
   await page.getByRole("button", { name: ru.Baza.save.submit }).click();
   await expect(page.getByRole("status").filter({ hasText: name })).toBeVisible();
 
-  await page.getByRole("link", { name: ru.Baza.save.myFilters }).click();
+  // The link beside the save form; the header links to the same page.
+  await page.getByRole("main").getByRole("link", { name: ru.Baza.save.myFilters }).click();
   await expect(page).toHaveURL(/\/saved-filters$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(ru.SavedFilters.title);
   const conditions = item(page, name).getByRole("list", {
