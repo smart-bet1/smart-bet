@@ -193,12 +193,14 @@ test("an odds value the API refuses is shown under its column", async ({ page })
   await expect(field).not.toHaveAttribute("aria-invalid", "true");
 });
 
-const summaryCards = (page: Page, label = ru.CorridorSummary.label) =>
-  page.getByRole("region", { name: label, exact: true }).locator('[data-slot="rate-card"]');
+const summaryCards = (page: Page) =>
+  page
+    .getByRole("region", { name: ru.CorridorSummary.label, exact: true })
+    .locator('[data-slot="rate-card"]');
 
 /** Each summary card as "title|value|sample count|small", the matches card first. */
-async function shownSummary(page: Page, label?: string): Promise<string[]> {
-  return summaryCards(page, label).evaluateAll((cards) =>
+async function shownSummary(page: Page): Promise<string[]> {
+  return summaryCards(page).evaluateAll((cards) =>
     cards.map((card) => {
       const text = (slot: string) =>
         card.querySelector(`[data-slot="${slot}"]`)?.textContent?.replace(/\s+/g, " ").trim();
