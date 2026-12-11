@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { SearchResult } from "./api.ts";
 import { BazaGrid } from "./baza-grid.tsx";
-import { type BazaSearch, bazaHref, filtersOf, isLaterPage, refusalsOf } from "./view.ts";
+import { type BazaSearch, bazaHref, pageLinksOf, refusalsOf } from "./view.ts";
 
 const pageLink = buttonVariants({ variant: "outline", size: "sm" });
 const NO_COLUMN_ERRORS = {};
@@ -17,38 +17,16 @@ const NO_COLUMN_ERRORS = {};
  */
 function Pager({ search, page }: { search: BazaSearch; page: MatchGridPage | null }) {
   const t = useTranslations("Baza");
-  const nextCursor = page?.nextCursor ?? null;
-  const prevCursor = page?.prevCursor ?? null;
-  // A link to a later page that shows nothing, or was refused, still leads back to the start.
-  const first =
-    isLaterPage(search) && (prevCursor !== null || page === null || page.rows.length === 0);
-  if (!first && prevCursor === null && nextCursor === null) return null;
-  const filters = filtersOf(search);
+  const links = pageLinksOf(search, page);
+  const shown = (["first", "previous", "next"] as const).filter((key) => links[key] !== null);
+  if (shown.length === 0) return null;
   return (
     <nav aria-label={t("pages.label")} className="flex gap-2">
-      {first && (
-        <Link href={bazaHref(filters)} scroll={false} className={pageLink}>
-          {t("pages.first")}
+      {shown.map((key) => (
+        <Link key={key} href={bazaHref(links[key] ?? {})} scroll={false} className={pageLink}>
+          {t(`pages.${key}`)}
         </Link>
-      )}
-      {prevCursor !== null && (
-        <Link
-          href={bazaHref({ ...filters, before: prevCursor })}
-          scroll={false}
-          className={pageLink}
-        >
-          {t("pages.previous")}
-        </Link>
-      )}
-      {nextCursor !== null && (
-        <Link
-          href={bazaHref({ ...filters, cursor: nextCursor })}
-          scroll={false}
-          className={pageLink}
-        >
-          {t("pages.next")}
-        </Link>
-      )}
+      ))}
     </nav>
   );
 }

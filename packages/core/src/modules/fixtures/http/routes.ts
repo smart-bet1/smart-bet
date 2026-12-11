@@ -21,6 +21,7 @@ import {
   type MatchFilters,
   type MatchSearch,
   matchFiltersOf,
+  type PageSides,
   type SettledGridRow,
 } from "../application/match-grid.ts";
 import type { GridColumn } from "../domain/match-grid.ts";
@@ -34,7 +35,7 @@ export type MatchRoutesDeps = {
   requirePermission: (permission: Permission) => MiddlewareHandler;
   /** From the entitlements module. */
   requireEntitlement: (feature: Feature) => MiddlewareHandler;
-  search: (search: MatchSearch) => Promise<{ rows: SettledGridRow[]; more: boolean }>;
+  search: (search: MatchSearch) => Promise<{ rows: SettledGridRow[] } & PageSides>;
   summarize: (filters: MatchFilters) => Promise<CorridorSummary<GridColumn>>;
   /** The default asOf, and the latest one accepted. */
   now: () => Date;
@@ -109,30 +110,24 @@ const summaryBody = (summary: CorridorSummary<GridColumn>, threshold: number): M
   outcomes: summary.outcomes,
 });
 
-/** The query field that names the page, if it is not the first one. */
+/** The query field whose cursor names the page, for a refusal; none on a first page. */
 function pageField(query: { cursor?: unknown; before?: unknown }): "cursor" | "before" | undefined {
   if (query.cursor) return "cursor";
   if (query.before) return "before";
   return undefined;
 }
 
-/**
- * The cursors to the pages around one. `more` looks past the page in the direction read; the
- * other side holds at least the row the query's cursor came from.
- */
+/** The cursors to the pages on either side of one, where rows lie there. */
 function pageCursors(
   asOf: Date,
   rows: MatchGridRow[],
-  paged: "cursor" | "before" | undefined,
-  more: boolean,
+  { newer, older }: PageSides,
 ): Pick<MatchGridPage, "nextCursor" | "prevCursor"> {
   const toCursor = (row: MatchGridRow | undefined) =>
     row ? matchGridCursor(asOf.toISOString(), row) : null;
-  const nextFollows = paged === "before" || more;
-  const prevFollows = paged === "before" ? more : paged === "cursor";
   return {
-    nextCursor: nextFollows ? toCursor(rows.at(-1)) : null,
-    prevCursor: prevFollows ? toCursor(rows[0]) : null,
+    nextCursor: older ? toCursor(rows.at(-1)) : null,
+    prevCursor: newer ? toCursor(rows[0]) : null,
   };
 }
 
@@ -146,9 +141,8 @@ export const createMatchRoutes = (deps: MatchRoutesDeps) => {
       const { cursor, before, limit = MATCH_GRID_PAGE_DEFAULT } = query;
       // Another page is read as of its first page's moment, whatever the clock says now.
       const now = deps.now();
-      const paged = pageField(query);
       const asOf = (cursor ?? before)?.asOf ?? query.asOf ?? now;
-      if (asOf > now) return c.json(futureAsOf(paged ?? "asOf"), 400);
+      if (asOf > now) return c.json(futureAsOf(pageField(query) ?? "asOf"), 400);
       const found = await deps.search({
         ...matchFiltersOf(query, asOf),
         cursor: cursor && { kickoffAt: cursor.kickoffAt, id: cursor.id },
@@ -161,7 +155,7 @@ export const createMatchRoutes = (deps: MatchRoutesDeps) => {
           asOf: asOf.toISOString(),
           smallSampleThreshold: deps.smallSampleThreshold,
           rows,
-          ...pageCursors(asOf, rows, paged, found.more),
+          ...pageCursors(asOf, rows, found),
         },
         200,
       );

@@ -46,7 +46,7 @@ export type GridScope = {
 export type GridPage = GridScope & {
   /** The rows after it: the next page. */
   cursor?: GridCursor | undefined;
-  /** The rows just before it, nearest first: the previous page. Never with `cursor`. */
+  /** The `limit` rows newer than it, the nearest ones: the previous page. Never with `cursor`. */
   before?: GridCursor | undefined;
   limit: number;
 };
@@ -66,19 +66,22 @@ export interface MatchGridReader {
   count(scope: GridScope): Promise<number>;
 }
 
+/** Whether rows lie on either side of a page: newer ones before it, older ones after it. */
+export type PageSides = { newer: boolean; older: boolean };
+
 /**
- * One page of the grid and whether more lie beyond it in the direction read: after it, or with
- * `before`, ahead of it. Asks for one row more than the page holds.
+ * One page of the grid and which sides of it hold more rows. Asks for one row more than the page
+ * holds, on the side it reads towards; the other side holds the row its cursor came from.
  */
 export async function listMatchGrid(
   deps: { reader: MatchGridReader },
   page: GridPage,
-): Promise<{ rows: GridRow[]; more: boolean }> {
+): Promise<{ rows: GridRow[] } & PageSides> {
   const rows = await deps.reader.list({ ...page, limit: page.limit + 1 });
   const more = rows.length > page.limit;
   // Read backwards, the extra row is the one furthest from `before`: the newest, first.
-  if (page.before) return { rows: more ? rows.slice(1) : rows, more };
-  return { rows: rows.slice(0, page.limit), more };
+  if (page.before) return { rows: more ? rows.slice(1) : rows, newer: more, older: true };
+  return { rows: rows.slice(0, page.limit), newer: page.cursor !== undefined, older: more };
 }
 
 /** A settled grid row: its result and how each column's outcome settled on it. */
@@ -146,15 +149,15 @@ function knownResult(row: { id: string; result: Score | null }): Score {
 export async function searchMatches(
   deps: { reader: MatchGridReader },
   search: MatchSearch,
-): Promise<{ rows: SettledGridRow[]; more: boolean }> {
-  const { rows, more } = await listMatchGrid(deps, {
+): Promise<{ rows: SettledGridRow[] } & PageSides> {
+  const { rows, ...sides } = await listMatchGrid(deps, {
     ...settledScope(search),
     cursor: search.cursor,
     before: search.before,
     limit: search.limit,
   });
   return {
-    more,
+    ...sides,
     rows: rows.map((row) => {
       const result = knownResult(row);
       return { ...row, result, outcomes: gridOutcomes(result) };

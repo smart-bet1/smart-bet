@@ -230,7 +230,9 @@ export type FilterAppliedInput = z.input<typeof filterAppliedSchema>;
  */
 export const matchGridQuerySchema = z
   .object({
-    cursor: matchGridCursorSchema.optional(),
+    cursor: matchGridCursorSchema.optional().meta({
+      description: "A page's nextCursor: the page after it, the rows just older than that row",
+    }),
     before: matchGridCursorSchema.optional().meta({
       description:
         "A page's prevCursor: the page before it, the rows just newer than that cursor's row, " +

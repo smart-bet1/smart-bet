@@ -368,7 +368,10 @@ test("only a new effective filter sends an application, without waiting to show 
     await page.goto(`/baza?championshipId=${championship.id}&cursor=${cursor}`);
     await waitForGrid(page);
     await page.getByRole("link", { name: ru.Baza.pages.first }).click();
-    await expect(page).toHaveURL(new RegExp(`/baza\\?championshipId=${championship.id}$`));
+    // The first page is read as of the moment of the page it was left from.
+    await expect(page).toHaveURL(
+      new RegExp(`/baza\\?asOf=2025-04-01T00%3A00%3A00.000Z&championshipId=${championship.id}$`),
+    );
     await page.goto(`/baza?championshipId=${championship.id}&home=2.1`);
     await waitForGrid(page);
     await page.reload();
@@ -615,7 +618,9 @@ test("pages go forward, back and to the first one, each with its own rows, in th
   const second = page.url();
   await turn(ru.Baza.pages.first);
   await shows(0);
-  await expect(page).toHaveURL(new RegExp(`/baza\\?championshipId=${paging.id}$`));
+  await expect(page).toHaveURL(
+    `/baza?asOf=${encodeURIComponent(asOf ?? "")}&championshipId=${paging.id}`,
+  );
 
   // The browser's Back returns to the page before, and a reload or shared link opens the same.
   await page.goBack();
@@ -627,4 +632,8 @@ test("pages go forward, back and to the first one, each with its own rows, in th
   await page.goto(second);
   await waitForGrid(page);
   await shows(1, { turned: false });
+  // Going back to the first page by previous offers neither previous nor first.
+  await turn(ru.Baza.pages.previous);
+  await shows(0);
+  await expect(page).toHaveURL(/[?&]before=/);
 });

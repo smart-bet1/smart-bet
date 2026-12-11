@@ -125,6 +125,11 @@ try {
         },
       });
     }
+    const teamAt = (index: number) => {
+      const team = teams[index % teams.length];
+      if (!team) throw new Error("e2e-seed needs teams");
+      return team.id;
+    };
     // One a day, newest first, so each page's rows are told apart by their kickoff.
     const kickoffOf = (index: number) =>
       new Date(Date.parse(pagingChampionship.firstKickoff) - index * 86_400_000);
@@ -132,8 +137,8 @@ try {
       data: pagingIds.map((id, index) => ({
         id,
         championshipId: pagingChampionship.id,
-        homeTeamId: teams[index % 4]?.id ?? "",
-        awayTeamId: teams[(index + 1) % 4]?.id ?? "",
+        homeTeamId: teamAt(index),
+        awayTeamId: teamAt(index + 1),
         kickoffAt: kickoffOf(index),
       })),
     });

@@ -13,6 +13,7 @@ import {
   nextDay,
   oddsToneOf,
   opensNewView,
+  pageLinksOf,
   refusalsOf,
   savedFilterStateOf,
   summaryCardsOf,
@@ -265,6 +266,9 @@ describe("a page turn", () => {
     expect(turnsPage(search, { ...search, cursor: "c" })).toBe(true);
     expect(turnsPage({ ...search, cursor: "c" }, { ...search, before: "b" })).toBe(true);
     expect(turnsPage({ ...search, before: "b" }, search)).toBe(true);
+    expect(
+      turnsPage({ ...search, cursor: "c" }, { ...search, asOf: "2026-12-10T10:00:00.000Z" }),
+    ).toBe(true);
   });
 
   it("is not a change of filters, chart or nothing", () => {
@@ -277,6 +281,55 @@ describe("a page turn", () => {
     expect(isLaterPage({ home: "2", chart: "draw", asOf: "2026-12-10T10:00:00.000Z" })).toBe(false);
     expect(isLaterPage({ cursor: "c" })).toBe(true);
     expect(isLaterPage({ before: "b" })).toBe(true);
+  });
+});
+
+describe("the pager's links", () => {
+  const ASOF = "2026-12-10T10:00:00.000Z";
+  const ROW = { id: "r" } as MatchGridRow;
+  const page = (prevCursor: string | null, nextCursor: string | null, rows = [ROW]) => ({
+    asOf: ASOF,
+    rows,
+    prevCursor,
+    nextCursor,
+  });
+  const search = { home: "2", chart: "draw" };
+
+  it("offers only next on the first page, and nothing on the only one", () => {
+    expect(pageLinksOf(search, page(null, "n"))).toEqual({
+      first: null,
+      previous: null,
+      next: { ...search, cursor: "n" },
+    });
+    expect(pageLinksOf(search, page(null, null))).toEqual({
+      first: null,
+      previous: null,
+      next: null,
+    });
+  });
+
+  it("offers first, read as of the page's moment, and previous on a later page", () => {
+    expect(pageLinksOf({ ...search, cursor: "c" }, page("p", null))).toEqual({
+      first: { ...search, asOf: ASOF },
+      previous: { ...search, before: "p" },
+      next: null,
+    });
+  });
+
+  it("offers neither first nor previous when going back reached the first page", () => {
+    expect(pageLinksOf({ ...search, before: "b" }, page(null, "n"))).toEqual({
+      first: null,
+      previous: null,
+      next: { ...search, cursor: "n" },
+    });
+  });
+
+  it("leads back to the first page from a later page that was refused or shows nothing", () => {
+    expect(pageLinksOf({ ...search, cursor: "c" }, null).first).toEqual(search);
+    expect(pageLinksOf({ ...search, cursor: "c" }, page(null, null, [])).first).toEqual({
+      ...search,
+      asOf: ASOF,
+    });
   });
 });
 

@@ -3,6 +3,7 @@ import {
   filterAppliedSchema,
   isOddsFilterValue,
   type MatchGridColumn,
+  type MatchGridPage,
   type MatchGridRow,
   type MatchSummary,
   matchGridColumns,
@@ -151,12 +152,43 @@ export function filtersOf(search: BazaSearch): Omit<BazaSearch, (typeof PAGE_KEY
 export const isLaterPage = (search: BazaSearch): boolean =>
   PAGE_KEYS.some((key) => search[key] !== undefined);
 
+/** Where the pager's links lead; null for a link not offered. */
+export type PageLinks = Record<"first" | "previous" | "next", BazaSearch | null>;
+
+/**
+ * The pager's links around the page shown: previous and next where the API says rows lie, and
+ * the first page from any later one. The first page is read as of the page's moment, as every
+ * page of the search is. A later page that was refused or shows nothing still leads back.
+ */
+export function pageLinksOf(
+  search: BazaSearch,
+  page: Pick<MatchGridPage, "asOf" | "rows" | "nextCursor" | "prevCursor"> | null,
+): PageLinks {
+  const filters = filtersOf(search);
+  const onFirst = page !== null && page.rows.length > 0 && page.prevCursor === null;
+  return {
+    first:
+      isLaterPage(search) && !onFirst ? { ...filters, ...(page && { asOf: page.asOf }) } : null,
+    previous: page?.prevCursor ? { ...filters, before: page.prevCursor } : null,
+    next: page?.nextCursor ? { ...filters, cursor: page.nextCursor } : null,
+  };
+}
+
 const samePage = (one: BazaSearch, other: BazaSearch): boolean =>
   PAGE_KEYS.every((key) => one[key] === other[key]);
 
-/** Whether only the page changed: the same search, its filters and chart, on another page. */
+/** The search apart from its page and moment: what stays the same across its pages. */
+function searchOf(search: BazaSearch): string {
+  const { asOf: _moment, ...rest } = filtersOf(search);
+  return bazaHref(rest);
+}
+
+/**
+ * Whether only the page changed: the same filters and chart on another page. The first page's
+ * link names the moment the later pages carried in their cursor, so the moment may appear.
+ */
 export const turnsPage = (from: BazaSearch, to: BazaSearch): boolean =>
-  !samePage(from, to) && bazaHref(filtersOf(from)) === bazaHref(filtersOf(to));
+  !samePage(from, to) && searchOf(from) === searchOf(to);
 
 /** The grid's filter row as the search sets it: odds by column, kickoff as a date range. */
 export function gridFiltersOf(search: BazaSearch): DataGridFilterValues {
