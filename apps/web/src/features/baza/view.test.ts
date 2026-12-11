@@ -180,7 +180,7 @@ describe("a new view", () => {
     expect(opensNewView({ home: "2" }, { home: "2", cursor: "c" })).toBe(true);
     expect(opensNewView({ home: "2" }, { home: "2", championshipId: CHAMPIONSHIP })).toBe(true);
     expect(opensNewView({ teamId: TEAM }, { teamId: TEAM, side: "home" })).toBe(true);
-    // A click while typing still waits sends both: the click opens another view.
+    // A click while typing is still waiting sends both: the click opens another view.
     expect(opensNewView({ home: "2" }, { home: "3", teamId: TEAM })).toBe(true);
   });
 

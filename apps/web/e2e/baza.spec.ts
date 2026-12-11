@@ -207,10 +207,30 @@ test("an odds value the API would refuse is not sent: the last search stays on t
   await expect(summaryCards(page)).toHaveCount(1 + matchGridColumns.length);
   await expect(page.locator(".recharts-line-curve")).toHaveCount(1);
 
+  // A neighbour refused for the same reason: it is shown once, not one hint over the other.
+  const home = grid(page).getByRole("textbox", { name: ru.Baza.columns.home, exact: true });
+  await typeUntil(home, "abc", () =>
+    expect(home).toHaveAttribute("aria-invalid", "true", { timeout: 3_000 }),
+  );
+  await expect(grid(page).locator('[data-slot="data-grid-filter-error"]')).toHaveCount(1);
+
+  await home.fill("");
   await field.fill("");
   await expect(field).not.toHaveAttribute("aria-invalid", "true");
+  await expect(home).not.toHaveAttribute("aria-invalid", "true");
   await expect(hint).toHaveCount(0);
   expect(page.url()).toBe(url);
+});
+
+test("a search with no rows still names its championship", async ({ page }) => {
+  const field = grid(page).getByRole("textbox", { name: ru.Baza.columns.draw, exact: true });
+  await typeUntil(field, "999", () =>
+    expect(page).toHaveURL(/[?&]draw=999(?:&|$)/, { timeout: 3_000 }),
+  );
+  await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(0);
+  await expect(
+    page.getByText(ru.Baza.filters.championship.replace("{name}", championship.name)),
+  ).toBeVisible();
 });
 
 test("an odds value in a link that the API refuses is shown under its column", async ({ page }) => {

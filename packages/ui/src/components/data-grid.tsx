@@ -686,7 +686,7 @@ const FilterRow = memo(function FilterRow<TRow>({
 }: FilterRowProps<TRow>) {
   return (
     <tr aria-rowindex={ariaRowIndex} onKeyDown={onFilterRowKeyDown}>
-      {columns.map((column) => (
+      {columns.map((column, index) => (
         <td
           key={column.id}
           className={cn(
@@ -700,6 +700,9 @@ const FilterRow = memo(function FilterRow<TRow>({
               filter={column.filter}
               value={values[column.id]}
               error={errors[column.id]}
+              // The same reason as the column before is said once, by the first of them: it
+              // spills over its neighbours and would cover the other.
+              errorShown={errors[column.id] !== errors[columns[index - 1]?.id ?? ""]}
               onChange={onChange}
               labels={labels}
             />
@@ -720,6 +723,7 @@ function FilterControl<TRow>({
   filter,
   value,
   error,
+  errorShown,
   onChange,
   labels,
 }: {
@@ -727,6 +731,8 @@ function FilterControl<TRow>({
   filter: DataGridFilter;
   value: DataGridFilterValue | undefined;
   error: string | undefined;
+  /** False: the reason is only said to screen readers, as a neighbour shows it. */
+  errorShown: boolean;
   onChange: (columnId: string, value: DataGridFilterValue) => void;
   labels: DataGridLabels;
 }) {
@@ -746,6 +752,7 @@ function FilterControl<TRow>({
           kind={filter.type}
           text={text}
           error={error}
+          errorShown={errorShown}
           onChange={set}
           labels={labels}
         />
@@ -774,6 +781,7 @@ function FilterControl<TRow>({
           column={column}
           range={dateRangeValue(value)}
           error={error}
+          errorShown={errorShown}
           onChange={set}
           onKeyDown={(event) => clearOnEscape(event, EMPTY_DATE_RANGE)}
           labels={labels}
@@ -787,7 +795,23 @@ function FilterControl<TRow>({
  * reads in a line or two: it spills over the neighbouring filter cells, from the field's own edge
  * (the right one in a numeric column).
  */
-function FilterError({ id, message, numeric }: { id: string; message: string; numeric: boolean }) {
+function FilterError({
+  id,
+  message,
+  numeric,
+  shown,
+}: {
+  id: string;
+  message: string;
+  numeric: boolean;
+  shown: boolean;
+}) {
+  if (!shown)
+    return (
+      <span id={id} className="sr-only">
+        {message}
+      </span>
+    );
   return (
     <span className={cn("flex", numeric ? "justify-end" : "justify-start")}>
       <span
@@ -805,6 +829,7 @@ function DateRangeFilter<TRow>({
   column,
   range,
   error,
+  errorShown,
   onChange,
   onKeyDown,
   labels,
@@ -812,6 +837,7 @@ function DateRangeFilter<TRow>({
   column: DataGridColumn<TRow>;
   range: DateRangeFilterValue;
   error: string | undefined;
+  errorShown: boolean;
   onChange: (value: DateRangeFilterValue) => void;
   onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
   labels: DataGridLabels;
@@ -845,7 +871,7 @@ function DateRangeFilter<TRow>({
           onChange={(event) => onChange({ ...range, to: event.target.value })}
         />
       </div>
-      {invalid && <FilterError id={errorId} message={error} numeric={false} />}
+      {invalid && <FilterError id={errorId} message={error} numeric={false} shown={errorShown} />}
     </>
   );
 }
@@ -855,6 +881,7 @@ function TextFilter<TRow>({
   kind,
   text,
   error,
+  errorShown,
   onChange,
   labels,
 }: {
@@ -864,6 +891,7 @@ function TextFilter<TRow>({
   text: string;
   /** The caller's reason for refusing the value, shown under the field. */
   error: string | undefined;
+  errorShown: boolean;
   onChange: (value: string) => void;
   labels: DataGridLabels;
 }) {
@@ -898,7 +926,12 @@ function TextFilter<TRow>({
       />
       {/* The caller's reason is shown; the prefix one stays in the title, as it is long. */}
       {error !== undefined && (
-        <FilterError id={errorId} message={error} numeric={column.numeric === true} />
+        <FilterError
+          id={errorId}
+          message={error}
+          numeric={column.numeric === true}
+          shown={errorShown}
+        />
       )}
       {error === undefined && invalid && (
         <span id={errorId} className="sr-only">

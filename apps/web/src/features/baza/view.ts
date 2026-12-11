@@ -159,6 +159,8 @@ export function unreadableOddsOf(grid: DataGridFilterValues): Record<string, "od
 }
 
 const VIEW_FILTERS = ["championshipId", "teamId", "side"] as const;
+/** The keys the grid's filter row sets. */
+const FILTER_ROW_KEYS = ["from", "to", ...matchGridColumns] as const;
 
 /**
  * Whether the grid shows another view, which opens scrolled to its start: another championship,
@@ -167,8 +169,8 @@ const VIEW_FILTERS = ["championshipId", "teamId", "side"] as const;
  */
 export function opensNewView(before: BazaSearch, after: BazaSearch): boolean {
   if (VIEW_FILTERS.some((key) => before[key] !== after[key])) return true;
-  const row = (search: BazaSearch) => bazaHref(withGridFilters({}, gridFiltersOf(search)));
-  return before.cursor !== after.cursor && row(before) === row(after);
+  const sameFilterRow = FILTER_ROW_KEYS.every((key) => before[key] === after[key]);
+  return before.cursor !== after.cursor && sameFilterRow;
 }
 
 /** The search with its other filters changed (undefined drops one), from the first page. */

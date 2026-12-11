@@ -179,10 +179,9 @@ const NO_ERRORS: Readonly<Record<string, "odds">> = {};
 /** The names the rows have shown in this visit, so the filters stay named on a search without rows. */
 function useKnownNames(rows: readonly MatchGridRow[]): KnownNames {
   const [known, setKnown] = useState(NO_NAMES);
-  const names = useMemo(() => withNamesOf(known, rows), [known, rows]);
-  useEffect(() => {
-    if (names !== known) setKnown(names);
-  }, [names, known]);
+  // Adjusted while rendering, like useViewCount: the same map once nothing new is named.
+  const names = withNamesOf(known, rows);
+  if (names !== known) setKnown(names);
   return names;
 }
 
