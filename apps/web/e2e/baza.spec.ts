@@ -226,6 +226,8 @@ test("a click on odds filters by them; Shift keeps the other odds filters", asyn
   await expect(field("home")).toHaveValue("2.1000");
   await expect(rows).toHaveCount(5);
   await showsApiRows();
+  // The summary above the grid follows the same filters.
+  await expect.poll(() => shownSummary(page)).toEqual(await apiSummary(page));
 
   // Shift+click adds the draw price of a shown row; the home filter stays.
   const draw = oddsCell(rows.first(), "draw");
