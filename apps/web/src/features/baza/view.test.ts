@@ -1,4 +1,4 @@
-import { type MatchSummary, matchGridColumns } from "@smart-bet/contracts";
+import { type MatchGridRow, type MatchSummary, matchGridColumns } from "@smart-bet/contracts";
 import { describe, expect, it } from "vitest";
 import {
   apiQueryOf,
@@ -7,14 +7,19 @@ import {
   chartOutcomeOf,
   equityPointsOf,
   gridFiltersOf,
+  nameOf,
   nextDay,
+  oddsToneOf,
+  opensNewView,
   refusalsOf,
   savedFilterStateOf,
   summaryCardsOf,
   summaryQueryOf,
   summarySearchOf,
+  unreadableOddsOf,
   withFilters,
   withGridFilters,
+  withNamesOf,
 } from "./view.ts";
 
 const TEAM = "0b9a7f3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
@@ -121,6 +126,21 @@ describe("the grid's filter row", () => {
     ).toEqual({ teamId: TEAM, side: "home", draw: "3,4", to: "2025-03-31" });
   });
 
+  it("does not send odds the API would refuse: the last value sent stays", () => {
+    const search = { home: "2,1", teamId: TEAM };
+    expect(withGridFilters(search, { home: "abc", draw: "1", away: "3,4" })).toEqual({
+      home: "2,1",
+      teamId: TEAM,
+      away: "3,4",
+    });
+  });
+
+  it("names the odds columns whose typed value the API would refuse", () => {
+    expect(
+      unreadableOddsOf({ home: "abc", draw: "1", away: " 2,1 ", over2_5: "", under2_5: "1.0001" }),
+    ).toEqual({ home: "odds", draw: "odds" });
+  });
+
   it("round-trips through the URL", () => {
     const grid = { away: "1,85", kickoff: { from: "2025-03-01", to: "2025-03-31" } };
     expect(gridFiltersOf(withGridFilters({}, grid))).toEqual(grid);
@@ -155,12 +175,82 @@ describe("the championship and team filters", () => {
   });
 });
 
+describe("a new view", () => {
+  it("opens on another page, championship, team or side", () => {
+    expect(opensNewView({ home: "2" }, { home: "2", cursor: "c" })).toBe(true);
+    expect(opensNewView({ home: "2" }, { home: "2", championshipId: CHAMPIONSHIP })).toBe(true);
+    expect(opensNewView({ teamId: TEAM }, { teamId: TEAM, side: "home" })).toBe(true);
+    // A click while typing still waits sends both: the click opens another view.
+    expect(opensNewView({ home: "2" }, { home: "3", teamId: TEAM })).toBe(true);
+  });
+
+  it("does not open when the filter row is typed in, even when that leaves a later page", () => {
+    expect(opensNewView({ home: "2", cursor: "c" }, { home: "3" })).toBe(false);
+    expect(opensNewView({}, { from: "2025-03-01" })).toBe(false);
+    expect(opensNewView({ home: "2" }, { home: "2", chart: "draw" })).toBe(false);
+  });
+});
+
 describe("refused fields", () => {
   it("go under their grid column, or above the grid", () => {
     expect(refusalsOf(["home", "to", "teamId", "side", "cursor"])).toEqual({
       columns: { home: "odds", kickoff: "kickoff" },
       others: ["team", "link"],
     });
+  });
+});
+
+const OTHER_TEAM = "4d5e6f7a-8b9c-4d0e-8f1a-3b4c5d6e7f8a";
+
+function rowWith(
+  odds: Partial<MatchGridRow["odds"]>,
+  outcomes: Partial<MatchGridRow["outcomes"]>,
+): MatchGridRow {
+  return {
+    id: "5e6f7a8b-9c0d-4e1f-8a2b-4c5d6e7f8a9b",
+    kickoffAt: "2025-03-01T15:00:00.000Z",
+    championship: { id: CHAMPIONSHIP, name: "2. Bundesliga" },
+    home: { id: TEAM, name: "Energie Cottbus" },
+    away: { id: OTHER_TEAM, name: "Osnabruck" },
+    result: { homeGoals: 1, awayGoals: 1 },
+    odds: odds as MatchGridRow["odds"],
+    outcomes: outcomes as MatchGridRow["outcomes"],
+  };
+}
+
+describe("an odds cell", () => {
+  it("is green when its outcome won and it has a price", () => {
+    const row = rowWith({ asianHome0: "1.95" }, { asianHome0: "win" });
+    expect(oddsToneOf(row, "asianHome0")).toBe("win");
+  });
+
+  it("is never green without a price, even when its outcome won", () => {
+    const row = rowWith({ asianHome0: null }, { asianHome0: "win", asianAway0: "win" });
+    expect(oddsToneOf(row, "asianHome0")).toBeUndefined();
+    expect(oddsToneOf(row, "asianAway0")).toBeUndefined();
+  });
+
+  it("is not green when its outcome lost or was void", () => {
+    const row = rowWith({ home: "2.1", draw: "3.4" }, { home: "loss", draw: "void" });
+    expect(oddsToneOf(row, "home")).toBeUndefined();
+    expect(oddsToneOf(row, "draw")).toBeUndefined();
+  });
+});
+
+describe("the championship and team names", () => {
+  const row = rowWith({}, {});
+
+  it("are remembered from the rows shown, so a search without rows still names them", () => {
+    const known = withNamesOf(new Map(), [row]);
+    expect(nameOf(withNamesOf(known, []), "championship", CHAMPIONSHIP)).toBe("2. Bundesliga");
+    expect(nameOf(known, "team", OTHER_TEAM)).toBe("Osnabruck");
+    expect(nameOf(known, "team", CHAMPIONSHIP)).toBeNull();
+  });
+
+  it("keep the same map while the rows name nothing new", () => {
+    const known = withNamesOf(new Map(), [row]);
+    expect(withNamesOf(known, [row])).toBe(known);
+    expect(withNamesOf(known, [])).toBe(known);
   });
 });
 

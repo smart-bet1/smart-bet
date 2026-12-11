@@ -40,6 +40,7 @@ import {
   EMPTY_DATE_RANGE,
   withFilterValue,
 } from "../data-grid/filters.ts";
+import { headerShift } from "../data-grid/header-shift.ts";
 import { type VisibleRows, visibleRows } from "../data-grid/visible-rows.ts";
 import { cn } from "../lib/utils.ts";
 import { buttonVariants } from "./button.tsx";
@@ -123,6 +124,8 @@ type BaseProps<TRow> = {
   onFiltersChange?: (filters: DataGridFilterValues) => void;
   /** Overrides the density chosen on this device. */
   density?: Density;
+  /** When it changes, the scroll area goes back to its top left corner: the caller's new view. */
+  scrollResetKey?: string | number;
   className?: string;
 };
 
@@ -148,7 +151,7 @@ type SizeProps =
       virtualize?: false;
       /**
        * Maximum height of the scroll area in px. Without it the grid grows with its rows and the
-       * page scrolls, so the header and filter row scroll away; with it they stay in place.
+       * page scrolls; the header and filter row then follow the page down to the grid's end.
        */
       height?: number;
     }
@@ -186,6 +189,7 @@ export function DataGrid<TRow extends RowData>(props: DataGridProps<TRow>) {
     filterErrors,
     onFiltersChange,
     density,
+    scrollResetKey,
     className,
   } = props;
   const paged = props.pagination !== undefined;
@@ -207,6 +211,8 @@ export function DataGrid<TRow extends RowData>(props: DataGridProps<TRow>) {
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLTableSectionElement>(null);
+  const headRef = useRef<HTMLTableSectionElement>(null);
+  useHeaderFollowsPage(props.height === undefined, scrollRef, headRef);
   const rowWindow = useRowWindow({
     enabled: props.virtualize === true,
     rowCount: tableRows.length,
@@ -219,6 +225,15 @@ export function DataGrid<TRow extends RowData>(props: DataGridProps<TRow>) {
   // With windowing, screen readers learn the full row count and each row's place from aria-row*.
   const headerRows = showFilters ? 2 : 1;
   const bodyRows = Math.max(tableRows.length, 1);
+
+  // Before paint, so a new view never shows the last one's scroll position.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the key is the trigger, not read.
+  useLayoutEffect(() => {
+    const scroll = scrollRef.current;
+    if (scroll === null) return;
+    scroll.scrollLeft = 0;
+    scroll.scrollTop = 0;
+  }, [scrollResetKey]);
 
   return (
     <div
@@ -243,7 +258,7 @@ export function DataGrid<TRow extends RowData>(props: DataGridProps<TRow>) {
               <col key={column.id} style={{ width: column.width }} />
             ))}
           </colgroup>
-          <thead className="sticky top-0 z-10">
+          <thead ref={headRef} className="sticky top-0 z-10">
             <tr aria-rowindex={virtual ? 1 : undefined}>
               {headers.map((header) => (
                 <HeaderCell
@@ -586,6 +601,44 @@ function useRowWindow({
   return { ...range, ...(enabled ? {} : { paddingTop: 0, paddingBottom: 0 }), update };
 }
 
+/**
+ * Without a height the page scrolls, not the scroll area, and sticky positioning cannot hold the
+ * header rows (header-shift.ts): they are moved with the page instead. Set on the element, not
+ * through React, so scrolling never re-renders the grid.
+ */
+function useHeaderFollowsPage(
+  enabled: boolean,
+  scrollRef: RefObject<HTMLDivElement | null>,
+  headRef: RefObject<HTMLTableSectionElement | null>,
+) {
+  useLayoutEffect(() => {
+    const scroll = scrollRef.current;
+    const head = headRef.current;
+    if (!enabled || scroll === null || head === null) return;
+    const place = () => {
+      const shift = headerShift({
+        areaTop: scroll.getBoundingClientRect().top + scroll.clientTop,
+        areaHeight: scroll.clientHeight,
+        headerHeight: head.offsetHeight,
+      });
+      head.style.transform = shift === 0 ? "" : `translateY(${shift}px)`;
+    };
+    place();
+    // Captured: any scrolling ancestor moves the grid, not only the document.
+    const options = { capture: true, passive: true } as const;
+    document.addEventListener("scroll", place, options);
+    window.addEventListener("resize", place);
+    const observer = new ResizeObserver(place);
+    observer.observe(scroll);
+    return () => {
+      document.removeEventListener("scroll", place, options);
+      window.removeEventListener("resize", place);
+      observer.disconnect();
+      head.style.transform = "";
+    };
+  }, [enabled, scrollRef, headRef]);
+}
+
 const FILTER_CONTROL = "[data-grid-filter]";
 
 function onFilterRowKeyDown(event: KeyboardEvent<HTMLTableRowElement>) {
@@ -729,11 +782,21 @@ function FilterControl<TRow>({
   }
 }
 
-/** The caller's reason for refusing a filter, under its control. */
-function FilterError({ id, message }: { id: string; message: string }) {
+/**
+ * The caller's reason for refusing a filter, under its control. Wider than a narrow column, so it
+ * reads in a line or two: it spills over the neighbouring filter cells, from the field's own edge
+ * (the right one in a numeric column).
+ */
+function FilterError({ id, message, numeric }: { id: string; message: string; numeric: boolean }) {
   return (
-    <span id={id} className="block whitespace-normal text-negative text-xs leading-tight">
-      {message}
+    <span className={cn("flex", numeric ? "justify-end" : "justify-start")}>
+      <span
+        id={id}
+        data-slot="data-grid-filter-error"
+        className="relative w-max max-w-60 shrink-0 whitespace-normal bg-background text-negative text-xs leading-tight"
+      >
+        {message}
+      </span>
     </span>
   );
 }
@@ -782,7 +845,7 @@ function DateRangeFilter<TRow>({
           onChange={(event) => onChange({ ...range, to: event.target.value })}
         />
       </div>
-      {invalid && <FilterError id={errorId} message={error} />}
+      {invalid && <FilterError id={errorId} message={error} numeric={false} />}
     </>
   );
 }
@@ -834,7 +897,9 @@ function TextFilter<TRow>({
         className={cn(CONTROL, column.numeric && "text-right")}
       />
       {/* The caller's reason is shown; the prefix one stays in the title, as it is long. */}
-      {error !== undefined && <FilterError id={errorId} message={error} />}
+      {error !== undefined && (
+        <FilterError id={errorId} message={error} numeric={column.numeric === true} />
+      )}
       {error === undefined && invalid && (
         <span id={errorId} className="sr-only">
           {message}
