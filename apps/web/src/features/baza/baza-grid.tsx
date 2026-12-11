@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  type MatchGridColumn,
   type MatchGridRow,
   matchGridColumns,
   type TeamSide,
@@ -37,6 +38,7 @@ import {
   withFilters,
   withGridFilters,
   withNamesOf,
+  withOddsPicked,
   withUnreadableOdds,
 } from "./view.ts";
 
@@ -47,8 +49,14 @@ import {
 const TYPING_DELAY_MS = 500;
 
 type Filter = (change: Parameters<typeof withFilters>[1]) => void;
+/** Puts a cell's odds into its column's filter; `keepOtherOdds` is Shift. */
+type PickOdds = (column: MatchGridColumn, price: string, keepOtherOdds: boolean) => void;
 
-function useColumns(filter: Filter, timeZone: string): readonly DataGridColumn<MatchGridRow>[] {
+function useColumns(
+  filter: Filter,
+  pickOdds: PickOdds,
+  timeZone: string,
+): readonly DataGridColumn<MatchGridRow>[] {
   const t = useTranslations("Baza");
   // Memoized: new columns re-render the whole grid.
   return useMemo(() => {
@@ -109,7 +117,29 @@ function useColumns(filter: Filter, timeZone: string): readonly DataGridColumn<M
           value: (row) => row.odds[column] ?? "",
           render: (row) => {
             const price = row.odds[column];
-            return price === null || price === undefined ? t("noPrice") : formatOdds(price);
+            if (price === null || price === undefined) return t("noPrice");
+            const shown = formatOdds(price);
+            // No title of its own: the cell's title, the price as the API gave it, stays.
+            return (
+              <button
+                type="button"
+                aria-label={t("filterByOdds", { column: t(`columns.${column}`), odds: shown })}
+                onClick={(event) => pickOdds(column, price, event.shiftKey)}
+                onKeyDown={(event) => {
+                  // A button's Enter click does not say reliably whether Shift was held.
+                  if (event.key !== "Enter" || !event.shiftKey) return;
+                  event.preventDefault();
+                  pickOdds(column, price, true);
+                }}
+                // Shift+click would otherwise select the table's text up to the last click.
+                onMouseDown={(event) => {
+                  if (event.shiftKey) event.preventDefault();
+                }}
+                className="w-full text-right hover:underline focus-visible:underline focus-visible:outline-none"
+              >
+                {shown}
+              </button>
+            );
           },
           numeric: true,
           filter: { type: "odds" },
@@ -118,7 +148,7 @@ function useColumns(filter: Filter, timeZone: string): readonly DataGridColumn<M
         }),
       ),
     ];
-  }, [t, filter, timeZone]);
+  }, [t, filter, pickOdds, timeZone]);
 }
 
 const isSide = (value: string): value is TeamSide =>
@@ -319,7 +349,17 @@ export function BazaGrid({
     },
     [go, trackFilterApplications],
   );
-  const columns = useColumns(send, timeZone);
+  /** A click on an odds cell: the filter row changes as if typed, and is sent at once. */
+  const pickOdds = useCallback<PickOdds>(
+    (column, price, keepOtherOdds) => {
+      const row = withOddsPicked(latest.current.filters, column, price, keepOtherOdds);
+      latest.current.filters = row;
+      setFilters(row);
+      send({});
+    },
+    [send],
+  );
+  const columns = useColumns(send, pickOdds, timeZone);
   const labels = useDataGridLabels();
 
   const onFiltersChange = useCallback(

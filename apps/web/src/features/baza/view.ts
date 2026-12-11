@@ -231,6 +231,23 @@ function oddsToSend(search: BazaSearch, grid: DataGridFilterValues): BazaSearch 
 /** Whether typed odds are a value the API takes; it reads a comma as the decimal point. */
 const readableOdds = (value: string): boolean => isOddsFilterValue(value.trim().replace(",", "."));
 
+/**
+ * The filter row after a click on an odds cell: the cell's price, as the API gave it, in its
+ * column's filter. A plain click clears the other odds filters; with Shift they stay. The date
+ * filter stays either way. The row is then sent like typed odds.
+ */
+export function withOddsPicked(
+  grid: DataGridFilterValues,
+  column: MatchGridColumn,
+  price: string,
+  keepOtherOdds: boolean,
+): DataGridFilterValues {
+  const next: Record<string, DataGridFilterValues[string]> = { ...grid };
+  if (!keepOtherOdds) for (const other of matchGridColumns) delete next[other];
+  next[column] = price;
+  return next;
+}
+
 /** The odds columns of the filter row whose typed value the API would refuse. */
 export function unreadableOddsOf(grid: DataGridFilterValues): Record<string, "odds"> {
   const columns: Record<string, "odds"> = {};

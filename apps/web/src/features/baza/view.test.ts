@@ -24,6 +24,7 @@ import {
   withFilters,
   withGridFilters,
   withNamesOf,
+  withOddsPicked,
   withUnreadableOdds,
 } from "./view.ts";
 
@@ -212,6 +213,71 @@ describe("the grid's filter row", () => {
   it("round-trips through the URL", () => {
     const grid = { away: "1,85", kickoff: { from: "2025-03-01", to: "2025-03-31" } };
     expect(gridFiltersOf(withGridFilters({}, grid))).toEqual(grid);
+  });
+});
+
+describe("a click on an odds cell", () => {
+  const search = {
+    championshipId: CHAMPIONSHIP,
+    teamId: TEAM,
+    side: "home",
+    from: "2025-03-01",
+    to: "2025-03-31",
+    home: "2,1",
+    draw: "3.4",
+    chart: "draw",
+    cursor: "c",
+  };
+  const pick = (column: "home" | "away", price: string, keepOtherOdds: boolean) =>
+    withGridFilters(search, withOddsPicked(gridFiltersOf(search), column, price, keepOtherOdds));
+
+  it("puts the price in its column, clears the other odds and starts from the first page", () => {
+    expect(pick("away", "1.8500", false)).toEqual({
+      championshipId: CHAMPIONSHIP,
+      teamId: TEAM,
+      side: "home",
+      from: "2025-03-01",
+      to: "2025-03-31",
+      away: "1.8500",
+      chart: "draw",
+    });
+  });
+
+  it("with Shift keeps the other odds", () => {
+    expect(pick("away", "1.8500", true)).toEqual({
+      championshipId: CHAMPIONSHIP,
+      teamId: TEAM,
+      side: "home",
+      from: "2025-03-01",
+      to: "2025-03-31",
+      home: "2,1",
+      draw: "3.4",
+      away: "1.8500",
+      chart: "draw",
+    });
+  });
+
+  it("replaces the value already in its own column, with or without Shift", () => {
+    expect(pick("home", "2.1005", false)).toMatchObject({ home: "2.1005" });
+    expect(pick("home", "2.1005", true)).toMatchObject({ home: "2.1005", draw: "3.4" });
+    expect(pick("home", "2.1005", false)).not.toHaveProperty("draw");
+  });
+
+  it("keeps the price as the API gave it, digit for digit", () => {
+    expect(withOddsPicked({}, "home", "12.3456", false)).toEqual({ home: "12.3456" });
+    expect(bazaHref(pick("home", "2.1000", false))).toContain("home=2.1000");
+  });
+
+  it("leaves a price the API would refuse in the row, unsent, like typed odds", () => {
+    const row = withOddsPicked(gridFiltersOf(search), "away", "1.0000", true);
+    expect(unreadableOddsOf(row)).toEqual({ away: "odds" });
+    expect(withGridFilters(search, row)).not.toHaveProperty("away");
+  });
+
+  it("is an applied filter change, as typing the value would be", () => {
+    expect(appliedFilterChange(search, pick("away", "1.8500", false), "UTC")).toMatchObject({
+      away: "1.85",
+    });
   });
 });
 
