@@ -336,120 +336,16 @@ test("the page's filters are saved under a name, as the API keeps them", async (
   });
 });
 
-// Twins mode (GLOSSARY, "Exact twins", "Single-market twins"): the seed gives Alpha FC – Beta FC
-// (8 March) and Delta FC – Beta FC (1 March) the same 1X2 prices; four matches have a home price
-// of 2.100 to the thousandth.
-const modeLink = (page: Page, mode: "corridor" | "twins") =>
-  page.getByRole("navigation", { name: ru.Baza.mode.label }).getByRole("link", {
-    name: ru.Baza.mode[mode],
-    exact: true,
-  });
-const marketsSelect = (page: Page) => page.getByLabel(ru.Baza.mode.markets, { exact: true });
-const TWINS_SUMMARY = ru.Baza.summary.twinsLabel;
-
-test("switching modes keeps the filters, each summary is the API's, and the URL restores them", async ({
-  page,
-}) => {
-  const home = grid(page).getByRole("textbox", { name: ru.Baza.columns.home, exact: true });
-  await typeUntil(home, "2,1", () =>
-    expect(page).toHaveURL(/[?&]home=2%2C1(?:&|$)/, { timeout: 3_000 }),
-  );
-  const over = grid(page).getByRole("textbox", { name: ru.Baza.columns.over2_5, exact: true });
-  await typeUntil(over, "9", () =>
-    expect(page).toHaveURL(/[?&]over2_5=9(?:&|$)/, { timeout: 3_000 }),
-  );
-  await over.fill("");
-  await expect(page).not.toHaveURL(/over2_5=/);
-  await typeUntil(over, "2,9", () =>
-    expect(page).toHaveURL(/[?&]over2_5=2%2C9(?:&|$)/, { timeout: 3_000 }),
-  );
-  // The switch says which value it drops: twins compare 1X2 only.
-  await expect(page.getByText(ru.Baza.mode.willDrop.split("{columns}")[0] ?? "")).toContainText(
-    ru.Baza.columns.over2_5,
-  );
-  const corridor = await apiSummary(page);
-  await expect.poll(() => shownSummary(page)).toEqual(corridor);
-
-  await modeLink(page, "twins").click();
-  await expect(page).toHaveURL(/[?&]mode=twins(?:&|$)/);
-  await expect(page).not.toHaveURL(/over2_5=/);
-  await expect(page).toHaveURL(new RegExp(`[?&]championshipId=${championship.id}(?:&|$)`));
-  await expect(modeLink(page, "twins")).toHaveAttribute("aria-current", "page");
-  // 1X2 needs a draw and an away value: until then every match is listed and there is no summary.
-  await expect(
-    page.getByRole("status").filter({ hasText: ru.Baza.mode.missing.split("{columns}")[0] ?? "" }),
-  ).toContainText(`${ru.Baza.columns.draw}, ${ru.Baza.columns.away}`);
-  await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(MATCH_COUNT);
-  await expect(summaryCards(page, TWINS_SUMMARY)).toHaveCount(0);
-  await expect(
-    grid(page).getByRole("textbox", { name: ru.Baza.columns.over2_5, exact: true }),
-  ).toHaveCount(0);
-
-  await expect(async () => {
-    await marketsSelect(page).selectOption("home");
-    await expect(page).toHaveURL(/[?&]markets=home(?:&|$)/, { timeout: 3_000 });
-  }).toPass({ intervals: [1_000, 2_000], timeout: 20_000 });
-  await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(4);
-  const rows = await apiRows(page, ZONE);
-  await expect.poll(() => shownRows(page)).toEqual(rows);
-  const twins = await apiSummary(page);
-  await expect.poll(() => shownSummary(page, TWINS_SUMMARY)).toEqual(twins);
-  expect(twins).not.toEqual(corridor);
-  await expect(page.getByRole("button", { name: ru.Baza.save.submit })).toBeDisabled();
-  await expect(page.getByText(ru.Baza.save.twinsHint)).toBeVisible();
-
-  await page.reload();
+test("an old twins link opens the corridor view with the odds it carries", async ({ page }) => {
+  // The page had a twins mode once; its links name it, and its markets, still.
+  await page.goto(`/baza?championshipId=${championship.id}&mode=twins&markets=home&home=2.1`);
   await waitForGrid(page);
-  await expect(modeLink(page, "twins")).toHaveAttribute("aria-current", "page");
-  await expect(marketsSelect(page)).toHaveValue("home");
   await expect(
     grid(page).getByRole("textbox", { name: ru.Baza.columns.home, exact: true }),
-  ).toHaveValue("2,1");
-  expect(await shownRows(page)).toEqual(rows);
-  expect(await shownSummary(page, TWINS_SUMMARY)).toEqual(twins);
-
-  await modeLink(page, "corridor").click();
-  await expect(page).not.toHaveURL(/mode=|markets=/);
+  ).toHaveValue("2.1");
+  // The corridor around 2.1 holds five matches; twins to the thousandth would be four.
   await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(5);
+  await expect.poll(() => shownRows(page)).toEqual(await apiRows(page, ZONE));
   await expect.poll(() => shownSummary(page)).toEqual(await apiSummary(page));
-});
-
-test("the twins row action finds a match's seeded twins", async ({ page }) => {
-  const model = grid(page).locator("tbody tr[data-row]", { hasText: "Alpha FC" }).filter({
-    hasText: "2:1",
-  });
-  await expect(model).toHaveCount(1);
-  // A click before React commits the hydration does nothing: click until the URL changes.
-  await expect(async () => {
-    await model
-      .getByRole("button", {
-        name: ru.Baza.twins.action.replace("{home}", "Alpha FC").replace("{away}", "Beta FC"),
-      })
-      .click();
-    await expect(page).toHaveURL(/[?&]mode=twins&home=2\.1&draw=2\.6&away=3\.9(?:&|$)/, {
-      timeout: 3_000,
-    });
-  }).toPass({ intervals: [1_000, 2_000], timeout: 20_000 });
-  const expected = ["Alpha FC – Beta FC 2:1", "Delta FC – Beta FC 1:0"];
-  await expect.poll(() => shownRows(page)).toEqual(expected);
-  expect(await apiRows(page, ZONE)).toEqual(expected);
-  await expect.poll(() => shownSummary(page, TWINS_SUMMARY)).toEqual(await apiSummary(page));
-  await expect(page.getByRole("heading", { name: chartTitle("home") })).toBeVisible();
-});
-
-test("the twins row action of a match without a price on the market says why and does nothing", async ({
-  page,
-}) => {
-  const url = `/baza?championshipId=${championship.id}&mode=twins&markets=asianAway0`;
-  await page.goto(url);
-  await waitForGrid(page);
-  const row = grid(page).locator("tbody tr[data-row]", { hasText: "04.03.2025" });
-  const action = row.getByRole("button", {
-    name: ru.Baza.twins.action.replace("{home}", "Alpha FC").replace("{away}", "Delta FC"),
-  });
-  await expect(action).toHaveAttribute("aria-disabled", "true");
-  await expect(action).toHaveAccessibleDescription(ru.Baza.twins.noPrice);
-  await action.click({ force: true });
-  await page.waitForTimeout(1_000);
-  expect(new URL(page.url()).search).toBe(new URL(url, "http://web").search);
+  await expect(page.getByRole("button", { name: ru.Baza.save.submit })).toBeEnabled();
 });

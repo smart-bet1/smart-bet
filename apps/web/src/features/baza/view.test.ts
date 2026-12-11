@@ -1,29 +1,20 @@
-import { type MatchGridRow, type MatchSummary, matchGridColumns } from "@smart-bet/contracts";
+import { type MatchSummary, matchGridColumns } from "@smart-bet/contracts";
 import { describe, expect, it } from "vitest";
 import {
   apiQueryOf,
   bazaHref,
   bazaSearchFrom,
   chartOutcomeOf,
-  droppedBySwitchOf,
-  droppedFromLinkOf,
   equityPointsOf,
   gridFiltersOf,
-  missingTwinValuesOf,
-  modeOf,
   nextDay,
   refusalsOf,
   savedFilterStateOf,
   summaryCardsOf,
   summaryQueryOf,
   summarySearchOf,
-  twinMarketsOf,
-  twinValueOf,
   withFilters,
   withGridFilters,
-  withMode,
-  withTwinMarkets,
-  withTwinsOf,
 } from "./view.ts";
 
 const TEAM = "0b9a7f3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
@@ -316,164 +307,19 @@ describe("savedFilterStateOf", () => {
   });
 });
 
-describe("the twins mode", () => {
-  const twins = { mode: "twins", home: "2.1", draw: "3,4", away: "3.2" };
-
-  it("keeps mode and markets through the URL, in a fixed order", () => {
-    const search = {
-      mode: "twins",
-      markets: "home",
-      home: "2.1",
-      championshipId: CHAMPIONSHIP,
-      cursor: "c",
-    };
-    const href = bazaHref(search);
-    expect(href).toBe(
-      `/baza?cursor=c&championshipId=${CHAMPIONSHIP}&mode=twins&markets=home&home=2.1`,
-    );
-    const back = bazaSearchFrom(Object.fromEntries(new URL(href, "http://web").searchParams));
-    expect(back).toEqual({
+describe("an old twins link", () => {
+  it("opens as a corridor with every odds value it carries", () => {
+    const params = {
       mode: "twins",
       markets: "home",
       championshipId: CHAMPIONSHIP,
-      cursor: "c",
       home: "2.1",
-    });
-    expect(bazaHref(back)).toBe(href);
-  });
-
-  it("reads anything but twins as a corridor, without markets", () => {
-    expect(bazaSearchFrom({ mode: "corridor", markets: "home", home: "2" })).toEqual({ home: "2" });
-    expect(bazaSearchFrom({ mode: "other", draw: "3" })).toEqual({ draw: "3" });
-    expect(modeOf({ mode: "twins" })).toBe("twins");
-    expect(modeOf({})).toBe("corridor");
-  });
-
-  it("drops odds outside the chosen markets from a twins link, as the API refuses them", () => {
-    expect(bazaSearchFrom({ ...twins, over2_5: "1.9" })).toEqual(twins);
-    expect(bazaSearchFrom({ ...twins, markets: "draw" })).toEqual({
-      mode: "twins",
-      markets: "draw",
-      draw: "3,4",
-    });
-  });
-
-  it("compares 1X2 unless the URL names markets, kept as written for the API to check", () => {
-    expect(twinMarketsOf({ mode: "twins" })).toEqual(["home", "draw", "away"]);
-    expect(twinMarketsOf({ mode: "twins", markets: "over2_5, bttsYes" })).toEqual([
-      "over2_5",
-      "bttsYes",
-    ]);
-    expect(twinMarketsOf({ mode: "twins", markets: "nope" })).toEqual(["nope"]);
-  });
-
-  it("sends a complete twins search with its mode and markets", () => {
-    expect(apiQueryOf({ ...twins, markets: "home,draw,away", chart: "draw" }, "UTC")).toEqual({
-      ...twins,
-      markets: "home,draw,away",
-    });
-    expect(summaryQueryOf({ ...twins, cursor: "c" }, "UTC")).toEqual(twins);
-  });
-
-  it("lists the matches by the other filters while a chosen market has no value", () => {
-    const search = { mode: "twins", home: "2.1", championshipId: CHAMPIONSHIP, cursor: "c" };
-    expect(missingTwinValuesOf(search)).toEqual(["draw", "away"]);
-    expect(apiQueryOf(search, "UTC")).toEqual({ championshipId: CHAMPIONSHIP, cursor: "c" });
-    expect(missingTwinValuesOf({ home: "2.1" })).toEqual([]);
-  });
-
-  it("keeps the other filters and the shared odds when switching, from the first page", () => {
-    const corridor = {
-      championshipId: CHAMPIONSHIP,
-      teamId: TEAM,
-      side: "home",
-      from: "2025-03-01",
-      to: "2025-03-31",
-      chart: "draw",
-      cursor: "c",
-      home: "2,1",
       over2_5: "1.9",
-      bttsYes: "1.7",
     };
-    expect(droppedBySwitchOf(corridor)).toEqual(["over2_5", "bttsYes"]);
-    const { cursor: _page, over2_5: _over, bttsYes: _btts, ...kept } = corridor;
-    const toTwins = withMode(corridor, "twins");
-    expect(toTwins).toEqual({ ...kept, mode: "twins" });
-    expect(withMode({ ...toTwins, markets: "home", cursor: "c" }, "corridor")).toEqual(kept);
-  });
-
-  it("changes the markets, dropping values outside them, 1X2 left out of the URL", () => {
-    expect(withTwinMarkets({ ...twins, cursor: "c" }, ["draw"])).toEqual({
-      mode: "twins",
-      markets: "draw",
-      draw: "3,4",
-    });
-    expect(withTwinMarkets({ mode: "twins", markets: "draw" }, ["home", "draw", "away"])).toEqual({
-      mode: "twins",
-    });
-  });
-
-  it("cuts a price to the thousandth, never rounding, without trailing zeros", () => {
-    expect(twinValueOf("2.1005")).toBe("2.1");
-    expect(twinValueOf("2.1009")).toBe("2.1");
-    expect(twinValueOf("1.7000")).toBe("1.7");
-    expect(twinValueOf("3.0000")).toBe("3");
-    expect(twinValueOf("12.3456")).toBe("12.345");
-  });
-
-  const row = {
-    id: "0b9a7f3e-1c2d-4e5f-8a9b-0c1d2e3f4a5c",
-    kickoffAt: "2025-03-08T18:00:00.000Z",
-    championship: { id: CHAMPIONSHIP, name: "League" },
-    home: { id: TEAM, name: "Alpha" },
-    away: { id: TEAM, name: "Beta" },
-    result: { homeGoals: 2, awayGoals: 1 },
-    odds: {
-      ...Object.fromEntries(matchGridColumns.map((c) => [c, "1.9000"])),
-      home: "2.1005",
-      over2_5: null,
-    },
-    outcomes: Object.fromEntries(matchGridColumns.map((c) => [c, "loss"])),
-  } as MatchGridRow;
-
-  it("fills a match's prices on the chosen markets for its twins, the other filters kept", () => {
-    const search = { championshipId: CHAMPIONSHIP, home: "1.5", bttsYes: "2", cursor: "c" };
-    expect(withTwinsOf(search, row)).toEqual({
-      championshipId: CHAMPIONSHIP,
-      mode: "twins",
-      home: "2.1",
-      draw: "1.9",
-      away: "1.9",
-    });
-    expect(withTwinsOf({ mode: "twins", markets: "draw" }, row)).toEqual({
-      mode: "twins",
-      markets: "draw",
-      draw: "1.9",
-    });
-  });
-
-  it("finds no twins of a match without a price on a chosen market", () => {
-    expect(withTwinsOf({ mode: "twins", markets: "over2_5" }, row)).toBeNull();
-  });
-
-  it("keeps mode and markets when the grid's filter row changes", () => {
-    expect(withGridFilters({ mode: "twins", markets: "home", home: "2" }, { home: "2.2" })).toEqual(
-      {
-        mode: "twins",
-        markets: "home",
-        home: "2.2",
-      },
-    );
-  });
-
-  it("names the odds a pasted twins link carried outside its markets", () => {
-    expect(droppedFromLinkOf({ ...twins, over2_5: "1.9", bttsNo: "2" })).toEqual([
-      "over2_5",
-      "bttsNo",
-    ]);
-    expect(droppedFromLinkOf({ mode: "twins", markets: "home", home: "2", draw: "3" })).toEqual([
-      "draw",
-    ]);
-    expect(droppedFromLinkOf({ home: "2", over2_5: "1.9" })).toEqual([]);
+    const corridor = { championshipId: CHAMPIONSHIP, home: "2.1", over2_5: "1.9" };
+    const search = bazaSearchFrom(params);
+    expect(search).toEqual(corridor);
+    expect(bazaHref(search)).toBe(`/baza?championshipId=${CHAMPIONSHIP}&home=2.1&over2_5=1.9`);
+    expect(apiQueryOf(search, "UTC")).toEqual(corridor);
   });
 });

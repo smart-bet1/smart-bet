@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  DEFAULT_TWIN_MARKETS,
   type MatchGridRow,
   matchGridColumns,
   type TeamSide,
@@ -17,7 +16,7 @@ import {
 } from "@smart-bet/ui";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useDataGridLabels } from "../../components/use-data-grid-labels.ts";
 import { formatDateTime, formatOdds } from "../../i18n/format.ts";
 import { createPendingSend } from "./pending-send.ts";
@@ -26,14 +25,10 @@ import {
   bazaHref,
   gridFiltersOf,
   KICKOFF_COLUMN,
-  modeOf,
   nameOf,
   resultOf,
-  type SearchMode,
-  twinMarketsOf,
   withFilters,
   withGridFilters,
-  withTwinsOf,
 } from "./view.ts";
 
 // The grid and the filters above it. Every change becomes the page's URL, which the server reads
@@ -44,29 +39,10 @@ const TYPING_DELAY_MS = 500;
 
 type Filter = (change: Parameters<typeof withFilters>[1]) => void;
 
-/** The search's mode and the markets a twins search compares. */
-type TwinsView = { mode: SearchMode; markets: readonly string[] };
-
-/** The column of the row action that searches a match's twins. */
-const TWINS_COLUMN = "twins";
-
-function useColumns(
-  filter: Filter,
-  findTwins: (row: MatchGridRow) => void,
-  timeZone: string,
-  twins: TwinsView,
-  /** Id of the hidden reason a row action without the prices it needs is described by. */
-  noPriceId: string,
-): readonly DataGridColumn<MatchGridRow>[] {
+function useColumns(filter: Filter, timeZone: string): readonly DataGridColumn<MatchGridRow>[] {
   const t = useTranslations("Baza");
-  // Stable while the markets' content is: the columns re-render the whole grid.
-  const { mode } = twins;
-  const marketsKey = twins.markets.join(",");
+  // Memoized: new columns re-render the whole grid.
   return useMemo(() => {
-    const markets = marketsKey.split(",");
-    // Corridor: every odds column filters, and the row action fills 1X2.
-    const filtered = mode === "twins" ? markets : null;
-    const filled = (mode === "twins" ? markets : DEFAULT_TWIN_MARKETS) as readonly string[];
     const filterButton = (label: string, title: string, onClick: () => void) => (
       <button
         type="button"
@@ -117,36 +93,6 @@ function useColumns(
         numeric: true,
         width: 64,
       },
-      {
-        id: TWINS_COLUMN,
-        header: t("columns.twins"),
-        value: () => "",
-        render: (row) => {
-          const priced = filled.every(
-            (market) => (row.odds[market as (typeof matchGridColumns)[number]] ?? null) !== null,
-          );
-          const match = { home: row.home.name, away: row.away.name };
-          // Unavailable, not disabled: it stays focusable and its reason is read out.
-          return (
-            <Button
-              variant="outline"
-              size="sm"
-              aria-label={t("twins.action", match)}
-              aria-disabled={priced ? undefined : true}
-              aria-describedby={priced ? undefined : noPriceId}
-              className={
-                priced
-                  ? undefined
-                  : "cursor-not-allowed opacity-50 hover:bg-background hover:text-current"
-              }
-              onClick={priced ? () => findTwins(row) : undefined}
-            >
-              {t("twins.button")}
-            </Button>
-          );
-        },
-        width: 112,
-      },
       ...matchGridColumns.map(
         (column): DataGridColumn<MatchGridRow> => ({
           id: column,
@@ -157,16 +103,13 @@ function useColumns(
             return price === null || price === undefined ? t("noPrice") : formatOdds(price);
           },
           numeric: true,
-          // A twins search takes values on its markets only; the API refuses the others.
-          ...(filtered === null || filtered.includes(column)
-            ? { filter: { type: "odds" } as const }
-            : {}),
+          filter: { type: "odds" },
           tone: (row) => (row.outcomes[column] === "win" ? "win" : undefined),
           width: 76,
         }),
       ),
     ];
-  }, [t, filter, findTwins, timeZone, mode, marketsKey, noPriceId]);
+  }, [t, filter, timeZone]);
 }
 
 const isSide = (value: string): value is TeamSide =>
@@ -261,7 +204,7 @@ export function BazaGrid({
   useEffect(() => {
     latest.current.search = search;
   }, [search]);
-  // Back, forward, a mode link or the markets picker changed the URL: the filter row follows, and
+  // Back, forward or another link changed the URL: the filter row follows, and
   // typing still waiting is dropped. The grid's own earlier send keeps the typing that followed it.
   const href = bazaHref(search);
   // biome-ignore lint/correctness/useExhaustiveDependencies: href stands for the search.
@@ -283,26 +226,7 @@ export function BazaGrid({
     },
     [go],
   );
-  /** Searches a match's twins on the chosen markets, keeping the other filters. */
-  const findTwins = useCallback(
-    (row: MatchGridRow) => {
-      const { search: current, filters: typed } = latest.current;
-      const next = withTwinsOf(withGridFilters(current, typed), row);
-      if (next === null) return;
-      latest.current.search = next;
-      go(next);
-    },
-    [go],
-  );
-  const mode = modeOf(search);
-  const noPriceId = useId();
-  const columns = useColumns(
-    send,
-    findTwins,
-    timeZone,
-    { mode, markets: twinMarketsOf(search) },
-    noPriceId,
-  );
+  const columns = useColumns(send, timeZone);
   const labels = useDataGridLabels();
 
   const onFiltersChange = useCallback(
@@ -325,9 +249,6 @@ export function BazaGrid({
   return (
     <div className="flex flex-col gap-3" aria-busy={pending || undefined}>
       <OtherFilters rows={rows} search={search} filter={send} />
-      <span id={noPriceId} hidden>
-        {t("twins.noPrice")}
-      </span>
       <DataGrid
         label={t("gridLabel")}
         columns={columns}
