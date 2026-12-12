@@ -70,7 +70,7 @@ export function bazaSearchFrom(
 }
 
 /** The search's period, if it names one. */
-export const periodOf = (search: BazaSearch): DatePeriod | undefined =>
+const periodOf = (search: BazaSearch): DatePeriod | undefined =>
   isDatePeriod(search.period) ? search.period : undefined;
 
 /**
@@ -290,6 +290,29 @@ export function withGridFilters(
     if (kickoff.to !== "") next.to = kickoff.to;
   }
   return { ...next, ...oddsToSend(search, grid) };
+}
+
+/**
+ * The filter row once the period's days moved, e.g. the page learnt the user's zone or passed
+ * midnight with the URL unchanged: a row still showing the old days shows the new ones, so the
+ * next send keeps the period. A row whose days the user edited stays as typed.
+ */
+export function withPeriodDaysMoved(
+  row: DataGridFilterValues,
+  before: PeriodDays | null,
+  after: PeriodDays | null,
+): DataGridFilterValues {
+  const kickoff = row[KICKOFF_COLUMN];
+  if (
+    before === null ||
+    after === null ||
+    typeof kickoff !== "object" ||
+    kickoff.from !== before.from ||
+    kickoff.to !== before.to ||
+    (before.from === after.from && before.to === after.to)
+  )
+    return row;
+  return { ...row, [KICKOFF_COLUMN]: { ...after } };
 }
 
 /** The filter row's odds by column; odds the API would refuse keep the last value sent. */

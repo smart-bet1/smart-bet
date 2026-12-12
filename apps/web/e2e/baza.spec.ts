@@ -634,7 +634,7 @@ test("a rolling period in a link covers the days through the day of its moment",
     expect(await shownRows(page)).toEqual(await apiRows(page, ZONE, asked));
   };
   await opened("2025-03-12T12:00:00.000Z", { from: "2025-03-06", to: "2025-03-12" }, 4);
-  // A later moment: the same period, a week that ends on its day.
+  // Another moment: the same period, the week that ends on its day.
   await opened("2025-03-09T12:00:00.000Z", { from: "2025-03-03", to: "2025-03-09" }, 6);
 
   // A day typed into the date filter replaces the period with a range.
@@ -644,6 +644,30 @@ test("a rolling period in a link covers the days through the day of its moment",
   );
   expect(new URL(page.url()).searchParams.has("period")).toBe(false);
   await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(4);
+});
+
+test("a period's days follow the zone the page learns, and an odds edit keeps the period", async ({
+  page,
+}) => {
+  // As on a first visit: the page renders in UTC, then again in the browser's zone.
+  await page.context().clearCookies({ name: "tz" });
+  // 22:00 UTC on 12 March is already 13 March in Moscow.
+  await page.goto(
+    `/baza?championshipId=${championship.id}&asOf=2025-03-12T22:00:00.000Z&period=7d`,
+  );
+  const header = ru.Baza.columns.kickoff;
+  const from = grid(page).getByLabel(`${header}: ${ru.DataGrid.dateFrom}`, { exact: true });
+  const to = grid(page).getByLabel(`${header}: ${ru.DataGrid.dateTo}`, { exact: true });
+  await expect(from).toHaveValue("2025-03-07");
+  await expect(to).toHaveValue("2025-03-13");
+  await waitForGrid(page);
+  const home = grid(page).getByRole("textbox", { name: ru.Baza.columns.home, exact: true });
+  await typeUntil(home, "2,1", () =>
+    expect(page).toHaveURL(/[?&]home=2%2C1(?:&|$)/, { timeout: 3_000 }),
+  );
+  const params = new URL(page.url()).searchParams;
+  expect(params.get("period")).toBe("7d");
+  expect(params.has("from") || params.has("to")).toBe(false);
 });
 
 test("without a known zone the page shows times in UTC", async ({ page }) => {

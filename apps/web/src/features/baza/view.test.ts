@@ -29,6 +29,7 @@ import {
   withOddsPicked,
   withoutTrailingZeros,
   withPeriod,
+  withPeriodDaysMoved,
   withUnreadableOdds,
 } from "./view.ts";
 
@@ -708,6 +709,24 @@ describe("a rolling period", () => {
     ).toEqual({ from: "2026-12-01", to: "2026-12-12" });
     // Its days cleared: no date filter at all.
     expect(withGridFilters({ period: "30d" }, { kickoff: { from: "", to: "" } }, days)).toEqual({});
+  });
+
+  it("moves the filter row's days when they move with the URL unchanged, unless edited", () => {
+    const utc = { from: "2026-12-06", to: "2026-12-12" };
+    const moscow = { from: "2026-12-07", to: "2026-12-13" };
+    const row = { home: "2.1", kickoff: { ...utc } };
+    const moved = withPeriodDaysMoved(row, utc, moscow);
+    expect(moved).toEqual({ home: "2.1", kickoff: moscow });
+    // The next edit keeps the period.
+    expect(withGridFilters({ period: "7d" }, { ...moved, home: "2.2" }, moscow)).toEqual({
+      period: "7d",
+      home: "2.2",
+    });
+    const edited = { kickoff: { from: "2026-12-01", to: "2026-12-12" } };
+    expect(withPeriodDaysMoved(edited, utc, moscow)).toBe(edited);
+    expect(withPeriodDaysMoved(row, utc, utc)).toBe(row);
+    expect(withPeriodDaysMoved(row, null, moscow)).toBe(row);
+    expect(withPeriodDaysMoved(row, utc, null)).toBe(row);
   });
 
   it("is saved as itself, so the filter covers the days up to the day it is opened", () => {

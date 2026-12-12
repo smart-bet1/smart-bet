@@ -42,6 +42,7 @@ import {
   withGridFilters,
   withNamesOf,
   withOddsPicked,
+  withPeriodDaysMoved,
   withUnreadableOdds,
 } from "./view.ts";
 
@@ -334,6 +335,18 @@ export function BazaGrid({
     setFilters(next);
     setUnreadable(own ? unreadableOddsOf(next) : NO_ERRORS);
   }, [href]);
+  // The period's days moved with the URL unchanged (the zone became known, or midnight passed):
+  // a row still showing the old days follows, or the next send would turn them into a range.
+  const rowPeriod = useRef(shownPeriod);
+  useEffect(() => {
+    const before = rowPeriod.current;
+    rowPeriod.current = shownPeriod;
+    const row = latest.current.filters;
+    const next = withPeriodDaysMoved(row, before, shownPeriod);
+    if (next === row) return;
+    latest.current.filters = next;
+    setFilters(next);
+  }, [shownPeriod]);
   useEffect(() => () => queue.dispose(), [queue]);
 
   /** Sends the filter row now, with the other filters changed as asked. */
