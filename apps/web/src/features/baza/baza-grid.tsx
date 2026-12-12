@@ -21,7 +21,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import { useDataGridLabels } from "../../components/use-data-grid-labels.ts";
 import { formatDateTime, formatOdds } from "../../i18n/format.ts";
 import { recordBazaFilterApplied } from "./actions.ts";
-import { MatchTeams } from "./match-teams.tsx";
+import { FilterButton } from "./filter-button.tsx";
+import { MatchTeams, matchName } from "./match-teams.tsx";
 import { createPendingSend } from "./pending-send.ts";
 import {
   appliedFilterChange,
@@ -60,28 +61,20 @@ function useColumns(
 ): readonly DataGridColumn<MatchGridRow>[] {
   const t = useTranslations("Baza");
   // Memoized: new columns re-render the whole grid.
-  return useMemo(() => {
-    const filterButton = (label: string, title: string, onClick: () => void) => (
-      <button
-        type="button"
-        title={title}
-        onClick={onClick}
-        className="max-w-full truncate text-left hover:underline focus-visible:underline focus-visible:outline-none"
-      >
-        {label}
-      </button>
-    );
-    return [
+  return useMemo(
+    (): readonly DataGridColumn<MatchGridRow>[] => [
       {
         id: "championship",
         header: t("columns.championship"),
         value: (row) => row.championship.name,
-        render: (row) =>
-          filterButton(
-            row.championship.name,
-            t("filterByChampionship", { name: row.championship.name }),
-            () => filter({ championshipId: row.championship.id }),
-          ),
+        render: (row) => (
+          <FilterButton
+            title={t("filterByChampionship", { name: row.championship.name })}
+            onClick={() => filter({ championshipId: row.championship.id })}
+          >
+            {row.championship.name}
+          </FilterButton>
+        ),
         width: 200,
       },
       {
@@ -95,7 +88,7 @@ function useColumns(
       {
         id: "match",
         header: t("columns.match"),
-        value: (row) => `${row.home.name} – ${row.away.name}`,
+        value: matchName,
         render: (row) => <MatchTeams row={row} filterByTeam={(teamId) => filter({ teamId })} />,
         width: 240,
       },
@@ -143,8 +136,9 @@ function useColumns(
           width: 76,
         }),
       ),
-    ];
-  }, [t, filter, pickOdds, timeZone]);
+    ],
+    [t, filter, pickOdds, timeZone],
+  );
 }
 
 const isSide = (value: string): value is TeamSide =>

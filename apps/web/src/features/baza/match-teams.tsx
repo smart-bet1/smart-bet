@@ -1,5 +1,13 @@
 import type { MatchGridRow } from "@smart-bet/contracts";
 import { useTranslations } from "next-intl";
+import { FilterButton } from "./filter-button.tsx";
+
+type Teams = Pick<MatchGridRow, "home" | "away">;
+
+const SEPARATOR = " – ";
+
+/** The match as text, "home – away", as its cell shows it. */
+export const matchName = (row: Teams) => `${row.home.name}${SEPARATOR}${row.away.name}`;
 
 /**
  * The match cell of the База grid, "home – away": each team is its own button that filters by
@@ -9,24 +17,19 @@ export function MatchTeams({
   row,
   filterByTeam,
 }: {
-  row: Pick<MatchGridRow, "home" | "away">;
+  row: Teams;
   filterByTeam: (teamId: string) => void;
 }) {
   const t = useTranslations("Baza");
   const team = ({ id, name }: MatchGridRow["home"]) => (
-    <button
-      type="button"
-      title={t("filterByTeam", { name })}
-      onClick={() => filterByTeam(id)}
-      className="min-w-0 truncate text-left hover:underline focus-visible:underline focus-visible:outline-none"
-    >
+    <FilterButton title={t("filterByTeam", { name })} onClick={() => filterByTeam(id)}>
       {name}
-    </button>
+    </FilterButton>
   );
   return (
     <span className="flex min-w-0">
       {team(row.home)}
-      <span className="shrink-0 whitespace-pre"> – </span>
+      <span className="shrink-0 whitespace-pre">{SEPARATOR}</span>
       {team(row.away)}
     </span>
   );

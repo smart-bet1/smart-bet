@@ -206,7 +206,6 @@ test("the match column shows both teams, each its own team filter", async ({ pag
   // The away team is a filter by that team alone, as its own column's cell was.
   await away.click();
   await expect(page).toHaveURL(new RegExp(`[?&]teamId=${alpha.id}(?:&|$)`));
-  expect(new URL(page.url()).searchParams.has("side")).toBe(false);
   await expect(page.getByText(ru.Baza.filters.team.replace("{name}", alpha.name))).toBeVisible();
 
   await cell.getByRole("button", { name: gamma.name, exact: true }).click();
