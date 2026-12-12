@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayOf, firstEndOf, localDateOf, pickDay } from "./selection.ts";
+import { applyOf, dayOf, firstEndOf, followedDraft, localDateOf, pickDay } from "./selection.ts";
 
 const EMPTY = { from: "", to: "" };
 
@@ -68,5 +68,33 @@ describe("localDateOf and dayOf", () => {
     expect(localDateOf("")).toBeNull();
     expect(localDateOf("2025-02-30")).toBeNull();
     expect(localDateOf("01.03.2025")).toBeNull();
+  });
+});
+
+describe("followedDraft", () => {
+  const utc = { from: "2026-12-06", to: "2026-12-12" };
+  const moscow = { from: "2026-12-07", to: "2026-12-13" };
+
+  it("follows a moved value while the draft is untouched", () => {
+    expect(followedDraft(utc, utc, moscow)).toEqual(moscow);
+  });
+
+  it("keeps a draft the user changed", () => {
+    const picked = { from: "2026-12-01", to: "" };
+    expect(followedDraft(picked, utc, moscow)).toBe(picked);
+  });
+});
+
+describe("applyOf", () => {
+  const days = { from: "2025-03-01", to: "2025-03-31" };
+
+  it("does nothing for the applied value, so a chosen period stays", () => {
+    expect(applyOf({ ...days }, days)).toBe("none");
+    expect(applyOf(EMPTY, EMPTY)).toBe("none");
+  });
+
+  it("clears for an emptied draft and applies other days", () => {
+    expect(applyOf(EMPTY, days)).toBe("clear");
+    expect(applyOf({ from: "2025-03-01", to: "" }, days)).toBe("apply");
   });
 });

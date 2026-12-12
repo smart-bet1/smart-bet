@@ -28,7 +28,7 @@ Recharts, which ADR-002 lists in a row of its own. No row covers a date picker.
 - **react-day-picker through the shadcn/ui Calendar:**
   - the library the shadcn Calendar is written for;
   - has range selection, Russian names and a keyboard grid;
-  - the Calendar's popover comes from `radix-ui`, which we already use;
+  - the picker's popover (shadcn Popover) comes from `radix-ui`, which we already use;
   - brings date-fns and `@date-fns/tz` as its own dependencies.
 - **A calendar grid written by hand in `packages/ui`:**
   - no new dependency;
@@ -49,8 +49,9 @@ Recharts, which ADR-002 lists in a row of its own. No row covers a date picker.
 
   The package name is `react-day-picker`, the one the shadcn Calendar imports. Version 10 also
   offers the name `@daypicker/react`; we keep `react-day-picker` so the Calendar matches shadcn's.
-- **Only `packages/ui` depends on it.** Apps use the shared components built on it, as they use
-  the Chart rather than Recharts.
+- **Only `packages/ui` depends on it.** Apps use the shared components built on it and never
+  import it, unlike the Chart, whose apps compose Recharts parts themselves. Its docs: Context7
+  (`/gpbl/react-day-picker`) or <https://daypicker.dev>.
 - **date-fns comes in only as react-day-picker's dependency.** Our code does not import date-fns
   or `@date-fns/*`. Choosing a date library for application code needs its own decision.
 
@@ -62,13 +63,13 @@ Recharts, which ADR-002 lists in a row of its own. No row covers a date picker.
 - Negative:
   - two transitive date libraries (date-fns, `@date-fns/tz`) are installed, and only the parts
     react-day-picker uses reach the bundle;
-  - shadcn's Calendar uses button sizes our Button does not have, so our copy sets those sizes
-    itself.
+  - our copy of the shadcn Calendar differs from shadcn's where our Button differs
+    (`packages/ui/AGENTS.md`, "Library Rules").
 
 ## Enforcement
 
 - The dependency-cruiser rule `date-fns-only-through-day-picker` refuses an import of date-fns or
   `@date-fns/*` from our code (`pnpm boundaries`, part of `pnpm check`).
   `scripts/boundaries.test.ts` proves it fires.
-- The `adr-validator` subagent checks that only `packages/ui` lists react-day-picker in its
-  dependencies.
+- The dependency-cruiser rule `day-picker-only-in-ui` refuses an import of react-day-picker from
+  outside `packages/ui`, with a case in the same test.

@@ -636,10 +636,12 @@ test("a period, the × on the button and the picker's reset set and remove the d
   await expect(dialog).toBeHidden();
   await expect(datesButtonShowing(page, ru.Baza.dates.chosen["30d"])).toBeFocused();
 
-  // Removed in one click, without opening the picker.
-  await page.getByRole("button", { name: ru.Baza.dates.clear }).click();
+  // Removed in one click, without opening the picker; from the keyboard, focus stays on the button.
+  const clear = page.getByRole("button", { name: ru.Baza.dates.clear });
+  await clear.focus();
+  await page.keyboard.press("Enter");
   await expect(page).not.toHaveURL(/[?&](?:period|from|to)=/);
-  await expect(datesButtonShowing(page, ru.Baza.dates.all)).toBeVisible();
+  await expect(datesButtonShowing(page, ru.Baza.dates.all)).toBeFocused();
   await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(MATCH_COUNT);
 
   dialog = await openDates(page);

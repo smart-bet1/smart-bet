@@ -75,7 +75,7 @@ export async function signIn(page: Page, user: { email: string; password: string
 }
 
 /** База's date button, whatever choice it shows. */
-export const datesButton = (page: Page): Locator =>
+const datesButton = (page: Page): Locator =>
   page.getByRole("button", { name: new RegExp(`^${ru.Baza.dates.name}: `) });
 
 /** База's date button showing `label`, e.g. ru.Baza.dates.all. */

@@ -24,6 +24,24 @@ export function pickDay(
   return { range: { from: range.from, to: day }, next: "from" };
 }
 
+const same = (a: DayRange, b: DayRange) => a.from === b.from && a.to === b.to;
+
+/**
+ * The draft once the applied value moved from `base` to `value` while the picker is open (e.g. a
+ * period's days once the page learns the user's zone): an untouched draft follows it.
+ */
+export const followedDraft = (draft: DayRange, base: DayRange, value: DayRange): DayRange =>
+  same(draft, base) ? value : draft;
+
+/**
+ * What "apply" does with the draft: nothing when it is the applied value (so a chosen period
+ * stays), a reset when both ends are empty, else applies the days.
+ */
+export function applyOf(draft: DayRange, value: DayRange): "none" | "clear" | "apply" {
+  if (same(draft, value)) return "none";
+  return draft.from === "" && draft.to === "" ? "clear" : "apply";
+}
+
 /** The end a newly opened picker sets: the end, when only the start is chosen. */
 export const firstEndOf = (range: DayRange): RangeEnd =>
   range.from !== "" && range.to === "" ? "to" : "from";

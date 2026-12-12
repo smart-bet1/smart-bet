@@ -22,7 +22,6 @@ export function Calendar({
   showOutsideDays = true,
   captionLayout = "label",
   buttonVariant = "ghost",
-  formatters,
   components,
   ...props
 }: ComponentProps<typeof DayPicker> & {
@@ -38,10 +37,6 @@ export function Calendar({
         className,
       )}
       captionLayout={captionLayout}
-      formatters={{
-        formatMonthDropdown: (date) => date.toLocaleString("default", { month: "short" }),
-        ...formatters,
-      }}
       classNames={{
         root: cn("w-fit", defaultClassNames.root),
         months: cn("relative flex flex-col gap-4 md:flex-row", defaultClassNames.months),
@@ -152,7 +147,7 @@ function CalendarWeekNumber({ children, ...props }: ComponentProps<CalendarParts
   );
 }
 
-export function CalendarDayButton({
+function CalendarDayButton({
   className,
   day,
   modifiers,

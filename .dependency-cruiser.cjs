@@ -178,6 +178,13 @@ module.exports = {
       to: { path: "node_modules/(date-fns|@date-fns/[^/]+)/" },
     },
     {
+      name: "day-picker-only-in-ui",
+      severity: "error",
+      comment: "Apps use the shared date picker components, not react-day-picker (ADR-012).",
+      from: { pathNot: "^packages/ui/" },
+      to: { path: "node_modules/(react-day-picker|@daypicker/[^/]+)/" },
+    },
+    {
       name: "domain-no-node-builtins",
       severity: "error",
       from: { path: `${MODULES}domain/` },

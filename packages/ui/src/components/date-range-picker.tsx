@@ -1,12 +1,14 @@
 "use client";
 
 import { CalendarIcon, XIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { ru } from "react-day-picker/locale";
 import {
+  applyOf,
   type DayRange,
   dayOf,
   firstEndOf,
+  followedDraft,
   localDateOf,
   pickDay,
   type RangeEnd,
@@ -86,6 +88,7 @@ export function DateRangePicker({
   onClear,
 }: DateRangePickerProps) {
   const errorId = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(value);
   // The value the open picker started from. If it moves while the picker is open (e.g. a period's
@@ -93,7 +96,7 @@ export function DateRangePicker({
   const [base, setBase] = useState(value);
   if (base.from !== value.from || base.to !== value.to) {
     setBase(value);
-    if (draft.from === base.from && draft.to === base.to) setDraft(value);
+    setDraft(followedDraft(draft, base, value));
   }
   const [end, setEnd] = useState<RangeEnd>("from");
   // Set on each opening; the calendar renders only while the picker is open.
@@ -110,9 +113,9 @@ export function DateRangePicker({
   };
   const apply = () => {
     setOpen(false);
-    if (draft.from === value.from && draft.to === value.to) return;
-    if (draft.from === "" && draft.to === "") onClear();
-    else onApply(draft);
+    const outcome = applyOf(draft, value);
+    if (outcome === "clear") onClear();
+    else if (outcome === "apply") onApply(draft);
   };
   const endButton = (which: RangeEnd) => {
     const day = draft[which];
@@ -154,6 +157,7 @@ export function DateRangePicker({
           <div className="flex w-fit max-w-full items-center rounded-md border border-input bg-background">
             <PopoverTrigger asChild>
               <Button
+                ref={trigger}
                 variant="ghost"
                 aria-label={`${name}: ${label}`}
                 aria-invalid={error === undefined ? undefined : true}
@@ -168,7 +172,11 @@ export function DateRangePicker({
               <Button
                 variant="ghost"
                 aria-label={labels.clear}
-                onClick={onClear}
+                onClick={() => {
+                  onClear();
+                  // The × goes away with the dates; the focus stays on the picker's button.
+                  trigger.current?.focus();
+                }}
                 className="rounded-l-none px-2"
               >
                 <XIcon aria-hidden="true" className="size-4" />

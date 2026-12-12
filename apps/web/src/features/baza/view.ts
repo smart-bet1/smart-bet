@@ -101,10 +101,9 @@ export function withoutDates(search: BazaSearch): BazaSearch {
 }
 
 /** The search with a period in place of its kickoff range, from the first page. */
-export const withPeriod = (search: BazaSearch, period: DatePeriod): BazaSearch => ({
-  ...withoutDates(search),
-  period,
-});
+export function withPeriod(search: BazaSearch, period: DatePeriod): BazaSearch {
+  return { ...withoutDates(search), period };
+}
 
 /** The search with the kickoff days `from`–`to`, "" for an open end, from the first page. */
 export function withDates(search: BazaSearch, days: { from: string; to: string }): BazaSearch {

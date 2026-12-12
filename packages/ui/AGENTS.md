@@ -40,8 +40,9 @@ Format and upkeep: root `AGENTS.md`, "Library Rules".
   `sortDescFirst` explicitly, not rely on `enableSorting` alone — `getCanSort()` is false without
   an accessor, and the first direction is otherwise guessed from the first row's value.
 - shadcn CLI 4 `add calendar`: style the day and navigation buttons with `buttonVariants` and
-  `size-(--cell-size)`, not `<Button size="icon">` — our Button has no icon sizes; react-day-picker
-  10 already puts the ISO `data-day` on each day's `td`, so do not repeat it on the button.
+  `size-(--cell-size)`, not `<Button size="icon">` — our Button has no icon sizes.
+- react-day-picker 10: read a day's ISO date from the `data-day` on its `td`, not add one to the
+  day button — the library already sets it, and a second one makes the locator ambiguous.
 - Radix Popover holding a tall panel (the date picker): cap it with
   `max-h-(--radix-popover-content-available-height) overflow-y-auto`, not leave it uncapped — on a
   phone it opens partly off-screen, where nothing can scroll it into reach.

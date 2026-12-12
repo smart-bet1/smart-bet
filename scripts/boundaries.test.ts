@@ -190,6 +190,11 @@ const CASES: Case[] = [
     rule: "date-fns-only-through-day-picker",
   },
   { file: "packages/ui/src/to-day-picker.ts", source: 'import "react-day-picker";', rule: null },
+  {
+    file: "apps/web/src/to-day-picker.ts",
+    source: 'import "react-day-picker";',
+    rule: "day-picker-only-in-ui",
+  },
   { file: "apps/web/e2e/grid.spec.ts", source: 'import "@playwright/test";', rule: null },
   {
     file: "apps/admin/src/to-playwright.ts",
