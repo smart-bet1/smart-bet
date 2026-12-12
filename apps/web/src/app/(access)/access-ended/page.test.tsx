@@ -36,8 +36,8 @@ describe("the ended-access page", () => {
     for (const key of [
       "accessEnded.title",
       "accessEnded.text",
-      "account.signOut",
-      "account.signOutEverywhere",
+      ">account.signOut<",
+      ">account.signOutEverywhere<",
     ])
       expect(html).toContain(key);
   });

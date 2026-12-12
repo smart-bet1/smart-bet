@@ -4,7 +4,12 @@ import {
   type Settlement,
   summarizeCorridor,
 } from "@smart-bet/analytics";
-import type { TeamSide } from "@smart-bet/contracts";
+import {
+  type MatchSummaryQuery,
+  matchGridColumns,
+  type TeamSide,
+  twinMarketsOf,
+} from "@smart-bet/contracts";
 import {
   GRID_COLUMNS,
   type GridColumn,
@@ -39,7 +44,10 @@ export type GridScope = {
 };
 
 export type GridPage = GridScope & {
+  /** The rows after it: the next page. */
   cursor?: GridCursor | undefined;
+  /** The `limit` rows newer than it, the nearest ones: the previous page. Never with `cursor`. */
+  before?: GridCursor | undefined;
   limit: number;
 };
 
@@ -47,7 +55,10 @@ export type GridPage = GridScope & {
 export type GridRecord = Pick<GridRow, "id" | "kickoffAt" | "result" | "odds">;
 
 export interface MatchGridReader {
-  /** Grid rows newest kickoff first, then by ID descending. */
+  /**
+   * Grid rows newest kickoff first, then by ID descending. With `before`, the `limit` rows
+   * nearest before it, still in that order.
+   */
   list(page: GridPage): Promise<GridRow[]>;
   /** Every fixture the filter matches, in no set order, with what the grid would show. */
   listAll(scope: GridScope): Promise<GridRecord[]>;
@@ -55,13 +66,23 @@ export interface MatchGridReader {
   count(scope: GridScope): Promise<number>;
 }
 
-/** One page of the grid and whether more follow; asks for one row more than the page holds. */
+/** Whether rows lie on either side of a page: newer ones before it, older ones after it. */
+export type PageSides = { newer: boolean; older: boolean };
+
+/**
+ * One page of the grid and which sides of it hold more rows. Asks for one row more than the page
+ * holds, on the side it reads towards; the other side holds the row its cursor came from, unless
+ * a stale or edited cursor names a row the filters no longer match.
+ */
 export async function listMatchGrid(
   deps: { reader: MatchGridReader },
   page: GridPage,
-): Promise<{ rows: GridRow[]; more: boolean }> {
+): Promise<{ rows: GridRow[] } & PageSides> {
   const rows = await deps.reader.list({ ...page, limit: page.limit + 1 });
-  return { rows: rows.slice(0, page.limit), more: rows.length > page.limit };
+  const more = rows.length > page.limit;
+  // Read backwards, the extra row is the one furthest from `before`: the newest, first.
+  if (page.before) return { rows: more ? rows.slice(1) : rows, newer: more, older: true };
+  return { rows: rows.slice(0, page.limit), newer: page.cursor !== undefined, older: more };
 }
 
 /** A settled grid row: its result and how each column's outcome settled on it. */
@@ -83,7 +104,28 @@ export type MatchFilters = {
   twins?: readonly GridColumn[] | undefined;
 };
 
-export type MatchSearch = MatchFilters & Pick<GridPage, "cursor" | "limit">;
+export type MatchSearch = MatchFilters & Pick<GridPage, "cursor" | "before" | "limit">;
+
+/** Translate the parsed API fields once for each entry point into the match grid. */
+export function matchFiltersOf(query: MatchSummaryQuery, asOf: Date): MatchFilters {
+  const odds: MatchFilters["odds"] = {};
+  for (const column of matchGridColumns) {
+    const value = query[column];
+    if (value !== undefined) odds[column] = value;
+  }
+  return {
+    asOf,
+    odds,
+    twins: twinMarketsOf(query),
+    filter: {
+      championshipId: query.championshipId,
+      teamId: query.teamId,
+      side: query.side,
+      kickoffFrom: query.from,
+      kickoffBefore: query.to,
+    },
+  };
+}
 
 /** The grid scope of settled matches the filters select. */
 const settledScope = ({ asOf, filter, odds, twins }: MatchFilters): GridScope => ({
@@ -108,14 +150,15 @@ function knownResult(row: { id: string; result: Score | null }): Score {
 export async function searchMatches(
   deps: { reader: MatchGridReader },
   search: MatchSearch,
-): Promise<{ rows: SettledGridRow[]; more: boolean }> {
-  const { rows, more } = await listMatchGrid(deps, {
+): Promise<{ rows: SettledGridRow[] } & PageSides> {
+  const { rows, ...sides } = await listMatchGrid(deps, {
     ...settledScope(search),
     cursor: search.cursor,
+    before: search.before,
     limit: search.limit,
   });
   return {
-    more,
+    ...sides,
     rows: rows.map((row) => {
       const result = knownResult(row);
       return { ...row, result, outcomes: gridOutcomes(result) };
@@ -131,7 +174,7 @@ export async function searchMatches(
  * importing in-play odds must revisit this.
  */
 export async function summarizeMatches(
-  deps: { reader: MatchGridReader; smallSampleThreshold: number },
+  deps: { reader: MatchGridReader },
   filters: MatchFilters,
 ): Promise<CorridorSummary<GridColumn>> {
   const rows = await deps.reader.listAll(settledScope(filters));
@@ -144,7 +187,6 @@ export async function summarizeMatches(
       score: knownResult(row),
       prices: row.odds,
     })),
-    smallSampleThreshold: deps.smallSampleThreshold,
   });
 }
 

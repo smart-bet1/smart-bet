@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  DEFAULT_TWIN_MARKETS,
+  type MatchGridColumn,
   type MatchGridRow,
   matchGridColumns,
   type TeamSide,
@@ -17,23 +17,29 @@ import {
 } from "@smart-bet/ui";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useDataGridLabels } from "../../components/use-data-grid-labels.ts";
 import { formatDateTime, formatOdds } from "../../i18n/format.ts";
+import { recordBazaFilterApplied } from "./actions.ts";
 import { createPendingSend } from "./pending-send.ts";
 import {
+  appliedFilterChange,
   type BazaSearch,
   bazaHref,
   gridFiltersOf,
   KICKOFF_COLUMN,
-  modeOf,
+  type KnownNames,
   nameOf,
+  oddsToneOf,
+  opensNewView,
   resultOf,
-  type SearchMode,
-  twinMarketsOf,
+  turnsPage,
+  unreadableOddsOf,
   withFilters,
   withGridFilters,
-  withTwinsOf,
+  withNamesOf,
+  withOddsPicked,
+  withUnreadableOdds,
 } from "./view.ts";
 
 // The grid and the filters above it. Every change becomes the page's URL, which the server reads
@@ -43,30 +49,17 @@ import {
 const TYPING_DELAY_MS = 500;
 
 type Filter = (change: Parameters<typeof withFilters>[1]) => void;
-
-/** The search's mode and the markets a twins search compares. */
-type TwinsView = { mode: SearchMode; markets: readonly string[] };
-
-/** The column of the row action that searches a match's twins. */
-const TWINS_COLUMN = "twins";
+/** Puts a cell's odds into its column's filter; `keepOtherOdds` is Shift. */
+type PickOdds = (column: MatchGridColumn, price: string, keepOtherOdds: boolean) => void;
 
 function useColumns(
   filter: Filter,
-  findTwins: (row: MatchGridRow) => void,
+  pickOdds: PickOdds,
   timeZone: string,
-  twins: TwinsView,
-  /** Id of the hidden reason a row action without the prices it needs is described by. */
-  noPriceId: string,
 ): readonly DataGridColumn<MatchGridRow>[] {
   const t = useTranslations("Baza");
-  // Stable while the markets' content is: the columns re-render the whole grid.
-  const { mode } = twins;
-  const marketsKey = twins.markets.join(",");
+  // Memoized: new columns re-render the whole grid.
   return useMemo(() => {
-    const markets = marketsKey.split(",");
-    // Corridor: every odds column filters, and the row action fills 1X2.
-    const filtered = mode === "twins" ? markets : null;
-    const filled = (mode === "twins" ? markets : DEFAULT_TWIN_MARKETS) as readonly string[];
     const filterButton = (label: string, title: string, onClick: () => void) => (
       <button
         type="button"
@@ -102,7 +95,7 @@ function useColumns(
       },
       {
         id: KICKOFF_COLUMN,
-        header: t("columns.kickoff", { timeZone }),
+        header: t("columns.kickoff"),
         value: (row) => row.kickoffAt,
         render: (row) => formatDateTime(row.kickoffAt, { locale: "ru", timeZone }),
         filter: { type: "dateRange" },
@@ -117,36 +110,6 @@ function useColumns(
         numeric: true,
         width: 64,
       },
-      {
-        id: TWINS_COLUMN,
-        header: t("columns.twins"),
-        value: () => "",
-        render: (row) => {
-          const priced = filled.every(
-            (market) => (row.odds[market as (typeof matchGridColumns)[number]] ?? null) !== null,
-          );
-          const match = { home: row.home.name, away: row.away.name };
-          // Unavailable, not disabled: it stays focusable and its reason is read out.
-          return (
-            <Button
-              variant="outline"
-              size="sm"
-              aria-label={t("twins.action", match)}
-              aria-disabled={priced ? undefined : true}
-              aria-describedby={priced ? undefined : noPriceId}
-              className={
-                priced
-                  ? undefined
-                  : "cursor-not-allowed opacity-50 hover:bg-background hover:text-current"
-              }
-              onClick={priced ? () => findTwins(row) : undefined}
-            >
-              {t("twins.button")}
-            </Button>
-          );
-        },
-        width: 112,
-      },
       ...matchGridColumns.map(
         (column): DataGridColumn<MatchGridRow> => ({
           id: column,
@@ -154,30 +117,49 @@ function useColumns(
           value: (row) => row.odds[column] ?? "",
           render: (row) => {
             const price = row.odds[column];
-            return price === null || price === undefined ? t("noPrice") : formatOdds(price);
+            if (price === null || price === undefined) return t("noPrice");
+            const shown = formatOdds(price);
+            // No title of its own: the cell's title, the price as the API gave it, stays.
+            return (
+              <button
+                type="button"
+                aria-label={t("filterByOdds", { column: t(`columns.${column}`), odds: shown })}
+                onClick={(event) => pickOdds(column, price, event.shiftKey)}
+                onKeyDown={(event) => {
+                  // A button's Enter click does not say reliably whether Shift was held.
+                  if (event.key !== "Enter" || !event.shiftKey) return;
+                  event.preventDefault();
+                  pickOdds(column, price, true);
+                }}
+                // Shift+click would otherwise select the table's text up to the last click.
+                onMouseDown={(event) => {
+                  if (event.shiftKey) event.preventDefault();
+                }}
+                className="w-full text-right hover:underline focus-visible:underline focus-visible:outline-none"
+              >
+                {shown}
+              </button>
+            );
           },
           numeric: true,
-          // A twins search takes values on its markets only; the API refuses the others.
-          ...(filtered === null || filtered.includes(column)
-            ? { filter: { type: "odds" } as const }
-            : {}),
-          tone: (row) => (row.outcomes[column] === "win" ? "win" : undefined),
+          filter: { type: "odds" },
+          tone: (row) => oddsToneOf(row, column),
           width: 76,
         }),
       ),
     ];
-  }, [t, filter, findTwins, timeZone, mode, marketsKey, noPriceId]);
+  }, [t, filter, pickOdds, timeZone]);
 }
 
 const isSide = (value: string): value is TeamSide =>
   (teamSides as readonly string[]).includes(value);
 
 function OtherFilters({
-  rows,
+  names,
   search,
   filter,
 }: {
-  rows: readonly MatchGridRow[];
+  names: KnownNames;
   search: BazaSearch;
   filter: Filter;
 }) {
@@ -191,7 +173,7 @@ function OtherFilters({
       {championshipId !== undefined && (
         <span className="flex items-center gap-2">
           {t("filters.championship", {
-            name: nameOf(rows, "championship", championshipId) ?? t("filters.unknownChampionship"),
+            name: nameOf(names, "championship", championshipId) ?? t("filters.unknownChampionship"),
           })}
           <Button variant="outline" size="sm" onClick={() => filter({ championshipId: undefined })}>
             {t("filters.clearChampionship")}
@@ -200,7 +182,7 @@ function OtherFilters({
       )}
       {teamId !== undefined && (
         <span className="flex items-center gap-2">
-          {t("filters.team", { name: nameOf(rows, "team", teamId) ?? t("filters.unknownTeam") })}
+          {t("filters.team", { name: nameOf(names, "team", teamId) ?? t("filters.unknownTeam") })}
           <NativeSelect
             size="sm"
             aria-label={t("filters.side")}
@@ -225,12 +207,61 @@ function OtherFilters({
 }
 
 const rowKey = (row: MatchGridRow) => row.id;
+const NO_NAMES: KnownNames = new Map();
+const NO_ERRORS: Readonly<Record<string, "odds">> = {};
+
+/** The names the rows have shown in this visit, so the filters stay named on a search without rows. */
+function useKnownNames(rows: readonly MatchGridRow[]): KnownNames {
+  const [known, setKnown] = useState(NO_NAMES);
+  // Adjusted while rendering, like useViewCount: the same map once nothing new is named.
+  const names = withNamesOf(known, rows);
+  if (names !== known) setKnown(names);
+  return names;
+}
+
+/**
+ * Counts the views the grid has opened, each starting scrolled to the grid's start, and the page
+ * turns among them.
+ */
+function useViewCount(search: BazaSearch, href: string): { views: number; turns: number } {
+  const [view, setView] = useState({ href, search, views: 0, turns: 0 });
+  // Adjusted while rendering, as React advises for state that follows a prop: the new view's
+  // first render already scrolls back.
+  if (view.href !== href) {
+    const next = {
+      href,
+      search,
+      views: opensNewView(view.search, search) ? view.views + 1 : view.views,
+      turns: turnsPage(view.search, search) ? view.turns + 1 : view.turns,
+    };
+    setView(next);
+    return next;
+  }
+  return view;
+}
+
+/**
+ * After a page turn the grid's top row is brought into view: the pager sits below 50 rows, and
+ * the page's own top is far above them, past the summary.
+ */
+function useTopInViewOnTurn(turns: number) {
+  const top = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = top.current;
+    if (turns === 0 || element === null) return;
+    const { top: at } = element.getBoundingClientRect();
+    if (at < 0 || at > window.innerHeight) element.scrollIntoView({ block: "start" });
+  }, [turns]);
+  return top;
+}
 
 export function BazaGrid({
   rows,
   search,
   timeZone,
   columnErrors,
+  trackFilterApplications,
+  pageAsOf,
 }: {
   rows: readonly MatchGridRow[];
   search: BazaSearch;
@@ -238,6 +269,8 @@ export function BazaGrid({
   timeZone: string;
   /** Message keys under "Baza.errors" by grid column, for the filters the API refused. */
   columnErrors: Readonly<Record<string, "odds" | "kickoff">>;
+  trackFilterApplications: boolean;
+  pageAsOf: string | null;
 }) {
   const t = useTranslations("Baza");
   const router = useRouter();
@@ -256,19 +289,45 @@ export function BazaGrid({
   // The filter row is edited here and sent after a pause in typing; until then the URL lags.
   const fromUrl = useMemo(() => gridFiltersOf(search), [search]);
   const [filters, setFilters] = useState<DataGridFilterValues>(fromUrl);
-  // What a delayed send or a click reads: the latest search and filter row, never a render's copy.
+  // Filter row columns whose odds were not sent, as of the last send.
+  const [unreadable, setUnreadable] = useState(NO_ERRORS);
+  // What a delayed send or a filter click reads: the latest search and filter row, never a
+  // render's copy.
   const latest = useRef({ search, filters });
+  const committedSearch = useRef(search);
+  const application = useRef<{ href: string; before: BazaSearch } | null>(null);
   useEffect(() => {
     latest.current.search = search;
+    committedSearch.current = search;
   }, [search]);
-  // Back, forward, a mode link or the markets picker changed the URL: the filter row follows, and
-  // typing still waiting is dropped. The grid's own earlier send keeps the typing that followed it.
+  // Back, forward or another link changed the URL: the filter row follows, and typing still
+  // waiting is dropped. The grid's own earlier send keeps the typing that followed it.
   const href = bazaHref(search);
+  useEffect(() => {
+    if (pending) return;
+    const applied = application.current;
+    application.current = null;
+    // Use the committed page's snapshot and zone, including after the first timezone refresh.
+    if (pageAsOf === null || !trackFilterApplications || applied?.href !== href) return;
+    const body = appliedFilterChange(applied.before, search, timeZone);
+    if (body !== null) void recordBazaFilterApplied({ ...body, asOf: pageAsOf }).catch(() => {});
+  }, [href, pageAsOf, pending, search, timeZone, trackFilterApplications]);
+  useEffect(() => {
+    const cancel = () => {
+      application.current = null;
+    };
+    window.addEventListener("popstate", cancel);
+    return () => window.removeEventListener("popstate", cancel);
+  }, []);
   // biome-ignore lint/correctness/useExhaustiveDependencies: href stands for the search.
   useEffect(() => {
     if (!queue.urlChanged(href)) return;
-    latest.current.filters = fromUrl;
-    setFilters(fromUrl);
+    // The grid's own send came back: odds typed but not sent stay in their field, with why.
+    const own = queue.isOwn(href);
+    const next = own ? withUnreadableOdds(fromUrl, latest.current.filters) : fromUrl;
+    latest.current.filters = next;
+    setFilters(next);
+    setUnreadable(own ? unreadableOddsOf(next) : NO_ERRORS);
   }, [href]);
   useEffect(() => () => queue.dispose(), [queue]);
 
@@ -277,32 +336,30 @@ export function BazaGrid({
     (change) => {
       const { search: current, filters: row } = latest.current;
       const next = withFilters(withGridFilters(current, row), change);
+      // Odds the API would refuse are said under their field, by the grid, not sent.
+      setUnreadable(unreadableOddsOf(row));
+      // Nothing changed, e.g. only unreadable odds were typed: the page stays as it is.
+      if (bazaHref(next) === bazaHref(current)) return;
       // The URL renders later; a send before then must build on this one, not the old search.
       latest.current.search = next;
+      application.current = trackFilterApplications
+        ? { href: bazaHref(next), before: committedSearch.current }
+        : null;
       go(next);
     },
-    [go],
+    [go, trackFilterApplications],
   );
-  /** Searches a match's twins on the chosen markets, keeping the other filters. */
-  const findTwins = useCallback(
-    (row: MatchGridRow) => {
-      const { search: current, filters: typed } = latest.current;
-      const next = withTwinsOf(withGridFilters(current, typed), row);
-      if (next === null) return;
-      latest.current.search = next;
-      go(next);
+  /** A click on an odds cell: the filter row changes as if typed, and is sent at once. */
+  const pickOdds = useCallback<PickOdds>(
+    (column, price, keepOtherOdds) => {
+      const row = withOddsPicked(latest.current.filters, column, price, keepOtherOdds);
+      latest.current.filters = row;
+      setFilters(row);
+      send({});
     },
-    [go],
+    [send],
   );
-  const mode = modeOf(search);
-  const noPriceId = useId();
-  const columns = useColumns(
-    send,
-    findTwins,
-    timeZone,
-    { mode, markets: twinMarketsOf(search) },
-    noPriceId,
-  );
+  const columns = useColumns(send, pickOdds, timeZone);
   const labels = useDataGridLabels();
 
   const onFiltersChange = useCallback(
@@ -317,28 +374,35 @@ export function BazaGrid({
   const filterErrors = useMemo(
     () =>
       Object.fromEntries(
-        Object.entries(columnErrors).map(([column, key]) => [column, t(`errors.${key}`)]),
+        Object.entries({ ...unreadable, ...columnErrors }).map(([column, key]) => [
+          column,
+          t(`errors.${key}`),
+        ]),
       ),
-    [columnErrors, t],
+    [unreadable, columnErrors, t],
   );
+  const names = useKnownNames(rows);
+  const { views, turns } = useViewCount(search, href);
+  const gridTop = useTopInViewOnTurn(turns);
 
   return (
     <div className="flex flex-col gap-3" aria-busy={pending || undefined}>
-      <OtherFilters rows={rows} search={search} filter={send} />
-      <span id={noPriceId} hidden>
-        {t("twins.noPrice")}
-      </span>
-      <DataGrid
-        label={t("gridLabel")}
-        columns={columns}
-        rows={rows}
-        getRowId={rowKey}
-        labels={labels}
-        filters={filters}
-        filterErrors={filterErrors}
-        onFiltersChange={onFiltersChange}
-        className={pending ? "opacity-70" : ""}
-      />
+      <OtherFilters names={names} search={search} filter={send} />
+      {/* The grid lays itself out as a column; the wrapper only marks where it starts. */}
+      <div ref={gridTop} className="flex flex-col">
+        <DataGrid
+          label={t("gridLabel")}
+          columns={columns}
+          rows={rows}
+          getRowId={rowKey}
+          labels={labels}
+          filters={filters}
+          filterErrors={filterErrors}
+          onFiltersChange={onFiltersChange}
+          scrollResetKey={views}
+          className={pending ? "opacity-70" : ""}
+        />
+      </div>
     </div>
   );
 }

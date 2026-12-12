@@ -15,6 +15,8 @@ export type FlagList = Readonly<Record<string, FlagDefinition>>;
 export const flags = {
   /** Invite-only accounts: sign-in, invites, password reset, access expiry and their routes. */
   accounts: { webVisible: true, removeWith: "https://linear.app/smart-bet/issue/SMA-19" },
+  /** Operational metrics on the admin home. */
+  betaOverview: { webVisible: true, removeWith: "https://linear.app/smart-bet/issue/SMA-159" },
   /** The worker's hourly import of collected fixtures, results and odds (ADR-011). */
   importCollectedOdds: {
     webVisible: false,
@@ -27,8 +29,8 @@ export const flags = {
   },
   /** The historical match grid, GET /api/matches, over the imported data (ADR-011, "Delivery"). */
   matchGrid: { webVisible: true, removeWith: "https://linear.app/smart-bet/issue/SMA-134" },
-  /** Saved filters of the match grid, /api/saved-filters, and saving them from the База page. */
-  savedFilters: { webVisible: true, removeWith: "https://linear.app/smart-bet/issue/SMA-54" },
+  /** Saved filters of the match grid, /api/saved-filters, saving them in База and "Мои фильтры". */
+  savedFilters: { webVisible: true, removeWith: "https://linear.app/smart-bet/issue/SMA-134" },
 } as const satisfies FlagList;
 
 export type FlagName = keyof typeof flags & string;

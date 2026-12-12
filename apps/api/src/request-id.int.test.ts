@@ -6,6 +6,7 @@ import { createBoss, defineJob, sendJob, workJobs } from "@smart-bet/core/platfo
 import { captureLogs } from "@smart-bet/core/platform/logger";
 import { expect, it } from "vitest";
 import { createApp } from "./app.ts";
+import { ADMIN_ORIGIN } from "./test-access.ts";
 
 const noAccess = { routes: createOpenApiRoutes() };
 
@@ -40,6 +41,7 @@ it("an API request that enqueues a job yields API and worker lines with one requ
     // Test-only route: the API has no real job yet.
     const app = createApp({
       flags: createFlags(flagList, {}),
+      adminOrigin: ADMIN_ORIGIN,
       log: api.log,
       isReady: async () => true,
       access: noAccess,
@@ -47,6 +49,8 @@ it("an API request that enqueues a job yields API and worker lines with one requ
       feedback: noAccess,
       matchGrid: noAccess,
       dataHealth: noAccess,
+      betaOverview: noAccess,
+      filterUsage: noAccess,
       savedFilters: noAccess,
     });
     app.post("/enqueue", async (c) => {

@@ -94,6 +94,22 @@ a module, a job, an endpoint, a flag, a frontend page or analytics code.
 An ADR is binding for new code unless it is Deprecated or Superseded; read an amended ADR with
 the ADRs that amend it (`docs/adr/TEMPLATE.md`, "Status and lifecycle").
 
+## Sports Data Service Boundary
+
+[ADR-011](docs/adr/011-odds-collector-ingestion.md) defines the contract with odds-collector.
+
+- **odds-collector** owns provider adapters, collection jobs, normalization, fixture identity,
+  canonical sports data and its PostgreSQL read schema. Change source parsing and validation there.
+- **Smart Bet** owns analytics and backtests, filters, product APIs, permissions and UI. Read sports
+  data with SELECT through the fixtures infrastructure adapter and the collector's versioned schema.
+  Keep provider-specific rules and raw capture shapes out of new application code.
+- Changes within either service can ship independently while the read contract stays compatible.
+  Use local fixtures for the active contract so Smart Bet tests can run without a collector deploy.
+  For an incompatible change, keep the old version available until consumers switch.
+- Until cutover, the existing importer is the canonical writer and current product queries can
+  keep using its tables. Keep the existing paths available for rollback and retire the importer
+  and raw read grant after verification.
+
 ## Library Rules
 
 Agents repeat the same library mistakes unless they are written down. When you find that a
@@ -138,7 +154,8 @@ Source of truth: `docs/product/vision.md`.
   moment of the bet (no look-ahead). Closing odds, results and live events are timestamped.
 - Show the math: every number shown to a user (ROI, hit rate, yield, sample size) can be traced to
   the matches it came from.
-- Small samples are flagged, not hidden.
+- Every rate shows its sample size; the user judges whether it is enough. No rate is flagged,
+  muted or hidden because its sample is small.
 - AI explains and suggests; it never presents a bet as guaranteed and never invents statistics.
   Every AI claim about data is grounded in a query over our data.
 - Responsible gambling is a product requirement, not decoration.

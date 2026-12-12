@@ -14,6 +14,7 @@ import { createRequirePermission } from "./http/policy.ts";
 import { createAccessRoutes } from "./http/routes.ts";
 import { createAuth, PASSWORD_MAX_LENGTH, sessionUserFrom } from "./infrastructure/better-auth.ts";
 import {
+  createPrismaAccountCounts,
   createPrismaAccountDirectory,
   createPrismaBlockStore,
 } from "./infrastructure/prisma-account-directory.ts";
@@ -95,9 +96,8 @@ export function createAccess({
   const blockDeps = { store: createPrismaBlockStore(db), now };
   const auditDeps = { log: createPrismaAuditLog(db) };
 
-  const routes = createAccessRoutes({
+  const { routes, adminGates } = createAccessRoutes({
     flagGate: requireFlag(flags, "accounts"),
-    adminOrigin: config.adminOrigin,
     requirePermission,
     handleAuth: (request) => auth.handler(request),
     inviteUser: (input) => sendInvite(sendInviteDeps, { ...input, role: "user" }),
@@ -153,7 +153,15 @@ export function createAccess({
     return { id: created.user.id, email: created.user.email };
   };
 
-  return { routes, requirePermission, createAccount, inviteUser, listAccounts: listAccountPage };
+  return {
+    routes,
+    adminGates,
+    requirePermission,
+    createAccount,
+    inviteUser,
+    listAccounts: listAccountPage,
+    betaCounts: createPrismaAccountCounts(db),
+  };
 }
 
 export type Access = ReturnType<typeof createAccess>;

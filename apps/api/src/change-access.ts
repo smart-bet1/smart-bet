@@ -30,7 +30,6 @@ const entitlements = createEntitlements({
   requirePermission: access.requirePermission,
   listAccounts: access.listAccounts,
   webOrigin: accessConfig.webOrigin,
-  adminOrigin: accessConfig.adminOrigin,
 });
 
 try {

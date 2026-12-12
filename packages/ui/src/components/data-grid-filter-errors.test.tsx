@@ -65,6 +65,35 @@ describe("an odds filter", () => {
     expect(html).toContain("Enter odds above 1");
     expect(html).toMatch(/aria-label="П1" aria-invalid="true"/);
   });
+
+  it("shows a reason two neighbouring columns share once, and says it for both", () => {
+    const html = render({ home: "Enter odds above 1", draw: "Enter odds above 1" });
+    expect(html.match(/aria-invalid="true"/g)).toHaveLength(2);
+    expect(html.match(/data-slot="data-grid-filter-error"/g)).toHaveLength(1);
+    expect(html.match(/<span[^>]*class="sr-only"[^>]*>Enter odds above 1</g)).toHaveLength(1);
+  });
+
+  it("shows a reason once per row, also for columns apart", () => {
+    const html = renderToStaticMarkup(
+      <DataGrid
+        label="grid"
+        labels={LABELS}
+        columns={[...COLUMNS, { ...COLUMNS[0], id: "away", header: "П2" } as (typeof COLUMNS)[0]]}
+        rows={[]}
+        getRowId={(row) => row.id}
+        filters={{ home: "abc", draw: "", away: "abc" }}
+        filterErrors={{ home: "Enter odds above 1", away: "Enter odds above 1" }}
+        onFiltersChange={() => {}}
+      />,
+    );
+    expect(html.match(/aria-invalid="true"/g)).toHaveLength(2);
+    expect(html.match(/data-slot="data-grid-filter-error"/g)).toHaveLength(1);
+  });
+
+  it("shows different reasons of neighbouring columns each", () => {
+    const html = render({ home: "Enter odds above 1", draw: "Too many decimals" });
+    expect(html.match(/data-slot="data-grid-filter-error"/g)).toHaveLength(2);
+  });
 });
 
 describe("a date range filter", () => {

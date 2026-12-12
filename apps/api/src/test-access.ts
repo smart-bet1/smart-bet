@@ -52,6 +52,7 @@ const ipNamespaces = {
   matches: "172.22.",
   dataHealth: "172.23.",
   savedFilters: "172.24.",
+  betaOverview: "172.25.",
 };
 
 type Call = {
@@ -140,6 +141,7 @@ export async function createAccessFixtures(
 type Options = {
   databaseUrl: string;
   accounts?: boolean;
+  betaOverviewOn?: boolean;
   matchGridOn?: boolean;
   /** The jobs the data health report shows; every data job the core exports by default. */
   dataJobs?: JobDefinition<object>[];
@@ -151,15 +153,13 @@ type Options = {
 /** How old imported data may be before the test app calls it stale: 3 hours. */
 export const STALE_AFTER_SECONDS = 10_800;
 
-/** The small-sample threshold the test app returns with every page. */
-export const SMALL_SAMPLE_THRESHOLD = 10;
-
 /** Most saved filters a test user may keep: small, so the limit test stays quick. */
 export const SAVED_FILTER_LIMIT = 3;
 
 export function createTestApp({
   databaseUrl,
   accounts = true,
+  betaOverviewOn,
   matchGridOn = true,
   dataJobs = dataJobsIn(core),
   savedFiltersOn = true,
@@ -169,6 +169,7 @@ export function createTestApp({
   const db = createDb(databaseUrl);
   const flags = createFlags(flagList, {
     accounts,
+    ...(betaOverviewOn === undefined ? {} : { betaOverview: betaOverviewOn }),
     matchGrid: matchGridOn,
     savedFilters: savedFiltersOn,
   });
@@ -185,7 +186,6 @@ export function createTestApp({
     db,
     flags,
     webOrigin: WEB_ORIGIN,
-    adminOrigin: ADMIN_ORIGIN,
     requirePermission: access.requirePermission,
     listAccounts: access.listAccounts,
     now,
@@ -194,7 +194,6 @@ export function createTestApp({
     db,
     flags,
     webOrigin: WEB_ORIGIN,
-    adminOrigin: ADMIN_ORIGIN,
     requirePermission: access.requirePermission,
   });
   const matchGrid = core.createMatchGrid({
@@ -202,7 +201,6 @@ export function createTestApp({
     flags,
     requirePermission: access.requirePermission,
     requireEntitlement: entitlements.requireEntitlement,
-    smallSampleThreshold: SMALL_SAMPLE_THRESHOLD,
     now,
   });
   const dataHealth = core.createDataHealth({
@@ -213,6 +211,28 @@ export function createTestApp({
     staleAfterSeconds: STALE_AFTER_SECONDS,
     now,
   });
+  const filterUsage = core.createFilterUsage({
+    db,
+    flags,
+    log,
+    now,
+    webOrigin: WEB_ORIGIN,
+    requirePermission: access.requirePermission,
+    requireEntitlement: entitlements.requireEntitlement,
+    search: matchGrid.searchFirstPage,
+  });
+  const betaOverview = core.createBetaOverview({
+    flags,
+    log,
+    now,
+    requirePermission: access.requirePermission,
+    sources: {
+      ...access.betaCounts,
+      appliedFilters: filterUsage.count,
+      newFeedback: feedback.countNew,
+      freshness: dataHealth.readFreshness,
+    },
+  });
   const savedFilters = core.createSavedFilters({
     db,
     flags,
@@ -222,16 +242,16 @@ export function createTestApp({
     savedFilterLimit: SAVED_FILTER_LIMIT,
   });
   const isReady = createReadinessProbe(async () => db.$queryRaw`SELECT 1`);
-  const app = createApp({
-    flags,
-    log,
-    isReady,
+  const modules = {
     access,
     entitlements,
     feedback,
     matchGrid,
     dataHealth,
+    betaOverview,
+    filterUsage,
     savedFilters,
-  });
-  return { app, db, access, entitlements, matchGrid, mails };
+  };
+  const app = createApp({ flags, adminOrigin: ADMIN_ORIGIN, log, isReady, ...modules });
+  return { app, db, access, entitlements, matchGrid, mails, modules };
 }

@@ -7,11 +7,14 @@ const requireActiveAccount = vi.hoisted(() => vi.fn());
 const searchMatches = vi.hoisted(() => vi.fn());
 const summarizeMatches = vi.hoisted(() => vi.fn());
 const BazaSummary = vi.hoisted(() => vi.fn(() => "summary"));
+const AsOfLine = vi.hoisted(() => vi.fn(({ asOf }: { asOf: string }) => `as-of:${asOf}`));
 const requestTimeZone = vi.hoisted(() => vi.fn());
 const SaveFilter = vi.hoisted(() => vi.fn(() => "save"));
-const ModeSwitch = vi.hoisted(() => vi.fn(() => "mode"));
 const BazaScreen = vi.hoisted(() =>
   vi.fn(({ search }: { search: Record<string, string> }) => JSON.stringify(search)),
+);
+const AppHeader = vi.hoisted(() =>
+  vi.fn(({ current }: { current: string }) => `header:${current}`),
 );
 vi.mock("next/server", () => ({ connection: async () => {} }));
 vi.mock("next-intl/server", () => ({ getTranslations: async () => (key: string) => key }));
@@ -23,11 +26,12 @@ vi.mock("../../flags.ts", () => ({ requireWebFlag, isWebFlagOn }));
 vi.mock("../../features/access/session.ts", () => ({ requireActiveAccount }));
 vi.mock("../../features/baza/api.ts", () => ({ searchMatches, summarizeMatches }));
 vi.mock("../../features/baza/baza-summary.tsx", () => ({ BazaSummary }));
+vi.mock("../../features/baza/as-of-line.tsx", () => ({ AsOfLine }));
 vi.mock("../../features/baza/baza-screen.tsx", () => ({ BazaScreen }));
 vi.mock("../../features/baza/save-filter.tsx", () => ({ SaveFilter }));
-vi.mock("../../features/baza/mode-switch.tsx", () => ({ ModeSwitch }));
 vi.mock("../../lib/request-time-zone.ts", () => ({ requestTimeZone }));
 vi.mock("../../lib/time-zone-cookie.tsx", () => ({ TimeZoneCookie: () => null }));
+vi.mock("../app-header.tsx", () => ({ AppHeader }));
 
 const { default: BazaPage } = await import("./page.tsx");
 
@@ -47,8 +51,8 @@ beforeEach(() => {
   requestTimeZone.mockReset().mockResolvedValue("Europe/Moscow");
   BazaScreen.mockClear();
   BazaSummary.mockClear();
+  AsOfLine.mockClear();
   SaveFilter.mockClear();
-  ModeSwitch.mockClear();
 });
 
 describe("the База page", () => {
@@ -76,6 +80,11 @@ describe("the База page", () => {
     expect(searchMatches).not.toHaveBeenCalled();
   });
 
+  it("shows the app header with База as the current page", async () => {
+    const html = await render({});
+    expect(html).toContain("header:baza");
+  });
+
   it("asks the API with the URL's search and shows it", async () => {
     const html = await render({ home: "2,1", unknown: "x" });
     expect(searchMatches).toHaveBeenCalledWith(
@@ -100,11 +109,16 @@ describe("the База page", () => {
     expect(BazaSummary).toHaveBeenCalledWith(
       expect.objectContaining({
         result: { ok: false, error: "unavailable" },
+        pageAsOf: asOf,
         timeZone: "Europe/Moscow",
       }),
       undefined,
     );
     expect(html).toContain("summary");
+    // One data moment for the summary and the grid, above both.
+    expect(AsOfLine).toHaveBeenCalledOnce();
+    expect(AsOfLine).toHaveBeenCalledWith({ asOf, timeZone: "Europe/Moscow" }, undefined);
+    expect(html.indexOf(`as-of:${asOf}`)).toBeLessThan(html.indexOf("summary"));
     expect(BazaScreen).toHaveBeenCalled();
   });
 
@@ -113,16 +127,14 @@ describe("the База page", () => {
     await render({ home: "2,1" });
     expect(summarizeMatches).not.toHaveBeenCalled();
     expect(BazaSummary).not.toHaveBeenCalled();
+    expect(AsOfLine).not.toHaveBeenCalled();
     expect(SaveFilter).not.toHaveBeenCalled();
     expect(BazaScreen).toHaveBeenCalled();
   });
 
   it("offers to save the search's filters, without its page", async () => {
     await render({ home: "2,1", cursor: "c", chart: "draw" });
-    expect(SaveFilter).toHaveBeenCalledWith(
-      { search: { home: "2,1", chart: "draw" }, twins: false },
-      undefined,
-    );
+    expect(SaveFilter).toHaveBeenCalledWith({ search: { home: "2,1", chart: "draw" } }, undefined);
     expect(isWebFlagOn).toHaveBeenCalledWith("savedFilters");
   });
 
@@ -133,29 +145,17 @@ describe("the База page", () => {
     expect(BazaScreen).toHaveBeenCalled();
   });
 
-  it("shows the mode switch and asks for the twins summary of a complete twins search", async () => {
+  it("opens an old twins link as a corridor with the odds it carries", async () => {
     const asOf = "2026-12-10T10:00:00.000Z";
     searchMatches.mockResolvedValue({ ok: true, page: { asOf, rows: [] } });
-    const twins = { mode: "twins", markets: "home", home: "2.1" };
-    await render(twins);
-    expect(ModeSwitch).toHaveBeenCalledWith({ search: twins, droppedFromLink: [] }, undefined);
-    expect(summarizeMatches).toHaveBeenCalledWith({ ...twins, asOf }, expect.anything());
-    expect(SaveFilter).toHaveBeenCalledWith({ search: twins, twins: true }, undefined);
-  });
-
-  it("tells the mode switch which odds a twins link carried outside its markets", async () => {
     await render({ mode: "twins", markets: "home", home: "2.1", draw: "3" });
-    expect(ModeSwitch).toHaveBeenCalledWith(
-      { search: { mode: "twins", markets: "home", home: "2.1" }, droppedFromLink: ["draw"] },
+    const corridor = { home: "2.1", draw: "3" };
+    expect(searchMatches).toHaveBeenCalledWith(corridor, expect.anything());
+    expect(summarizeMatches).toHaveBeenCalledWith({ ...corridor, asOf }, expect.anything());
+    expect(SaveFilter).toHaveBeenCalledWith({ search: corridor }, undefined);
+    expect(BazaScreen).toHaveBeenCalledWith(
+      expect.objectContaining({ search: corridor }),
       undefined,
     );
-  });
-
-  it("asks for no summary while a twins search misses a market's value", async () => {
-    await render({ mode: "twins", home: "2.1" });
-    expect(searchMatches).toHaveBeenCalledWith({ mode: "twins", home: "2.1" }, expect.anything());
-    expect(summarizeMatches).not.toHaveBeenCalled();
-    expect(BazaSummary).not.toHaveBeenCalled();
-    expect(BazaScreen).toHaveBeenCalled();
   });
 });

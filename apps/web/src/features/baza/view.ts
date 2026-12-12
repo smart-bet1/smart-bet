@@ -1,13 +1,16 @@
 import {
-  DEFAULT_TWIN_MARKETS,
+  type FilterAppliedInput,
+  filterAppliedSchema,
+  isOddsFilterValue,
   type MatchGridColumn,
+  type MatchGridPage,
   type MatchGridRow,
   type MatchSummary,
   matchGridColumns,
   SAVED_FILTER_STATE_VERSION,
   type SavedFilterState,
 } from "@smart-bet/contracts";
-import type { DataGridFilterValues } from "@smart-bet/ui";
+import type { DataGridCellTone, DataGridFilterValues } from "@smart-bet/ui";
 import { calendarDate, startOfDay } from "../../lib/time-zone.ts";
 
 // What the База page keeps in its URL and sends to GET /api/matches, apart from how it is drawn.
@@ -23,13 +26,13 @@ const FILTER_KEYS = [
   "side",
   "from",
   "to",
-  "mode",
-  "markets",
   ...matchGridColumns,
 ] as const;
 /** Which outcome's equity curve the page draws: the page's own choice, never sent to the API. */
 export const CHART_KEY = "chart";
-const SEARCH_KEYS = ["cursor", ...FILTER_KEYS, CHART_KEY] as const;
+/** The page of the search: the API's cursor for the next page, or `before` for the previous. */
+const PAGE_KEYS = ["cursor", "before"] as const;
+const SEARCH_KEYS = [...PAGE_KEYS, ...FILTER_KEYS, CHART_KEY] as const;
 type SearchKey = (typeof SEARCH_KEYS)[number];
 
 /**
@@ -44,10 +47,7 @@ const isGridColumn = (field: string): field is MatchGridColumn =>
 /** The grid's kickoff column; its filter is the date range `from`–`to`. */
 export const KICKOFF_COLUMN = "kickoff";
 
-/**
- * The search in the page's query: single, non-empty values only. `mode` is kept only as `twins`,
- * with its `markets`; a twins search keeps odds on its chosen markets only, as the API takes it.
- */
+/** The search in the page's query: its own keys only, with single, non-empty values. */
 export function bazaSearchFrom(
   params: Readonly<Record<string, string | string[] | undefined>>,
 ): BazaSearch {
@@ -56,112 +56,7 @@ export function bazaSearchFrom(
     const value = params[key];
     if (typeof value === "string" && value.trim() !== "") search[key] = value.trim();
   }
-  if (search.mode !== "twins") {
-    delete search.mode;
-    delete search.markets;
-    return search;
-  }
-  return withoutOtherOdds(search, twinMarketsOf(search));
-}
-
-/** How the odds values select matches (GLOSSARY, "Odds filter", "Exact twins"). */
-export type SearchMode = "corridor" | "twins";
-
-export const modeOf = (search: BazaSearch): SearchMode =>
-  search.mode === "twins" ? "twins" : "corridor";
-
-/**
- * The markets a twins search compares: those the URL names, as written, else 1X2. A name that is
- * not a grid column is kept, for the API to refuse.
- */
-export function twinMarketsOf(search: BazaSearch): readonly string[] {
-  if (search.markets === undefined) return DEFAULT_TWIN_MARKETS;
-  return search.markets.split(",").map((market) => market.trim());
-}
-
-/** The chosen markets of a twins search that have no odds value yet; empty for a corridor. */
-export function missingTwinValuesOf(search: BazaSearch): MatchGridColumn[] {
-  if (modeOf(search) !== "twins") return [];
-  return twinMarketsOf(search).filter(
-    (market): market is MatchGridColumn => isGridColumn(market) && search[market] === undefined,
-  );
-}
-
-/** The search without odds values outside the markets. */
-function withoutOtherOdds(search: BazaSearch, markets: readonly string[]): BazaSearch {
-  const next = { ...search };
-  for (const column of matchGridColumns) if (!markets.includes(column)) delete next[column];
-  return next;
-}
-
-/** The columns whose odds values a switch to a twins search (1X2) drops. */
-export function droppedBySwitchOf(search: BazaSearch): MatchGridColumn[] {
-  return matchGridColumns.filter(
-    (column) =>
-      search[column] !== undefined && !(DEFAULT_TWIN_MARKETS as readonly string[]).includes(column),
-  );
-}
-
-/**
- * The columns whose odds a twins link carried outside its markets: `bazaSearchFrom` drops them,
- * as the API refuses them, and the page says so.
- */
-export function droppedFromLinkOf(
-  params: Readonly<Record<string, string | string[] | undefined>>,
-): MatchGridColumn[] {
-  const read = bazaSearchFrom(params);
-  if (modeOf(read) !== "twins") return [];
-  const raw = bazaSearchFrom({ ...params, mode: undefined });
-  return matchGridColumns.filter(
-    (column) => raw[column] !== undefined && read[column] === undefined,
-  );
-}
-
-/**
- * The search in another mode, from the first page. Championship, team, days, the chart and the
- * odds both modes take are kept; a twins search drops values outside its markets (1X2).
- */
-export function withMode(search: BazaSearch, mode: SearchMode): BazaSearch {
-  const { mode: _mode, markets: _markets, ...rest } = filtersOf(search);
-  if (mode === "corridor") return rest;
-  return withoutOtherOdds({ ...rest, mode: "twins" }, DEFAULT_TWIN_MARKETS);
-}
-
-/** The twins search on other markets, from the first page; 1X2 is left out of the URL. */
-export function withTwinMarkets(search: BazaSearch, markets: readonly string[]): BazaSearch {
-  const next: BazaSearch = { ...filtersOf(search), mode: "twins" };
-  if (sameMarkets(markets, DEFAULT_TWIN_MARKETS)) delete next.markets;
-  else next.markets = markets.join(",");
-  return withoutOtherOdds(next, markets);
-}
-
-const sameMarkets = (a: readonly string[], b: readonly string[]) =>
-  a.length === b.length && a.every((market) => b.includes(market));
-
-/**
- * A price as a twins value: cut to the thousandth, the precision twins compare at (GLOSSARY,
- * "Exact twins"), without trailing zeros, e.g. "2.1005" → "2.1". Cut as text, never rounded.
- */
-export function twinValueOf(price: string): string {
-  const [whole = "", fraction = ""] = price.split(".");
-  const cut = fraction.slice(0, 3).replace(/0+$/, "");
-  return cut === "" ? whole : `${whole}.${cut}`;
-}
-
-/**
- * The search for a match's twins: its shown prices on the chosen markets (the search's own in
- * twins mode, else 1X2), from the first page, the other filters kept. Null when the match has no
- * price on a chosen market, as it then has no twins.
- */
-export function withTwinsOf(search: BazaSearch, row: MatchGridRow): BazaSearch | null {
-  const markets = modeOf(search) === "twins" ? twinMarketsOf(search) : DEFAULT_TWIN_MARKETS;
-  const next = withoutOtherOdds({ ...filtersOf(search), mode: "twins" }, []);
-  for (const market of markets) {
-    const price = isGridColumn(market) ? row.odds[market] : undefined;
-    if (price === null || price === undefined) return null;
-    next[market as MatchGridColumn] = twinValueOf(price);
-  }
-  return next;
+  return search;
 }
 
 /** The day after a calendar date `YYYY-MM-DD`; anything else as it is, for the API to refuse. */
@@ -180,13 +75,6 @@ export function nextDay(date: string): string {
 export function apiQueryOf(search: BazaSearch, timeZone: string): Record<string, string> {
   const { from, to, [CHART_KEY]: _chart, ...rest } = search;
   const query: Record<string, string> = { ...rest };
-  // A twins search still missing values lists the matches by the other filters, so one can be
-  // picked as the twins' model; the page says which values are missing.
-  if (missingTwinValuesOf(search).length > 0) {
-    delete query.mode;
-    delete query.markets;
-    for (const column of matchGridColumns) delete query[column];
-  }
   if (from !== undefined) query.from = startOfDay(from, timeZone) ?? from;
   if (to !== undefined)
     query.to = calendarDate(to) === null ? to : (startOfDay(nextDay(to), timeZone) ?? to);
@@ -195,18 +83,55 @@ export function apiQueryOf(search: BazaSearch, timeZone: string): Record<string,
 
 /** The query of GET /api/matches/summary: the grid's filters without its page. */
 export function summaryQueryOf(search: BazaSearch, timeZone: string): Record<string, string> {
-  const { cursor: _page, ...query } = apiQueryOf(search, timeZone);
+  const { cursor: _next, before: _previous, ...query } = apiQueryOf(search, timeZone);
   return query;
 }
 
 /**
  * The state a saved filter keeps for the search: the summary's filters, days as instants in the
  * user's zone, without the asOf moment, the page or the chart, so it replays as of any moment.
- * Saved filters keep corridor searches only; `saveFilter` refuses a twins search.
  */
 export function savedFilterStateOf(search: BazaSearch, timeZone: string): SavedFilterState {
   const { asOf: _moment, ...filters } = summaryQueryOf(search, timeZone);
   return { version: SAVED_FILTER_STATE_VERSION, filters };
+}
+
+function effectiveFilters(search: BazaSearch, timeZone: string): FilterAppliedInput | null {
+  const parsed = filterAppliedSchema.safeParse(savedFilterStateOf(search, timeZone).filters);
+  if (!parsed.success) return null;
+  const { championshipId, teamId, side, from, to } = parsed.data;
+  const filters: FilterAppliedInput = {};
+  if (championshipId !== undefined) filters.championshipId = championshipId.toLowerCase();
+  if (teamId !== undefined) filters.teamId = teamId.toLowerCase();
+  if (side !== undefined && side !== "either") filters.side = side;
+  if (from !== undefined) filters.from = from.toISOString();
+  if (to !== undefined) filters.to = to.toISOString();
+  for (const column of matchGridColumns) {
+    const value = parsed.data[column];
+    if (value === undefined) continue;
+    // The contract validates and normalizes the separator. Remove only insignificant zeros;
+    // never convert odds to a floating-point number.
+    const [whole = "", fraction = ""] = value.split(".");
+    const units = whole.replace(/^0+/, "");
+    const decimals = fraction.replace(/0+$/, "");
+    filters[column] = decimals === "" ? units : `${units}.${decimals}`;
+  }
+  return Object.keys(filters).length === 0 ? null : filters;
+}
+
+/** The changed effective filters, independent of page, chart and data moment. */
+export function appliedFilterChange(
+  current: BazaSearch,
+  next: BazaSearch,
+  timeZone: string,
+): FilterAppliedInput | null {
+  const filters = effectiveFilters(next, timeZone);
+  if (
+    filters === null ||
+    JSON.stringify(filters) === JSON.stringify(effectiveFilters(current, timeZone))
+  )
+    return null;
+  return filters;
 }
 
 /**
@@ -218,10 +143,51 @@ export function summarySearchOf(search: BazaSearch, pageAsOf: string): BazaSearc
 }
 
 /** The search without its page: what a filter change or a page link keeps. */
-export function filtersOf(search: BazaSearch): Omit<BazaSearch, "cursor"> {
-  const { cursor: _page, ...filters } = search;
+export function filtersOf(search: BazaSearch): Omit<BazaSearch, (typeof PAGE_KEYS)[number]> {
+  const { cursor: _next, before: _previous, ...filters } = search;
   return filters;
 }
+
+/** Whether the URL names a page other than the first one of its search. */
+export const isLaterPage = (search: BazaSearch): boolean =>
+  PAGE_KEYS.some((key) => search[key] !== undefined);
+
+/** Where the pager's links lead; null for a link not offered. */
+export type PageLinks = Record<"first" | "previous" | "next", BazaSearch | null>;
+
+/**
+ * The pager's links around the page shown: previous and next where the API says rows lie, and
+ * the first page from any later one. The first page drops the page and so is read as of the
+ * moment its URL names, or now. A later page that was refused or shows nothing still leads back.
+ */
+export function pageLinksOf(
+  search: BazaSearch,
+  page: Pick<MatchGridPage, "rows" | "nextCursor" | "prevCursor"> | null,
+): PageLinks {
+  const filters = filtersOf(search);
+  const onFirst = page !== null && page.rows.length > 0 && page.prevCursor === null;
+  return {
+    first: isLaterPage(search) && !onFirst ? filters : null,
+    previous: page?.prevCursor ? { ...filters, before: page.prevCursor } : null,
+    next: page?.nextCursor ? { ...filters, cursor: page.nextCursor } : null,
+  };
+}
+
+const samePage = (one: BazaSearch, other: BazaSearch): boolean =>
+  PAGE_KEYS.every((key) => one[key] === other[key]);
+
+/** The search apart from its page and moment: what stays the same across its pages. */
+function searchOf(search: BazaSearch): string {
+  const { asOf: _moment, ...rest } = filtersOf(search);
+  return bazaHref(rest);
+}
+
+/**
+ * Whether only the page changed: the same filters and chart on another page. The moment is not
+ * compared: later pages carry it in their cursor, the first page in the URL or not at all.
+ */
+export const turnsPage = (from: BazaSearch, to: BazaSearch): boolean =>
+  !samePage(from, to) && searchOf(from) === searchOf(to);
 
 /** The grid's filter row as the search sets it: odds by column, kickoff as a date range. */
 export function gridFiltersOf(search: BazaSearch): DataGridFilterValues {
@@ -238,15 +204,7 @@ export function gridFiltersOf(search: BazaSearch): DataGridFilterValues {
 /** The search with the grid's filter row replaced, from the first page. */
 export function withGridFilters(search: BazaSearch, grid: DataGridFilterValues): BazaSearch {
   const next: BazaSearch = {};
-  for (const key of [
-    "asOf",
-    "championshipId",
-    "teamId",
-    "side",
-    "mode",
-    "markets",
-    CHART_KEY,
-  ] as const) {
+  for (const key of ["asOf", "championshipId", "teamId", "side", CHART_KEY] as const) {
     if (search[key] !== undefined) next[key] = search[key];
   }
   const kickoff = grid[KICKOFF_COLUMN];
@@ -254,11 +212,88 @@ export function withGridFilters(search: BazaSearch, grid: DataGridFilterValues):
     if (kickoff.from !== "") next.from = kickoff.from;
     if (kickoff.to !== "") next.to = kickoff.to;
   }
+  return { ...next, ...oddsToSend(search, grid) };
+}
+
+/** The filter row's odds by column; odds the API would refuse keep the last value sent. */
+function oddsToSend(search: BazaSearch, grid: DataGridFilterValues): BazaSearch {
+  const odds: BazaSearch = {};
   for (const column of matchGridColumns) {
     const value = grid[column];
-    if (typeof value === "string" && value.trim() !== "") next[column] = value.trim();
+    if (typeof value !== "string" || value.trim() === "") continue;
+    // Not sent, so the last search's rows, summary and names stay on the page.
+    const sent = readableOdds(value) ? value.trim() : search[column];
+    if (sent !== undefined) odds[column] = sent;
   }
+  return odds;
+}
+
+/** Whether typed odds are a value the API takes; it reads a comma as the decimal point. */
+const readableOdds = (value: string): boolean => isOddsFilterValue(value.trim().replace(",", "."));
+
+/**
+ * The filter row after a click on an odds cell: the cell's price, without trailing zeros, in its
+ * column's filter. A plain click clears the other odds filters; with Shift they stay. The date
+ * filter stays either way. The row is then sent like typed odds.
+ */
+export function withOddsPicked(
+  grid: DataGridFilterValues,
+  column: MatchGridColumn,
+  price: string,
+  keepOtherOdds: boolean,
+): DataGridFilterValues {
+  const next: Record<string, DataGridFilterValues[string]> = { ...grid };
+  if (!keepOtherOdds) for (const other of matchGridColumns) delete next[other];
+  next[column] = withoutTrailingZeros(price);
   return next;
+}
+
+/** `2.1000` → `2.1`, `2.0000` → `2`: as a string, so no digit is lost to floating point. */
+export function withoutTrailingZeros(price: string): string {
+  if (!price.includes(".")) return price;
+  return price.replace(/0+$/, "").replace(/\.$/, "");
+}
+
+/** The odds columns of the filter row whose typed value the API would refuse. */
+export function unreadableOddsOf(grid: DataGridFilterValues): Record<string, "odds"> {
+  const columns: Record<string, "odds"> = {};
+  for (const column of matchGridColumns) {
+    const value = grid[column];
+    if (typeof value === "string" && value.trim() !== "" && !readableOdds(value))
+      columns[column] = "odds";
+  }
+  return columns;
+}
+
+/**
+ * The filter row as the URL sets it, keeping the odds typed in `row` that the API would refuse:
+ * they were not sent, so the URL lacks them, and the field still says why.
+ */
+export function withUnreadableOdds(
+  fromUrl: DataGridFilterValues,
+  row: DataGridFilterValues,
+): DataGridFilterValues {
+  const kept: Record<string, DataGridFilterValues[string]> = { ...fromUrl };
+  for (const column of Object.keys(unreadableOddsOf(row))) {
+    const typed = row[column];
+    if (typed !== undefined) kept[column] = typed;
+  }
+  return kept;
+}
+
+const VIEW_FILTERS = ["championshipId", "teamId", "side"] as const;
+/** The keys the grid's filter row sets. */
+const FILTER_ROW_KEYS = ["from", "to", ...matchGridColumns] as const;
+
+/**
+ * Whether the grid shows another view, which opens scrolled to its start: another championship,
+ * team or side, or another page. Typing in the filter row is not one, though it starts again
+ * from the first page: the field typed in must stay in sight.
+ */
+export function opensNewView(from: BazaSearch, to: BazaSearch): boolean {
+  if (VIEW_FILTERS.some((key) => from[key] !== to[key])) return true;
+  const sameFilterRow = FILTER_ROW_KEYS.every((key) => from[key] === to[key]);
+  return !samePage(from, to) && sameFilterRow;
 }
 
 /** The search with its other filters changed (undefined drops one), from the first page. */
@@ -323,18 +358,51 @@ export function refusalsOf(fields: readonly string[]): {
 export const resultOf = (row: MatchGridRow): string =>
   `${row.result.homeGoals}:${row.result.awayGoals}`;
 
-/** The name of the filtered championship or team, from a row that has it; null if none does. */
+/** Championship and team names by kind and id, as rows have shown them. */
+export type KnownNames = ReadonlyMap<string, string>;
+
+const nameKey = (kind: "championship" | "team", id: string) => `${kind}:${id}`;
+
+/**
+ * The names known with those the rows show; the same map when they show none new. The filters'
+ * labels read names from it, so a search with no rows, or a refused one, still names them.
+ */
+export function withNamesOf(known: KnownNames, rows: readonly MatchGridRow[]): KnownNames {
+  let names: Map<string, string> | null = null;
+  const add = (key: string, name: string) => {
+    if ((names ?? known).get(key) === name) return;
+    names ??= new Map(known);
+    names.set(key, name);
+  };
+  for (const row of rows) {
+    add(nameKey("championship", row.championship.id), row.championship.name);
+    add(nameKey("team", row.home.id), row.home.name);
+    add(nameKey("team", row.away.id), row.away.name);
+  }
+  return names ?? known;
+}
+
+/** The name of the filtered championship or team; null if no row has shown it. */
 export function nameOf(
-  rows: readonly MatchGridRow[],
+  known: KnownNames,
   kind: "championship" | "team",
   id: string,
 ): string | null {
-  for (const row of rows) {
-    if (kind === "championship" && row.championship.id === id) return row.championship.name;
-    if (kind === "team" && row.home.id === id) return row.home.name;
-    if (kind === "team" && row.away.id === id) return row.away.name;
-  }
-  return null;
+  return known.get(nameKey(kind, id)) ?? null;
+}
+
+/**
+ * The tone of an odds cell: green when its outcome won. A cell without a price is not a bet, so
+ * it is never green, though the API settles every outcome.
+ */
+export function oddsToneOf(
+  row: MatchGridRow,
+  column: MatchGridColumn,
+): DataGridCellTone | undefined {
+  const price = row.odds[column];
+  return price !== null && price !== undefined && row.outcomes[column] === "win"
+    ? "win"
+    : undefined;
 }
 
 const isGridColumnId = (value: string | undefined): value is MatchGridColumn =>

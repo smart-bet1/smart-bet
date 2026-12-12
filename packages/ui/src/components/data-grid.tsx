@@ -40,6 +40,7 @@ import {
   EMPTY_DATE_RANGE,
   withFilterValue,
 } from "../data-grid/filters.ts";
+import { headerShift } from "../data-grid/header-shift.ts";
 import { type VisibleRows, visibleRows } from "../data-grid/visible-rows.ts";
 import { cn } from "../lib/utils.ts";
 import { buttonVariants } from "./button.tsx";
@@ -123,6 +124,8 @@ type BaseProps<TRow> = {
   onFiltersChange?: (filters: DataGridFilterValues) => void;
   /** Overrides the density chosen on this device. */
   density?: Density;
+  /** When it changes, the scroll area goes back to its top left corner: the caller's new view. */
+  scrollResetKey?: string | number;
   className?: string;
 };
 
@@ -148,7 +151,7 @@ type SizeProps =
       virtualize?: false;
       /**
        * Maximum height of the scroll area in px. Without it the grid grows with its rows and the
-       * page scrolls, so the header and filter row scroll away; with it they stay in place.
+       * page scrolls; the header and filter row then follow the page down to the grid's end.
        */
       height?: number;
     }
@@ -186,6 +189,7 @@ export function DataGrid<TRow extends RowData>(props: DataGridProps<TRow>) {
     filterErrors,
     onFiltersChange,
     density,
+    scrollResetKey,
     className,
   } = props;
   const paged = props.pagination !== undefined;
@@ -207,6 +211,8 @@ export function DataGrid<TRow extends RowData>(props: DataGridProps<TRow>) {
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLTableSectionElement>(null);
+  const headRef = useRef<HTMLTableSectionElement>(null);
+  useHeaderFollowsPage(props.height === undefined, scrollRef, headRef);
   const rowWindow = useRowWindow({
     enabled: props.virtualize === true,
     rowCount: tableRows.length,
@@ -219,6 +225,15 @@ export function DataGrid<TRow extends RowData>(props: DataGridProps<TRow>) {
   // With windowing, screen readers learn the full row count and each row's place from aria-row*.
   const headerRows = showFilters ? 2 : 1;
   const bodyRows = Math.max(tableRows.length, 1);
+
+  // Before paint, so a new view never shows the last one's scroll position.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the key is the trigger, not read.
+  useLayoutEffect(() => {
+    const scroll = scrollRef.current;
+    if (scroll === null) return;
+    scroll.scrollLeft = 0;
+    scroll.scrollTop = 0;
+  }, [scrollResetKey]);
 
   return (
     <div
@@ -243,7 +258,7 @@ export function DataGrid<TRow extends RowData>(props: DataGridProps<TRow>) {
               <col key={column.id} style={{ width: column.width }} />
             ))}
           </colgroup>
-          <thead className="sticky top-0 z-10">
+          <thead ref={headRef} className="sticky top-0 z-10">
             <tr aria-rowindex={virtual ? 1 : undefined}>
               {headers.map((header) => (
                 <HeaderCell
@@ -586,6 +601,48 @@ function useRowWindow({
   return { ...range, ...(enabled ? {} : { paddingTop: 0, paddingBottom: 0 }), update };
 }
 
+/**
+ * Without a height the page scrolls, not the scroll area, and sticky positioning cannot hold the
+ * header rows (header-shift.ts): they are moved with the page instead. Set on the element, not
+ * through React, so scrolling never re-renders the grid.
+ */
+function useHeaderFollowsPage(
+  enabled: boolean,
+  scrollRef: RefObject<HTMLDivElement | null>,
+  headRef: RefObject<HTMLTableSectionElement | null>,
+) {
+  useLayoutEffect(() => {
+    const scroll = scrollRef.current;
+    const head = headRef.current;
+    if (!enabled || scroll === null || head === null) return;
+    const place = (event?: Event) => {
+      // Only the page or an element around the grid moves it; the grid's own sideways scroll
+      // and other scrolling elements do not, so they cost no layout.
+      const target = event?.target;
+      if (target instanceof Element && (target === scroll || !target.contains(scroll))) return;
+      const shift = headerShift({
+        areaTop: scroll.getBoundingClientRect().top + scroll.clientTop,
+        areaHeight: scroll.clientHeight,
+        headerHeight: head.offsetHeight,
+      });
+      head.style.transform = shift === 0 ? "" : `translateY(${shift}px)`;
+    };
+    place();
+    // Captured: any scrolling ancestor moves the grid, not only the document.
+    const options = { capture: true, passive: true } as const;
+    document.addEventListener("scroll", place, options);
+    window.addEventListener("resize", place);
+    const observer = new ResizeObserver(() => place());
+    observer.observe(scroll);
+    return () => {
+      document.removeEventListener("scroll", place, options);
+      window.removeEventListener("resize", place);
+      observer.disconnect();
+      head.style.transform = "";
+    };
+  }, [enabled, scrollRef, headRef]);
+}
+
 const FILTER_CONTROL = "[data-grid-filter]";
 
 function onFilterRowKeyDown(event: KeyboardEvent<HTMLTableRowElement>) {
@@ -631,6 +688,7 @@ const FilterRow = memo(function FilterRow<TRow>({
   onChange,
   labels,
 }: FilterRowProps<TRow>) {
+  const showing = columnsShowingErrors(columns, errors);
   return (
     <tr aria-rowindex={ariaRowIndex} onKeyDown={onFilterRowKeyDown}>
       {columns.map((column) => (
@@ -647,6 +705,7 @@ const FilterRow = memo(function FilterRow<TRow>({
               filter={column.filter}
               value={values[column.id]}
               error={errors[column.id]}
+              errorShown={showing.has(column.id)}
               onChange={onChange}
               labels={labels}
             />
@@ -656,6 +715,25 @@ const FilterRow = memo(function FilterRow<TRow>({
     </tr>
   );
 }) as <TRow>(props: FilterRowProps<TRow>) => ReactNode;
+
+/**
+ * The columns that show their reason: the first one of each reason in the row. A shown reason
+ * spills over its neighbours, so the same one shown again nearby would cover it.
+ */
+function columnsShowingErrors(
+  columns: readonly { id: string }[],
+  errors: Readonly<Record<string, string>>,
+): ReadonlySet<string> {
+  const shown = new Set<string>();
+  const reasons = new Set<string>();
+  for (const { id } of columns) {
+    const reason = errors[id];
+    if (reason === undefined || reasons.has(reason)) continue;
+    reasons.add(reason);
+    shown.add(id);
+  }
+  return shown;
+}
 
 const CONTROL = cn(
   "w-full min-w-0 rounded-sm border border-input bg-background px-1 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive aria-invalid:ring-destructive",
@@ -667,6 +745,7 @@ function FilterControl<TRow>({
   filter,
   value,
   error,
+  errorShown,
   onChange,
   labels,
 }: {
@@ -674,6 +753,8 @@ function FilterControl<TRow>({
   filter: DataGridFilter;
   value: DataGridFilterValue | undefined;
   error: string | undefined;
+  /** False: the reason is only said to screen readers, as a neighbour shows it. */
+  errorShown: boolean;
   onChange: (columnId: string, value: DataGridFilterValue) => void;
   labels: DataGridLabels;
 }) {
@@ -693,6 +774,7 @@ function FilterControl<TRow>({
           kind={filter.type}
           text={text}
           error={error}
+          errorShown={errorShown}
           onChange={set}
           labels={labels}
         />
@@ -721,6 +803,7 @@ function FilterControl<TRow>({
           column={column}
           range={dateRangeValue(value)}
           error={error}
+          errorShown={errorShown}
           onChange={set}
           onKeyDown={(event) => clearOnEscape(event, EMPTY_DATE_RANGE)}
           labels={labels}
@@ -729,11 +812,37 @@ function FilterControl<TRow>({
   }
 }
 
-/** The caller's reason for refusing a filter, under its control. */
-function FilterError({ id, message }: { id: string; message: string }) {
+/**
+ * The caller's reason for refusing a filter, under its control. Wider than a narrow column, so it
+ * reads in a line or two: it spills over the neighbouring filter cells, from the field's own edge
+ * (the right one in a numeric column).
+ */
+function FilterError({
+  id,
+  message,
+  numeric,
+  shown,
+}: {
+  id: string;
+  message: string;
+  numeric: boolean;
+  shown: boolean;
+}) {
+  if (!shown)
+    return (
+      <span id={id} className="sr-only">
+        {message}
+      </span>
+    );
   return (
-    <span id={id} className="block whitespace-normal text-negative text-xs leading-tight">
-      {message}
+    <span className={cn("flex", numeric ? "justify-end" : "justify-start")}>
+      <span
+        id={id}
+        data-slot="data-grid-filter-error"
+        className="relative w-max max-w-60 shrink-0 whitespace-normal bg-background text-negative text-xs leading-tight"
+      >
+        {message}
+      </span>
     </span>
   );
 }
@@ -742,6 +851,7 @@ function DateRangeFilter<TRow>({
   column,
   range,
   error,
+  errorShown,
   onChange,
   onKeyDown,
   labels,
@@ -749,6 +859,7 @@ function DateRangeFilter<TRow>({
   column: DataGridColumn<TRow>;
   range: DateRangeFilterValue;
   error: string | undefined;
+  errorShown: boolean;
   onChange: (value: DateRangeFilterValue) => void;
   onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
   labels: DataGridLabels;
@@ -782,7 +893,7 @@ function DateRangeFilter<TRow>({
           onChange={(event) => onChange({ ...range, to: event.target.value })}
         />
       </div>
-      {invalid && <FilterError id={errorId} message={error} />}
+      {invalid && <FilterError id={errorId} message={error} numeric={false} shown={errorShown} />}
     </>
   );
 }
@@ -792,6 +903,7 @@ function TextFilter<TRow>({
   kind,
   text,
   error,
+  errorShown,
   onChange,
   labels,
 }: {
@@ -801,6 +913,7 @@ function TextFilter<TRow>({
   text: string;
   /** The caller's reason for refusing the value, shown under the field. */
   error: string | undefined;
+  errorShown: boolean;
   onChange: (value: string) => void;
   labels: DataGridLabels;
 }) {
@@ -834,7 +947,14 @@ function TextFilter<TRow>({
         className={cn(CONTROL, column.numeric && "text-right")}
       />
       {/* The caller's reason is shown; the prefix one stays in the title, as it is long. */}
-      {error !== undefined && <FilterError id={errorId} message={error} />}
+      {error !== undefined && (
+        <FilterError
+          id={errorId}
+          message={error}
+          numeric={column.numeric === true}
+          shown={errorShown}
+        />
+      )}
       {error === undefined && invalid && (
         <span id={errorId} className="sr-only">
           {message}

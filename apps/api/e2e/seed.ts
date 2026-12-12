@@ -1,11 +1,12 @@
 // Test tooling, not shipped (.dockerignore): seeds the web end-to-end tests' data into the test
-// database before their API starts, a user with access and one championship of settled matches.
+// database before their API starts, a user with access, one championship of settled matches and
+// one with enough of them, without prices, for several pages.
 // The matches are replaced on every run, so a long-lived local database never serves stale ones.
 // Started by apps/web/playwright.config.ts: `node e2e/seed.ts --seed '<JSON>'` with the user and
 // IDs of apps/web/e2e/baza-data.ts.
 import { parseArgs } from "node:util";
 import { flags as flagList, matchGridColumns } from "@smart-bet/contracts";
-import { createAccess, GRID_COLUMNS, type GridColumn } from "@smart-bet/core";
+import { createAccess, GRID_COLUMNS } from "@smart-bet/core";
 import { loadAccessConfigOrExit, loadConfigOrExit } from "@smart-bet/core/platform/config";
 import { createDb } from "@smart-bet/core/platform/db";
 import { createFlags } from "@smart-bet/core/platform/flags";
@@ -15,6 +16,7 @@ import { unconfiguredMailer } from "@smart-bet/core/platform/mail";
 type Seed = {
   user: { email: string; password: string };
   championship: { id: string; name: string };
+  pagingChampionship: { id: string; name: string; matches: number; firstKickoff: string };
   teams: { id: string; name: string }[];
 };
 
@@ -50,13 +52,6 @@ const MATCHES = [
 const otherPrice = (match: number, column: number) =>
   (1.3 + ((match * 7 + column * 13) % 30) / 10).toFixed(2);
 
-// Exact 1X2 twins for the База twins test: the second match takes the first's draw and away
-// prices, and both have home 2.1000. Their other columns keep their own prices.
-const TWIN_OF = new Map([[7, 0]]);
-const TWIN_COLUMNS: readonly GridColumn[] = ["draw", "away"];
-// Alpha FC – Delta FC (4 March) has no Asian handicap away price: no twins on that market.
-const NO_PRICE: ReadonlyMap<number, GridColumn> = new Map([[4, "asianAway0"]]);
-
 const log = createLogger({ service: "e2e-seed", level: config.logLevel });
 const db = createDb(config.databaseUrl);
 const access = createAccess({
@@ -68,7 +63,7 @@ const access = createAccess({
 });
 
 try {
-  const { user, championship, teams } = seed;
+  const { user, championship, pagingChampionship, teams } = seed;
   if ((await db.user.count({ where: { email: user.email } })) === 0)
     await access.createAccount({
       ...user,
@@ -78,23 +73,24 @@ try {
   // Each run saves filters as this user; starting empty keeps it below the per-user limit.
   await db.savedFilter.deleteMany({ where: { owner: { email: user.email } } });
   const fixtureIds = MATCHES.map((_, index) => `${championship.id.slice(0, -3)}${100 + index}`);
+  const pagingIds = Array.from(
+    { length: pagingChampionship.matches },
+    (_, index) => `e2e0b0a0-0000-4000-8001-${String(index).padStart(12, "0")}`,
+  );
   await db.$transaction(async (tx) => {
-    // The seed's championship is its own: a match another checkout's seed added to it goes too,
-    // or the tests on this one would count it.
+    // The seed's championships are its own: a match another checkout's seed added to them goes
+    // too, or the tests on them would count it.
     const stale = await tx.fixture.findMany({
-      where: { championshipId: championship.id },
+      where: { championshipId: { in: [championship.id, pagingChampionship.id] } },
       select: { id: true },
     });
-    const replaced = [...new Set([...fixtureIds, ...stale.map(({ id }) => id)])];
+    const replaced = [...new Set([...fixtureIds, ...pagingIds, ...stale.map(({ id }) => id)])];
     await tx.fixtureRef.deleteMany({ where: { fixtureId: { in: replaced } } });
     await tx.oddsPrice.deleteMany({ where: { fixtureId: { in: replaced } } });
     await tx.fixtureResult.deleteMany({ where: { fixtureId: { in: replaced } } });
     await tx.fixture.deleteMany({ where: { id: { in: replaced } } });
-    await tx.championship.upsert({
-      where: { id: championship.id },
-      create: championship,
-      update: { name: championship.name },
-    });
+    for (const { id, name } of [championship, pagingChampionship])
+      await tx.championship.upsert({ where: { id }, create: { id, name }, update: { name } });
     for (const team of teams)
       await tx.team.upsert({ where: { id: team.id }, create: team, update: { name: team.name } });
     for (const [
@@ -108,26 +104,15 @@ try {
       await tx.fixture.create({
         data: { id, championshipId: championship.id, homeTeamId, awayTeamId, kickoffAt },
       });
-      const twinOf = TWIN_OF.get(index);
-      const price = (column: GridColumn, at: number) =>
-        column === "home"
-          ? homePrice
-          : otherPrice(twinOf !== undefined && TWIN_COLUMNS.includes(column) ? twinOf : index, at);
       await tx.oddsPrice.createMany({
-        data: matchGridColumns.flatMap((column, at) =>
-          NO_PRICE.get(index) === column
-            ? []
-            : [
-                {
-                  fixtureId: id,
-                  ...GRID_COLUMNS[column],
-                  price: price(column, at),
-                  source: "odds_history",
-                  sourceRecord: `e2e:${id}`,
-                  receivedAt: new Date(kickoffAt.getTime() - 3_600_000),
-                },
-              ],
-        ),
+        data: matchGridColumns.map((column, at) => ({
+          fixtureId: id,
+          ...GRID_COLUMNS[column],
+          price: column === "home" ? homePrice : otherPrice(index, at),
+          source: "odds_history",
+          sourceRecord: `e2e:${id}`,
+          receivedAt: new Date(kickoffAt.getTime() - 3_600_000),
+        })),
       });
       await tx.fixtureResult.create({
         data: {
@@ -140,8 +125,35 @@ try {
         },
       });
     }
+    const teamAt = (index: number) => {
+      const team = teams[index % teams.length];
+      if (!team) throw new Error("e2e-seed needs teams");
+      return team.id;
+    };
+    // One a day, newest first, so each page's rows are told apart by their kickoff.
+    const kickoffOf = (index: number) =>
+      new Date(Date.parse(pagingChampionship.firstKickoff) - index * 86_400_000);
+    await tx.fixture.createMany({
+      data: pagingIds.map((id, index) => ({
+        id,
+        championshipId: pagingChampionship.id,
+        homeTeamId: teamAt(index),
+        awayTeamId: teamAt(index + 1),
+        kickoffAt: kickoffOf(index),
+      })),
+    });
+    await tx.fixtureResult.createMany({
+      data: pagingIds.map((id, index) => ({
+        fixtureId: id,
+        homeGoals: index % 3,
+        awayGoals: index % 2,
+        source: "odds_history",
+        sourceRecord: `e2e:${id}`,
+        receivedAt: new Date(kickoffOf(index).getTime() + 7_200_000),
+      })),
+    });
   });
-  log.info({ matches: MATCHES.length }, "e2e data seeded");
+  log.info({ matches: MATCHES.length + pagingIds.length }, "e2e data seeded");
 } catch (error) {
   log.error({ err: error }, "e2e data not seeded");
   process.exitCode = 1;

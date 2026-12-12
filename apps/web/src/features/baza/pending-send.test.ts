@@ -21,6 +21,16 @@ describe("the grid's pending send", () => {
     expect(send).toHaveBeenCalledOnce();
   });
 
+  it("knows its own send's URL until another URL replaces it", () => {
+    const pending = createPendingSend(500);
+    pending.sent("/baza?home=2.1");
+    expect(pending.urlChanged("/baza?home=2.1")).toBe(true);
+    expect(pending.isOwn("/baza?home=2.1")).toBe(true);
+    expect(pending.urlChanged("/baza?draw=3")).toBe(true);
+    expect(pending.isOwn("/baza?draw=3")).toBe(false);
+    expect(pending.isOwn("/baza?home=2.1")).toBe(false);
+  });
+
   it("keeps typing that follows its own send when that URL comes back", () => {
     const pending = createPendingSend(500);
     const send = vi.fn();
@@ -37,12 +47,12 @@ describe("the grid's pending send", () => {
     expect(pending.urlChanged("/baza?home=2.1")).toBe(true);
   });
 
-  it("drops waiting typing when another URL arrives, e.g. a mode link or the markets picker", () => {
+  it("drops waiting typing when another URL arrives, e.g. back or forward", () => {
     const pending = createPendingSend(500);
     const send = vi.fn();
     pending.sent("/baza?home=2.1");
     pending.typed(send);
-    expect(pending.urlChanged("/baza?mode=twins&home=2.1")).toBe(true);
+    expect(pending.urlChanged("/baza?home=2.1&draw=3.4")).toBe(true);
     vi.advanceTimersByTime(1_000);
     expect(send).not.toHaveBeenCalled();
     // The grid's old send is forgotten: its URL coming back later is another URL too.

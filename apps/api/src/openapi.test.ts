@@ -12,7 +12,11 @@ import { createTestApp } from "./test-access.ts";
 const BETTER_AUTH_PATH = "/api/auth/*";
 
 type Routes = Hono["routes"];
-type Operation = { responses?: Record<string, unknown>; requestBody?: unknown };
+type Operation = {
+  responses?: Record<string, unknown>;
+  requestBody?: unknown;
+  parameters?: { name: string; in: string; required: boolean; schema: unknown }[];
+};
 type Document = { openapi: string; paths: Record<string, Record<string, Operation>> };
 
 /** "METHOD /path" of every route in the table, OpenAPI style ({id}), middleware left out. */
@@ -127,6 +131,40 @@ describe("OpenAPI document", () => {
     });
   });
 
+  it.each([
+    ["GET /api/admin/users", "users"],
+    ["GET /api/admin/audit", "records"],
+    ["GET /api/admin/feedback", "reports"],
+  ])("preserves the pagination contract of %s", async (key, collection) => {
+    const list = operation(await servedDocument(), key);
+    const query = (name: string) =>
+      list.parameters?.find((parameter) => parameter.in === "query" && parameter.name === name);
+
+    expect(query("cursor")).toMatchObject({
+      required: false,
+      schema: { type: "string", pattern: expect.any(String) },
+    });
+    expect(query("limit")).toEqual({
+      name: "limit",
+      in: "query",
+      required: false,
+      schema: { type: "integer", minimum: 1, maximum: 100 },
+    });
+    expect(list.responses?.["200"]).toMatchObject({
+      content: {
+        "application/json": {
+          schema: {
+            required: [collection, "nextCursor"],
+            properties: {
+              [collection]: { type: "array" },
+              nextCursor: { type: ["string", "null"] },
+            },
+          },
+        },
+      },
+    });
+  });
+
   // Middleware answers these, so the typed client learns of them only from the contract.
   it.each([
     ["GET /health", ["200"]],
@@ -142,6 +180,7 @@ describe("OpenAPI document", () => {
     ["POST /api/admin/users/{id}/unblock", ["200", "400", "401", "403", "404", "409", "415"]],
     ["GET /api/me/entitlements", ["200", "401", "403", "404"]],
     ["POST /api/feedback", ["201", "400", "401", "403", "404", "413", "415"]],
+    ["POST /api/baza/filter-applied", ["204", "400", "401", "403", "404", "413", "415", "500"]],
     ["GET /api/admin/feedback", ["200", "400", "401", "403", "404"]],
     ["GET /api/admin/feedback/{id}", ["200", "400", "401", "403", "404"]],
     ["POST /api/admin/feedback/{id}/status", ["200", "400", "401", "403", "404", "409", "415"]],

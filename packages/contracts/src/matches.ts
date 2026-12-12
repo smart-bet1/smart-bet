@@ -34,9 +34,11 @@ const INSTANT = String.raw`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z`;
 const UUID = "[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
 
 /**
- * `<asOf ISO instant>_<kickoffAt ISO instant>_<fixture id>`: the moment of the first page and the
- * last row of this one. The next page starts after that row; every page is read as of the same
- * moment, though records imported later with an earlier availableAt (ADR-011) can still appear.
+ * `<asOf ISO instant>_<kickoffAt ISO instant>_<fixture id>`: the moment of the first page and a
+ * row of this one. As `cursor` it is the last row and the next page starts after it; as `before`
+ * it is the first row and the previous page ends just before it. Every page is read as of the
+ * same moment, though records imported later with an earlier availableAt (ADR-011) can still
+ * appear.
  */
 export const matchGridCursorSchema = z
   .string()
@@ -121,8 +123,18 @@ const momentSchema = (description: string) =>
     .transform((value) => new Date(value.length === 10 ? `${value}T00:00:00.000Z` : value))
     .meta({ description: `${description}; a date means the start of that day in UTC` });
 
+const bazaFilterShape = {
+  championshipId: z.uuid().optional(),
+  teamId: z.uuid().optional(),
+  side: z.enum(teamSides).optional(),
+  from: momentSchema("Kickoff at or after this instant").optional(),
+  to: momentSchema("Kickoff before this instant, which is excluded").optional(),
+  ...oddsFilters,
+};
+
 /** The filters GET /api/matches and its summary share; every filter given must match. */
 const matchFilterShape = {
+  ...bazaFilterShape,
   asOf: z.iso
     .datetime({ offset: true })
     .transform((value) => new Date(value))
@@ -131,11 +143,6 @@ const matchFilterShape = {
       description:
         "The moment the search is read as of; defaults to now and may not be later than now.",
     }),
-  championshipId: z.uuid().optional(),
-  teamId: z.uuid().optional(),
-  side: z.enum(teamSides).optional(),
-  from: momentSchema("Kickoff at or after this instant").optional(),
-  to: momentSchema("Kickoff before this instant, which is excluded").optional(),
   mode: z
     .enum(matchSearchModes)
     .optional()
@@ -145,7 +152,6 @@ const matchFilterShape = {
         "repeats it, and markets, with the cursor",
     }),
   markets: twinMarketsSchema.optional(),
-  ...oddsFilters,
 };
 
 type TwinsFields = Partial<
@@ -198,24 +204,55 @@ const fromBeforeTo: FilterRule = [
   { message: "from must be before to", path: ["to"] },
 ];
 
+/** Body of POST /api/baza/filter-applied: select a non-default Baza filter, not a page or view. */
+export const filterAppliedSchema = z
+  .strictObject({ ...bazaFilterShape, asOf: matchFilterShape.asOf })
+  .refine(...sideNeedsTeam)
+  .refine(...fromBeforeTo)
+  .refine(
+    (query) =>
+      query.championshipId !== undefined ||
+      query.teamId !== undefined ||
+      query.from !== undefined ||
+      query.to !== undefined ||
+      matchGridColumns.some((column) => query[column] !== undefined),
+    "expected at least one filter",
+  );
+export type FilterAppliedInput = z.input<typeof filterAppliedSchema>;
+
 /**
  * Query of GET /api/matches: every filter given must match. With `mode=twins` the odds values
  * select the exact twins on `markets` (1X2 by default) instead of a corridor. `from` is included
  * and `to` is not. `asOf` defaults to now and may not be later than now. A next page repeats
- * the filters, `mode` and `markets` included, with the cursor; the cursor carries the first
- * page's asOf, and an asOf given with it must be the same moment.
+ * the filters, `mode` and `markets` included, with the cursor (`cursor` for the next page,
+ * `before` for the previous one, never both); the cursor carries the first page's asOf, and an
+ * asOf given with it must be the same moment.
  */
 export const matchGridQuerySchema = z
   .object({
-    cursor: matchGridCursorSchema.optional(),
+    cursor: matchGridCursorSchema.optional().meta({
+      description: "A page's nextCursor: the page after it, the rows just older than that row",
+    }),
+    before: matchGridCursorSchema.optional().meta({
+      description:
+        "A page's prevCursor: the page before it, the rows just newer than that cursor's row, " +
+        "newest first",
+    }),
     limit: z.coerce.number().int().min(1).max(MATCH_GRID_PAGE_MAX).optional(),
     ...matchFilterShape,
   })
   .refine(...sideNeedsTeam)
-  .refine(({ cursor, asOf }) => !cursor || !asOf || cursor.asOf.getTime() === asOf.getTime(), {
-    message: "asOf differs from the cursor's",
-    path: ["asOf"],
+  .refine(({ cursor, before }) => !cursor || !before, {
+    message: "cursor and before cannot be combined",
+    path: ["before"],
   })
+  .refine(
+    ({ cursor, before, asOf }) => {
+      const paged = cursor ?? before;
+      return !paged || !asOf || paged.asOf.getTime() === asOf.getTime();
+    },
+    { message: "asOf differs from the cursor's", path: ["asOf"] },
+  )
   .refine(...fromBeforeTo)
   .superRefine(checkTwins);
 export type MatchGridQuery = z.output<typeof matchGridQuerySchema>;
@@ -237,14 +274,18 @@ export const matchGridRowSchema = z.object({
 });
 export type MatchGridRow = z.infer<typeof matchGridRowSchema>;
 
-/** Response of GET /api/matches: newest kickoff first; nextCursor is null on the last page. */
+/**
+ * Response of GET /api/matches: newest kickoff first; nextCursor is null on the last page and
+ * prevCursor on the first one.
+ */
 export const matchGridPageSchema = z.object({
   /** The moment the page shows: only prices and results known before it. */
   asOf: z.iso.datetime(),
-  /** Samples below it are small (GLOSSARY, "Small sample"). */
-  smallSampleThreshold: z.number().int().positive(),
   rows: z.array(matchGridRowSchema),
+  /** As `cursor`, the next page. */
   nextCursor: z.string().nullable(),
+  /** As `before`, the previous page. */
+  prevCursor: z.string().nullable(),
 });
 export type MatchGridPage = z.infer<typeof matchGridPageSchema>;
 
@@ -269,11 +310,6 @@ export const outcomeSummarySchema = z.object({
   /** Odds − 1 per win, −1 per loss, 0 per void (GLOSSARY, "Profit"). */
   profit: profitSchema,
   /**
-   * Whether the profit's sample, `bets` (voids included), is below smallSampleThreshold
-   * (GLOSSARY, "Small sample"). A hit rate, should one be added, needs its own sample and flag.
-   */
-  smallSample: z.boolean(),
-  /**
    * The equity curve (GLOSSARY, "Equity curve"), oldest kickoff first: `profit[k]` is the total after the bet on
    * `matches[match[k]]`.
    */
@@ -290,8 +326,6 @@ export const outcomeSummarySchema = z.object({
 export const matchSummarySchema = z.object({
   /** The moment the summary is read as of: only prices and results known before it. */
   asOf: z.iso.datetime(),
-  /** Samples below it are small (GLOSSARY, "Small sample"). */
-  smallSampleThreshold: z.number().int().positive(),
   matchCount: z.number().int().nonnegative(),
   /** Every match summed, oldest kickoff first, then by ID; equity curve points refer to it. */
   matches: z.array(z.object({ id: z.uuid(), kickoffAt: z.iso.datetime() })),

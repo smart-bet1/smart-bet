@@ -1,14 +1,20 @@
-import { DATA_HEALTH_REFUSALS_LIMIT, type Feature } from "@smart-bet/contracts";
+import {
+  DATA_HEALTH_REFUSALS_LIMIT,
+  type Feature,
+  MATCH_GRID_PAGE_DEFAULT,
+  type MatchSummaryQuery,
+} from "@smart-bet/contracts";
 import type { MiddlewareHandler } from "hono";
 import type { Db } from "../../platform/db/index.ts";
 import { type Flags, requireFlag } from "../../platform/flags/index.ts";
 import type { JobDefinition } from "../../platform/jobs/index.ts";
 import type { Logger } from "../../platform/logger/index.ts";
 import type { Permission } from "../access/index.ts";
-import { readDataHealth } from "./application/data-health.ts";
+import { freshnessOf, readDataHealth } from "./application/data-health.ts";
 import { importCollectedOdds } from "./application/import-collected-odds.ts";
 import {
   countTwinMatches,
+  matchFiltersOf,
   searchMatches,
   summarizeMatches,
   type TwinCount,
@@ -18,7 +24,10 @@ import { createMatchRoutes } from "./http/routes.ts";
 import { createOddsCollectorReader } from "./infrastructure/odds-collector/reader.ts";
 import { createCollectedOddsStore } from "./infrastructure/odds-collector/store.ts";
 import { createPgBossDataJobs } from "./infrastructure/pg-boss-data-jobs.ts";
-import { createPrismaDataHealth } from "./infrastructure/prisma-data-health.ts";
+import {
+  createPrismaDataHealth,
+  newestSuccessfulImport,
+} from "./infrastructure/prisma-data-health.ts";
 import { createPrismaFixtureRecords } from "./infrastructure/prisma-fixture-records.ts";
 import { createPrismaMatchGrid } from "./infrastructure/prisma-match-grid.ts";
 
@@ -80,8 +89,6 @@ export type MatchGridDeps = {
   requirePermission: (permission: Permission) => MiddlewareHandler;
   /** From the entitlements module. */
   requireEntitlement: (feature: Feature) => MiddlewareHandler;
-  /** From configuration, returned with every page. */
-  smallSampleThreshold: number;
   /** Now: the default asOf of a search, and the latest asOf it accepts. */
   now?: () => Date;
 };
@@ -92,7 +99,6 @@ export function createMatchGrid({
   flags,
   requirePermission,
   requireEntitlement,
-  smallSampleThreshold,
   now = () => new Date(),
 }: MatchGridDeps) {
   const reader = async () => createPrismaMatchGrid(db, await flags.isOn("collectorReadContract"));
@@ -101,13 +107,17 @@ export function createMatchGrid({
     requirePermission,
     requireEntitlement,
     search: async (search) => searchMatches({ reader: await reader() }, search),
-    summarize: async (filters) =>
-      summarizeMatches({ reader: await reader(), smallSampleThreshold }, filters),
+    summarize: async (filters) => summarizeMatches({ reader: await reader() }, filters),
     now,
-    smallSampleThreshold,
   });
   return {
     routes,
+    /** Read a first page for another use case, using the same search as the grid route. */
+    searchFirstPage: async (query: MatchSummaryQuery, asOf: Date) =>
+      searchMatches(
+        { reader: await reader() },
+        { ...matchFiltersOf(query, asOf), limit: MATCH_GRID_PAGE_DEFAULT },
+      ),
     /**
      * How many settled matches are exact twins of the given odds as of `asOf`: the same read as
      * a twins search, counted. Rejects with a TypeError on an invalid value or market set, or
@@ -164,7 +174,15 @@ export function createDataHealth({
         now(),
       ),
   });
-  return { routes };
+  return {
+    routes,
+    readFreshness: async (at: Date) =>
+      freshnessOf(
+        await newestSuccessfulImport(db, await flags.isOn("collectorReadContract")),
+        at,
+        staleAfterSeconds,
+      ),
+  };
 }
 
 export type DataHealthApi = ReturnType<typeof createDataHealth>;

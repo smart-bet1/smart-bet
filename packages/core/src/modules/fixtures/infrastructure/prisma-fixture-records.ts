@@ -69,11 +69,7 @@ export function createPrismaFixtureRecords(db: Db, useCollector = false): Fixtur
       return chooseShownResults(present(rows)).map(({ sourcePriority: _, ...row }) => row);
     },
 
-    moveKickoff: async (fixtureId, kickoffAt) => {
-      if (useCollector)
-        throw new Error("Cannot change a fixture through the collector read contract");
-      await moveKickoff(db, fixtureId, kickoffAt);
-    },
+    moveKickoff: (fixtureId, kickoffAt) => moveKickoff(db, fixtureId, kickoffAt),
   };
 }
 

@@ -11,13 +11,7 @@ import {
 import { ACCESS_EXPIRED, GRID_COLUMNS, type GridColumn } from "@smart-bet/core";
 import { loadConfigOrExit } from "@smart-bet/core/platform/config";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import {
-  createAccessFixtures,
-  createTestApp,
-  NOW,
-  SMALL_SAMPLE_THRESHOLD,
-  WEB_ORIGIN,
-} from "./test-access.ts";
+import { createAccessFixtures, createTestApp, NOW, WEB_ORIGIN } from "./test-access.ts";
 
 const databaseUrl = loadConfigOrExit().databaseUrl;
 const testApp = createTestApp({ databaseUrl });
@@ -197,11 +191,10 @@ const settledInOrder = () => {
 };
 
 describe("GET /api/matches", () => {
-  it("lists settled matches newest first as of now, with asOf and the small-sample threshold", async () => {
+  it("lists settled matches newest first as of now, with asOf", async () => {
     const result = await page();
 
     expect(result.asOf).toBe(NOW.toISOString());
-    expect(result.smallSampleThreshold).toBe(SMALL_SAMPLE_THRESHOLD);
     expect(idsOf(result)).toEqual(settledInOrder());
     expect(result.nextCursor).toBeNull();
   });
@@ -309,6 +302,33 @@ describe("GET /api/matches", () => {
     expect(seen).toEqual(settledInOrder());
   });
 
+  it("goes back page by page to the same rows, in the same order, ties included", async () => {
+    const forward: MatchGridPage[] = [await page({ limit: "2" })];
+    expect(forward[0]?.prevCursor).toBeNull();
+    for (let next = forward[0]?.nextCursor; next; next = forward.at(-1)?.nextCursor)
+      forward.push(await page({ limit: "2", cursor: next }));
+    expect(forward.length).toBeGreaterThan(2);
+
+    let shown = forward.at(-1);
+    for (let index = forward.length - 2; index >= 0; index -= 1) {
+      const before = shown?.prevCursor;
+      expect(before).toEqual(expect.any(String));
+      shown = await page({ limit: "2", before: before ?? "" });
+      const expected = forward[index];
+      expect(idsOf(shown)).toEqual(expected ? idsOf(expected) : []);
+      expect(shown.asOf).toBe(expected?.asOf);
+      expect(shown.nextCursor).toBe(expected?.nextCursor);
+      expect(shown.prevCursor === null).toBe(index === 0);
+    }
+  });
+
+  it("answers 400 for cursor and before together", async () => {
+    const { nextCursor } = await page({ limit: "2" });
+    const res = await get({ cursor: nextCursor ?? "", before: nextCursor ?? "" });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ details: { before: [expect.any(String)] } });
+  });
+
   it("reads every page as of the first page's moment", async () => {
     // Its own championship: newest first are `settled`, `late` and `old`. As of `asOf`, `late`'s
     // result is not yet known; by the test clock's now, it is.
@@ -351,6 +371,9 @@ describe("GET /api/matches", () => {
     const paged = await get({ cursor });
     expect(paged.status).toBe(400);
     expect(await paged.json()).toMatchObject({ details: { cursor: [expect.any(String)] } });
+    const back = await get({ before: cursor });
+    expect(back.status).toBe(400);
+    expect(await back.json()).toMatchObject({ details: { before: [expect.any(String)] } });
 
     expect((await get({ asOf: NOW.toISOString() })).status).toBe(200);
   });
@@ -490,7 +513,7 @@ async function summary(query: Record<string, string> = {}): Promise<MatchSummary
 const inUnits = (result: MatchSummary) => ({
   matches: result.matches,
   outcomes: Object.fromEntries(
-    Object.entries(result.outcomes).map(([column, { smallSample, ...outcome }]) => [
+    Object.entries(result.outcomes).map(([column, outcome]) => [
       column,
       {
         ...outcome,
@@ -544,11 +567,10 @@ describe("GET /api/matches/summary", () => {
     });
   });
 
-  it("sums flat-stake profit per column over every match, with asOf and the threshold", async () => {
+  it("sums flat-stake profit per column over every match, with asOf", async () => {
     const result = await summary({ championshipId: summaryChampionship });
 
     expect(result.asOf).toBe(NOW.toISOString());
-    expect(result.smallSampleThreshold).toBe(SMALL_SAMPLE_THRESHOLD);
     expect(result.matchCount).toBe(4);
     const sameKickoff = [summaryIds.loss, summaryIds.noPrice].sort();
     expect(result.matches.map((m) => m.id)).toEqual([
@@ -564,10 +586,9 @@ describe("GET /api/matches/summary", () => {
       losses: 1,
       voids: 1,
       profit: "-0.15",
-      smallSample: 3 < SMALL_SAMPLE_THRESHOLD,
       equityCurve: { match: [0, 1, lossAt], profit: ["0.85", "0.85", "-0.15"] },
     });
-    expect(result.outcomes.away).toMatchObject({ bets: 0, profit: "0", smallSample: true });
+    expect(result.outcomes.away).toMatchObject({ bets: 0, profit: "0" });
   });
 
   it.each([

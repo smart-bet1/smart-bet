@@ -27,6 +27,17 @@ const outcomesOf = (rows: OutcomeRow[], pick: "total" | "today"): OutcomeCounts 
   rejected: Number(rows.find((row) => row.outcome === "rejected")?.[pick] ?? 0),
 });
 
+export async function newestSuccessfulImport(
+  db: Client,
+  useCollector = false,
+): Promise<Date | null> {
+  const { importLog } = canonicalRead(useCollector);
+  const [row] = await db.$queryRaw<{ at: Date | null }[]>`
+    SELECT max(imported_at) AS at FROM ${importLog} WHERE outcome = 'imported'`;
+  if (!row) throw new Error("Missing newest successful import aggregate");
+  return row.at;
+}
+
 export function createPrismaDataHealth(db: Client, useCollector = false): DataHealthStore {
   const tables = canonicalRead(useCollector);
   return {
@@ -51,7 +62,7 @@ export function createPrismaDataHealth(db: Client, useCollector = false): DataHe
       };
     },
     importLog: async ({ from, until }: Day, refusalsLimit: number) => {
-      const [outcomes, refusals, newest] = await Promise.all([
+      const [outcomes, refusals, newestImportAt] = await Promise.all([
         db.$queryRaw<OutcomeRow[]>`
           SELECT outcome, count(*) AS total,
                  count(*) FILTER (WHERE imported_at >= ${from} AND imported_at < ${until}) AS today
@@ -63,14 +74,13 @@ export function createPrismaDataHealth(db: Client, useCollector = false): DataHe
           WHERE outcome = 'rejected'
           ORDER BY imported_at DESC, capture_id DESC
           LIMIT ${refusalsLimit}`,
-        db.$queryRaw<{ at: Date | null }[]>`
-          SELECT max(imported_at) AS at FROM ${tables.importLog} WHERE outcome = 'imported'`,
+        newestSuccessfulImport(db, useCollector),
       ]);
       return {
         today: outcomesOf(outcomes, "today"),
         total: outcomesOf(outcomes, "total"),
         latestRefusals: refusals,
-        newestImportAt: newest[0]?.at ?? null,
+        newestImportAt,
       };
     },
   };

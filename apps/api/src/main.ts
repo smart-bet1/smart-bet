@@ -24,7 +24,6 @@ const entitlements = core.createEntitlements({
   db,
   flags,
   webOrigin: accessConfig.webOrigin,
-  adminOrigin: accessConfig.adminOrigin,
   requirePermission: access.requirePermission,
   listAccounts: access.listAccounts,
 });
@@ -32,7 +31,6 @@ const feedback = core.createFeedback({
   db,
   flags,
   webOrigin: accessConfig.webOrigin,
-  adminOrigin: accessConfig.adminOrigin,
   requirePermission: access.requirePermission,
 });
 const matchGrid = core.createMatchGrid({
@@ -40,7 +38,6 @@ const matchGrid = core.createMatchGrid({
   flags,
   requirePermission: access.requirePermission,
   requireEntitlement: entitlements.requireEntitlement,
-  smallSampleThreshold: config.smallSampleThreshold,
 });
 const dataHealth = core.createDataHealth({
   db,
@@ -49,6 +46,26 @@ const dataHealth = core.createDataHealth({
   // Every job a module exports with kind "data", so a new one shows without being listed here.
   dataJobs: dataJobsIn(core),
   staleAfterSeconds: config.dataStaleAfterSeconds,
+});
+const filterUsage = core.createFilterUsage({
+  db,
+  flags,
+  log,
+  webOrigin: accessConfig.webOrigin,
+  requirePermission: access.requirePermission,
+  requireEntitlement: entitlements.requireEntitlement,
+  search: matchGrid.searchFirstPage,
+});
+const betaOverview = core.createBetaOverview({
+  flags,
+  log,
+  requirePermission: access.requirePermission,
+  sources: {
+    ...access.betaCounts,
+    appliedFilters: filterUsage.count,
+    newFeedback: feedback.countNew,
+    freshness: dataHealth.readFreshness,
+  },
 });
 const savedFilters = core.createSavedFilters({
   db,
@@ -62,6 +79,7 @@ const probeDb = createProbeDb(config.databaseUrl);
 const isReady = createReadinessProbe(async () => probeDb.$queryRaw`SELECT 1`);
 const app = createApp({
   flags,
+  adminOrigin: accessConfig.adminOrigin,
   log,
   isReady,
   access,
@@ -69,6 +87,8 @@ const app = createApp({
   feedback,
   matchGrid,
   dataHealth,
+  betaOverview,
+  filterUsage,
   savedFilters,
 });
 

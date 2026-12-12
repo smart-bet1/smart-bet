@@ -8,6 +8,7 @@ import { HTTPException } from "hono/http-exception";
 import { describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.ts";
 import { errorHandler, loggablePath } from "./request-context.ts";
+import { ADMIN_ORIGIN } from "./test-access.ts";
 
 const noAccess = { routes: createOpenApiRoutes() };
 
@@ -15,6 +16,7 @@ function setup() {
   const api = captureLogs("api");
   const app = createApp({
     flags: createFlags(flagList, {}),
+    adminOrigin: ADMIN_ORIGIN,
     log: api.log,
     isReady: async () => true,
     access: noAccess,
@@ -22,6 +24,8 @@ function setup() {
     feedback: noAccess,
     matchGrid: noAccess,
     dataHealth: noAccess,
+    betaOverview: noAccess,
+    filterUsage: noAccess,
     savedFilters: noAccess,
   });
   return { app, records: api.records };

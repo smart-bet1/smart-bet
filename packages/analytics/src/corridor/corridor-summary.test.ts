@@ -9,7 +9,6 @@ const OUTCOMES = {
 } satisfies Record<string, Selection>;
 type Outcome = keyof typeof OUTCOMES;
 
-const THRESHOLD = 3;
 const AS_OF = new Date("2025-02-01T00:00:00.000Z");
 const JAN_1 = new Date("2025-01-01T18:00:00.000Z");
 const JAN_2 = new Date("2025-01-02T18:00:00.000Z");
@@ -37,7 +36,7 @@ const awayWin: CorridorMatch<Outcome> = {
 };
 
 const summarize = (matches: CorridorMatch<Outcome>[]) =>
-  summarizeCorridor({ asOf: AS_OF, outcomes: OUTCOMES, matches, smallSampleThreshold: THRESHOLD });
+  summarizeCorridor({ asOf: AS_OF, outcomes: OUTCOMES, matches });
 
 describe("summarizeCorridor", () => {
   const summary = summarize([draw, homeWin, awayWin]);
@@ -59,7 +58,6 @@ describe("summarizeCorridor", () => {
       losses: 2,
       voids: 0,
       profit: "-0.9",
-      smallSample: false,
       equityCurve: { match: [0, 1, 2], profit: ["-1", "0.1", "-0.9"] },
     });
   });
@@ -72,7 +70,6 @@ describe("summarizeCorridor", () => {
       losses: 0,
       voids: 1,
       profit: "0.8",
-      smallSample: true,
       equityCurve: { match: [1, 2], profit: ["0.8", "0.8"] },
     });
   });
@@ -85,7 +82,6 @@ describe("summarizeCorridor", () => {
       losses: 1,
       voids: 0,
       profit: "-0.05",
-      smallSample: true,
       equityCurve: { match: [0, 1], profit: ["-1", "-0.05"] },
     });
   });
@@ -99,7 +95,7 @@ describe("summarizeCorridor", () => {
     expect(summarize(wins).outcomes.home.profit).toBe("0.3");
   });
 
-  it("gives zero bets and a small sample for an empty corridor", () => {
+  it("gives zero bets for an empty corridor", () => {
     expect(summarize([])).toEqual({
       asOf: AS_OF,
       matches: [],
@@ -112,17 +108,10 @@ describe("summarizeCorridor", () => {
             losses: 0,
             voids: 0,
             profit: "0",
-            smallSample: true,
             equityCurve: { match: [], profit: [] },
           },
         ]),
       ),
     });
-  });
-
-  it("rejects a threshold that is not a positive integer", () => {
-    expect(() =>
-      summarizeCorridor({ asOf: AS_OF, outcomes: OUTCOMES, matches: [], smallSampleThreshold: 0 }),
-    ).toThrow(RangeError);
   });
 });

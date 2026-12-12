@@ -22,6 +22,7 @@ import {
   onRefusal,
   refusalResponse,
 } from "../../../platform/http/index.ts";
+import { nextCursor } from "../../../platform/pagination/index.ts";
 import {
   type AccountCursor,
   asMiddleware,
@@ -41,8 +42,6 @@ export type EntitlementRoutesDeps = {
   flagGate: MiddlewareHandler;
   /** Refuses cookie-authenticated writes from another origin than web's, or not as JSON. */
   sameOriginJson: MiddlewareHandler;
-  /** The same for /api/admin/*, which only the admin origin may write to. */
-  adminSameOriginJson: MiddlewareHandler;
   requirePermission: (permission: Permission) => MiddlewareHandler;
   entitlementsOf: (user: SessionUser) => Promise<EntitlementsResponse["features"]>;
   listUsers: (page: {
@@ -144,7 +143,6 @@ const userRow = (user: UserListing): UsersPage["users"][number] => ({
 export const createEntitlementRoutes = ({
   flagGate,
   sameOriginJson,
-  adminSameOriginJson,
   requirePermission,
   entitlementsOf,
   listUsers,
@@ -152,22 +150,24 @@ export const createEntitlementRoutes = ({
 }: EntitlementRoutesDeps) => {
   const app = createOpenApiRoutes();
   app.use("/api/me/*", asMiddleware(flagGate), asMiddleware(sameOriginJson));
-  // Admin writes come only from the admin origin (docs/adr/007-admin-app.md, "Sessions"). The
-  // access module applies the same to /api/admin/*; repeated on purpose, so this module's routes
-  // are guarded however the app is composed.
-  app.use("/api/admin/users/*", asMiddleware(flagGate), asMiddleware(adminSameOriginJson));
-  return app
+
+  const users = usersRoute(requirePermission);
+  const access = accessRoute(requirePermission);
+  const adminGates = createOpenApiRoutes();
+  for (const route of [users, access])
+    adminGates.use(route.getRoutingPath(), asMiddleware(flagGate));
+
+  const routes = app
     .openapi(entitlementsRoute(requirePermission), async (c) =>
       c.json({ features: await entitlementsOf(c.get("user")) }, 200),
     )
-    .openapi(usersRoute(requirePermission), async (c) => {
+    .openapi(users, async (c) => {
       const { cursor, limit = USERS_PAGE_DEFAULT } = c.req.valid("query");
       const { users, more } = await listUsers({ cursor, limit });
       const rows = users.map(userRow);
-      const last = rows.at(-1);
-      return c.json({ users: rows, nextCursor: more && last ? usersCursor(last) : null }, 200);
+      return c.json({ users: rows, nextCursor: nextCursor(rows, more, usersCursor) }, 200);
     })
-    .openapi(accessRoute(requirePermission), async (c) => {
+    .openapi(access, async (c) => {
       const body = c.req.valid("json");
       const change: AccessChange =
         "until" in body ? { kind: "until", until: body.until } : { kind: "end" };
@@ -186,4 +186,5 @@ export const createEntitlementRoutes = ({
         return refusalResponse(c, error, accessRefusal);
       }
     });
+  return { routes, adminGates };
 };

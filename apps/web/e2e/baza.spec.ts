@@ -1,7 +1,18 @@
 import { expect, type Locator, type Page, type Request, test } from "@playwright/test";
 import { displayProfit } from "@smart-bet/analytics";
-import { type MatchSummary, matchGridColumns, type SavedFilterPage } from "@smart-bet/contracts";
-import { apiQueryOf, bazaSearchFrom, summaryQueryOf } from "../src/features/baza/view.ts";
+import {
+  type MatchSummary,
+  matchGridColumns,
+  matchGridCursor,
+  type SavedFilterPage,
+} from "@smart-bet/contracts";
+import {
+  apiQueryOf,
+  bazaSearchFrom,
+  summaryQueryOf,
+  withoutTrailingZeros,
+} from "../src/features/baza/view.ts";
+import { formatDateTime } from "../src/i18n/format.ts";
 import { bazaSeed, E2E_API_PORT } from "./baza-data.ts";
 import { ru } from "./support.ts";
 
@@ -13,7 +24,6 @@ const { championship, teams, user } = bazaSeed;
 const API_URL = `http://127.0.0.1:${E2E_API_PORT}`;
 // Every seeded match of the championship; one kicks off at 22:30 UTC on 10 March 2025.
 const MATCH_COUNT = 9;
-const kickoffHeader = (timeZone: string) => ru.Baza.columns.kickoff.replace("{timeZone}", timeZone);
 
 /**
  * Signs in and waits for the API's answer, however long a cold `next dev` takes to compile the
@@ -144,13 +154,15 @@ async function apiRows(page: Page, timeZone: string): Promise<string[]> {
 // The browser's zone: the page learns it from the browser and shows kickoffs, and reads the date
 // filter's days, in it.
 const ZONE = "Europe/Moscow";
+const LATE_IN_ZONE = "11.03.2025, 01:30";
 test.use({ timezoneId: ZONE });
 
 test.beforeEach(async ({ page }) => {
   await signIn(page);
   await page.goto(`/baza?championshipId=${championship.id}`);
-  // The first render is in UTC; the page then refreshes itself in the zone its cookie names.
-  await expect(grid(page).getByRole("columnheader", { name: kickoffHeader(ZONE) })).toBeVisible();
+  // The first render is in UTC; the page then refreshes itself in the zone its cookie names:
+  // 22:30 UTC on 10 March is 01:30 on 11 March in Moscow.
+  await expect(grid(page).locator("tbody tr[data-row]", { hasText: LATE_IN_ZONE })).toHaveCount(1);
   await waitForGrid(page);
   await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(MATCH_COUNT);
 });
@@ -180,33 +192,221 @@ test("odds and team filters show the API's rows and survive a reload", async ({ 
   expect(await shownRows(page)).toEqual(expected);
 });
 
-test("an odds value the API refuses is shown under its column", async ({ page }) => {
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** The odds button of a row's column, whatever its price, and the price the API gave. */
+function oddsCell(row: Locator, column: (typeof matchGridColumns)[number]) {
+  const prefix = ru.Baza.filterByOdds
+    .replace("{column}", ru.Baza.columns[column])
+    .replace("{odds}", "");
+  const button = row.getByRole("button", { name: new RegExp(`^${escapeRegExp(prefix)}`) });
+  // The cell's title is the price as the API gave it.
+  const price = async () => (await button.locator("xpath=..").getAttribute("title")) ?? "";
+  return { button, price };
+}
+
+const oddsInUrl = (column: string, price: string) =>
+  new RegExp(`[?&]${column}=${escapeRegExp(price)}(?:&|$)`);
+
+test("a click on odds filters by them; Shift keeps the other odds filters", async ({ page }) => {
+  const rows = grid(page).locator("tbody tr[data-row]");
+  const field = (column: (typeof matchGridColumns)[number]) =>
+    grid(page).getByRole("textbox", { name: ru.Baza.columns[column], exact: true });
+  const showsApiRows = async () => {
+    await expect.poll(() => shownRows(page)).toEqual(await apiRows(page, ZONE));
+  };
+
+  // Alpha FC – Beta FC, whose home price is 2.1000.
+  const home = oddsCell(rows.filter({ hasText: "Alpha FC" }).filter({ hasText: "2:1" }), "home");
+  await expect(home.button).toHaveAccessibleName(
+    ru.Baza.filterByOdds.replace("{column}", ru.Baza.columns.home).replace("{odds}", "2.10"),
+  );
+  expect(await home.price()).toBe("2.1000");
+  // A click before hydration does nothing; it is repeated until the URL follows.
+  await expect(async () => {
+    await home.button.click();
+    await expect(page).toHaveURL(oddsInUrl("home", "2.1"), { timeout: 3_000 });
+  }).toPass({ intervals: [1_000, 2_000], timeout: 20_000 });
+  await expect(page).toHaveURL(new RegExp(`[?&]championshipId=${championship.id}(?:&|$)`));
+  await expect(field("home")).toHaveValue("2.1");
+  await expect(rows).toHaveCount(5);
+  await showsApiRows();
+  // The summary above the grid follows the same filters.
+  await expect.poll(() => shownSummary(page)).toEqual(await apiSummary(page));
+
+  // Shift+click adds the draw price of a shown row; the home filter stays.
+  const draw = oddsCell(rows.first(), "draw");
+  const drawPrice = withoutTrailingZeros(await draw.price());
+  await draw.button.click({ modifiers: ["Shift"] });
+  await expect(page).toHaveURL(oddsInUrl("draw", drawPrice));
+  await expect(page).toHaveURL(oddsInUrl("home", "2.1"));
+  await expect(field("home")).toHaveValue("2.1");
+  await expect(field("draw")).toHaveValue(drawPrice);
+  await showsApiRows();
+
+  // Shift+Enter from the keyboard does the same.
+  const away = oddsCell(rows.first(), "away");
+  const awayPrice = withoutTrailingZeros(await away.price());
+  await away.button.focus();
+  await page.keyboard.press("Shift+Enter");
+  await expect(page).toHaveURL(oddsInUrl("away", awayPrice));
+  await expect(field("home")).toHaveValue("2.1");
+  await expect(field("draw")).toHaveValue(drawPrice);
+  await expect(field("away")).toHaveValue(awayPrice);
+  await showsApiRows();
+
+  // A plain click keeps only its own odds; the championship stays.
+  const over = oddsCell(rows.first(), "over2_5");
+  const overPrice = withoutTrailingZeros(await over.price());
+  await over.button.click();
+  await expect(page).toHaveURL(
+    new RegExp(`/baza\\?championshipId=${championship.id}&over2_5=${escapeRegExp(overPrice)}$`),
+  );
+  await expect(field("home")).toHaveValue("");
+  await expect(field("draw")).toHaveValue("");
+  await expect(field("away")).toHaveValue("");
+  await expect(field("over2_5")).toHaveValue(overPrice);
+  await showsApiRows();
+});
+
+test("a cell without a price is not a button", async ({ page }) => {
+  await page.goto(`/baza?championshipId=${bazaSeed.pagingChampionship.id}`);
+  await waitForGrid(page);
+  const prefix = ru.Baza.filterByOdds.split("{column}")[0] ?? "";
+  await expect(grid(page).locator("tbody tr[data-row]").first()).toContainText(ru.Baza.noPrice);
+  await expect(
+    grid(page).getByRole("button", { name: new RegExp(`^${escapeRegExp(prefix)}`) }),
+  ).toHaveCount(0);
+});
+
+test("an odds value the API would refuse is not sent: the last search stays on the page", async ({
+  page,
+}) => {
+  const url = page.url();
+  const championshipLabel = page.getByText(
+    ru.Baza.filters.championship.replace("{name}", championship.name),
+  );
+  await expect(championshipLabel).toBeVisible();
+  await expect(summaryCards(page)).toHaveCount(1 + matchGridColumns.length);
   const field = grid(page).getByRole("textbox", { name: ru.Baza.columns.draw, exact: true });
-  await typeUntil(field, "1", () =>
+  await typeUntil(field, "abc", () =>
     expect(field).toHaveAttribute("aria-invalid", "true", { timeout: 3_000 }),
   );
+  const hint = grid(page).getByText(ru.Baza.errors.odds);
+  await expect(hint).toBeVisible();
+  // Readable: one or two lines, not a column of words as narrow as the field.
+  const lineHeight = await hint.evaluate((el) =>
+    Number.parseFloat(getComputedStyle(el).lineHeight),
+  );
+  expect((await hint.boundingBox())?.height).toBeLessThanOrEqual(2 * lineHeight + 1);
+
+  expect(page.url()).toBe(url);
+  await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(MATCH_COUNT);
+  await expect(championshipLabel).toBeVisible();
+  await expect(summaryCards(page)).toHaveCount(1 + matchGridColumns.length);
+  await expect(page.locator(".recharts-line-curve")).toHaveCount(1);
+
+  // A neighbour refused for the same reason: it is shown once, not one hint over the other.
+  const home = grid(page).getByRole("textbox", { name: ru.Baza.columns.home, exact: true });
+  await typeUntil(home, "abc", () =>
+    expect(home).toHaveAttribute("aria-invalid", "true", { timeout: 3_000 }),
+  );
+  await expect(grid(page).locator('[data-slot="data-grid-filter-error"]')).toHaveCount(1);
+
+  // Another field's odds are sent; the unsent ones stay typed, with their reason.
+  await typeUntil(home, "3,4", () =>
+    expect(page).toHaveURL(/[?&]home=3%2C4(?:&|$)/, { timeout: 3_000 }),
+  );
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await expect(field).toHaveValue("abc");
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+  await expect(home).not.toHaveAttribute("aria-invalid", "true");
+
+  await field.fill("");
+  await expect(field).not.toHaveAttribute("aria-invalid", "true");
+  await expect(hint).toHaveCount(0);
+});
+
+test("a search with no rows still names its championship", async ({ page }) => {
+  const field = grid(page).getByRole("textbox", { name: ru.Baza.columns.draw, exact: true });
+  await typeUntil(field, "999", () =>
+    expect(page).toHaveURL(/[?&]draw=999(?:&|$)/, { timeout: 3_000 }),
+  );
+  await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(0);
+  await expect(
+    page.getByText(ru.Baza.filters.championship.replace("{name}", championship.name)),
+  ).toBeVisible();
+});
+
+test("an odds value in a link that the API refuses is shown under its column", async ({ page }) => {
+  await page.goto(`/baza?championshipId=${championship.id}&draw=1`);
+  const field = grid(page).getByRole("textbox", { name: ru.Baza.columns.draw, exact: true });
+  await expect(field).toHaveAttribute("aria-invalid", "true");
   await expect(grid(page).getByText(ru.Baza.errors.odds)).toBeVisible();
   await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(0);
 
-  await field.fill("");
-  await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(MATCH_COUNT);
+  await typeUntil(field, "", () =>
+    expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(MATCH_COUNT, { timeout: 3_000 }),
+  );
   await expect(field).not.toHaveAttribute("aria-invalid", "true");
 });
 
-const summaryCards = (page: Page, label = ru.CorridorSummary.label) =>
-  page.getByRole("region", { name: label, exact: true }).locator('[data-slot="rate-card"]');
+/** The grid's scroll area: the table's parent. */
+const scrollArea = (page: Page) => grid(page).locator("xpath=..");
+const scrollLeft = (page: Page) => scrollArea(page).evaluate((area) => area.scrollLeft);
 
-/** Each summary card as "title|value|sample count|small", the matches card first. */
-async function shownSummary(page: Page, label?: string): Promise<string[]> {
-  return summaryCards(page, label).evaluateAll((cards) =>
+test("the header row stays in sight, over its columns, while the rows scroll", async ({ page }) => {
+  // Shorter than the grid, so its rows cannot all be in sight at once.
+  await page.setViewportSize({ width: 900, height: 220 });
+  const header = (name: string) => grid(page).getByRole("columnheader", { name, exact: true });
+  const last = grid(page).locator("tbody tr[data-row]").last();
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport();
+  await expect(header(ru.Baza.columns.championship)).toBeInViewport();
+
+  await scrollArea(page).evaluate((area) => {
+    area.scrollLeft = 300;
+  });
+  const away = header(ru.Baza.columns.away);
+  await expect(away).toBeInViewport();
+  const index = await away.evaluate((th) => (th as HTMLTableCellElement).cellIndex);
+  const cell = last.locator("td").nth(index);
+  const [headerBox, cellBox] = [await away.boundingBox(), await cell.boundingBox()];
+  expect(headerBox?.x).toBe(cellBox?.x);
+  expect(headerBox?.width).toBe(cellBox?.width);
+});
+
+test("another view opens scrolled to the grid's start; typing a filter keeps the scroll", async ({
+  page,
+}) => {
+  const lastColumn = matchGridColumns[matchGridColumns.length - 1] ?? "home";
+  const field = grid(page).getByRole("textbox", { name: ru.Baza.columns[lastColumn], exact: true });
+  await typeUntil(field, "1,2", () =>
+    expect(page).toHaveURL(new RegExp(`[?&]${lastColumn}=1%2C2(?:&|$)`), { timeout: 3_000 }),
+  );
+  // The new rows are in: typing has not scrolled the grid back.
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await expect.poll(() => scrollLeft(page)).toBeGreaterThan(0);
+
+  await page.getByRole("button", { name: ru.Baza.filters.clearChampionship }).click();
+  await expect(page).not.toHaveURL(/[?&]championshipId=/);
+  await expect.poll(() => scrollLeft(page)).toBe(0);
+});
+
+const summaryCards = (page: Page) =>
+  page
+    .getByRole("region", { name: ru.CorridorSummary.label, exact: true })
+    .locator('[data-slot="rate-card"]');
+
+/** Each summary card as "title|value|sample count", the matches card first. */
+async function shownSummary(page: Page): Promise<string[]> {
+  return summaryCards(page).evaluateAll((cards) =>
     cards.map((card) => {
       const text = (slot: string) =>
         card.querySelector(`[data-slot="${slot}"]`)?.textContent?.replace(/\s+/g, " ").trim();
-      const rate = card.querySelector('[data-slot="rate"]');
       const sample = text("rate-sample") ?? text("rate-value") ?? "";
       const value = text("rate-sample") === undefined ? "" : (text("rate-value") ?? "");
-      const small = rate?.getAttribute("data-small-sample") === "true";
-      return `${card.querySelector("p")?.textContent}|${value}|${sample.replace(/\D/g, "")}|${small}`;
+      return `${card.querySelector("p")?.textContent}|${value}|${sample.replace(/\D/g, "")}`;
     }),
   );
 }
@@ -219,13 +419,13 @@ async function apiSummary(page: Page): Promise<string[]> {
   const res = await page.request.get(`${API_URL}/api/matches/summary?${query}`);
   expect(res.status()).toBe(200);
   const body = (await res.json()) as MatchSummary;
-  const matches = `${ru.CorridorSummary.matches}||${body.matchCount}|${body.matchCount < body.smallSampleThreshold}`;
+  const matches = `${ru.CorridorSummary.matches}||${body.matchCount}`;
   return [
     matches,
     ...matchGridColumns.map((column) => {
-      const { bets, profit, smallSample } = body.outcomes[column];
+      const { bets, profit } = body.outcomes[column];
       const value = bets === 0 ? ru.Rate.noValue : `${displayProfit(profit)}${ru.Rate.unit.units}`;
-      return `${ru.Baza.columns[column]}|${value}|${bets}|${smallSample}`;
+      return `${ru.Baza.columns[column]}|${value}|${bets}`;
     }),
   ];
 }
@@ -234,10 +434,105 @@ const chartSelect = (page: Page) => page.getByLabel(ru.Baza.summary.chartOutcome
 const chartTitle = (column: (typeof matchGridColumns)[number]) =>
   ru.Baza.summary.chartTitle.replace("{outcome}", ru.Baza.columns[column]);
 
-test("the summary is the API's for the grid's filters, flags a small sample and survives a reload", async ({
+test("only a new effective filter sends an application, without waiting to show zero rows", async ({
+  page,
+}) => {
+  let allowFailure: () => void = () => {};
+  const stalled = new Promise<void>((resolve) => {
+    allowFailure = resolve;
+  });
+  const posts: Request[] = [];
+  await page.route("**/baza?*", async (route) => {
+    const request = route.request();
+    if (request.method() !== "POST") return route.continue();
+    posts.push(request);
+    if (!request.postData()?.includes("99998")) return route.continue();
+    await stalled;
+    await route.fulfill({ status: 503 });
+  });
+
+  const rows = grid(page).locator("tbody tr[data-row]");
+  try {
+    const cursor = matchGridCursor("2025-04-01T00:00:00.000Z", {
+      id: championship.id,
+      kickoffAt: "2025-03-31T00:00:00.000Z",
+    });
+    await page.goto(`/baza?championshipId=${championship.id}&cursor=${cursor}`);
+    await waitForGrid(page);
+    await page.getByRole("link", { name: ru.Baza.pages.first }).click();
+    await expect(page).toHaveURL(new RegExp(`/baza\\?championshipId=${championship.id}$`));
+    await page.goto(`/baza?championshipId=${championship.id}&home=2.1`);
+    await waitForGrid(page);
+    await page.reload();
+    await waitForGrid(page);
+    await expect(async () => {
+      await chartSelect(page).selectOption("home");
+      await chartSelect(page).selectOption("draw");
+      await expect(page).toHaveURL(/[?&]chart=draw(?:&|$)/, { timeout: 3_000 });
+    }).toPass({ intervals: [1_000, 2_000], timeout: 20_000 });
+    const home = grid(page).getByRole("textbox", { name: ru.Baza.columns.home, exact: true });
+    await typeUntil(home, "02,1000", () =>
+      expect(page).toHaveURL(/[?&]home=02%2C1000(?:&|$)/, { timeout: 3_000 }),
+    );
+    await expect(rows).toHaveCount(5);
+    expect(posts).toHaveLength(0);
+
+    await typeUntil(home, "99999", () =>
+      expect(page).toHaveURL(/[?&]home=99999(?:&|$)/, { timeout: 3_000 }),
+    );
+    await expect(rows).toHaveCount(0);
+    await expect.poll(() => posts.length).toBe(1);
+    const [accepted] = posts;
+    expect((await accepted?.response())?.status()).toBe(200);
+    expect(accepted?.postData()).toContain("99999");
+    const asOf = await page.locator("time[datetime]").getAttribute("datetime");
+    expect(asOf).not.toBeNull();
+    expect(accepted?.postData()).toContain(`"asOf":"${asOf}"`);
+    expect(accepted?.postData()).not.toContain('"chart"');
+
+    await typeUntil(home, "99998", () =>
+      expect(page).toHaveURL(/[?&]home=99998(?:&|$)/, { timeout: 3_000 }),
+    );
+    await expect(rows).toHaveCount(0);
+    await expect.poll(() => posts.length).toBe(2);
+  } finally {
+    allowFailure();
+    await page.unrouteAll({ behavior: "wait" });
+  }
+  await expect(rows).toHaveCount(0);
+});
+
+test("a valid filter edit does not send an application when the displayed read fails", async ({
+  page,
+}) => {
+  const posts: Request[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && new URL(request.url()).pathname === "/baza")
+      posts.push(request);
+  });
+  await page.goto(`/baza?championshipId=${championship.id}&asOf=2090-01-01T00%3A00%3A00Z`);
+  await expect(page.getByText(ru.Baza.errors.link)).toBeVisible();
+  const home = grid(page).getByRole("textbox", { name: ru.Baza.columns.home, exact: true });
+  await typeUntil(home, "2.1", () =>
+    expect(page).toHaveURL(/[?&]home=2\.1(?:&|$)/, { timeout: 3_000 }),
+  );
+  await expect(page.getByText(ru.Baza.errors.link)).toBeVisible();
+  await expect(page.locator('[aria-busy="true"]').filter({ has: grid(page) })).toHaveCount(0);
+  expect(posts).toHaveLength(0);
+});
+
+test("the summary is the API's for the grid's filters, under one data moment, and survives a reload", async ({
   page,
 }) => {
   await expect.poll(() => shownSummary(page)).toEqual(await apiSummary(page));
+  // The data moment is one "Данные на" line in the browser's zone, without naming it; no card or
+  // chart repeats it.
+  const moment = page.locator("time[datetime]");
+  await expect(moment).toHaveCount(1);
+  const asOf = (await moment.getAttribute("datetime")) ?? "";
+  const shown = formatDateTime(asOf, { locale: "ru", timeZone: ZONE });
+  await expect(moment).toHaveText(ru.Baza.asOf.replace("{dateTime}", shown));
+  await expect(page.getByText(ru.Baza.asOf.replace("{dateTime}", ""))).toHaveCount(1);
   await expect(page.getByRole("heading", { name: chartTitle("home") })).toBeVisible();
   await expect(page.locator(".recharts-line-curve")).toHaveCount(1);
   await expect(page.getByText(ru.HistoryNote.label)).toBeVisible();
@@ -247,9 +542,7 @@ test("the summary is the API's for the grid's filters, flags a small sample and 
     expect(page).toHaveURL(/[?&]home=2%2C1(?:&|$)/, { timeout: 3_000 }),
   );
   await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(5);
-  // Five matches at a threshold of five: no card is flagged.
   await expect.poll(() => shownSummary(page)).toEqual(await apiSummary(page));
-  await expect(summaryCards(page).locator('[data-small-sample="true"]')).toHaveCount(0);
 
   await expect(async () => {
     await chartSelect(page).selectOption("home");
@@ -262,12 +555,9 @@ test("the summary is the API's for the grid's filters, flags a small sample and 
   await grid(page).getByRole("button", { name: alpha.name, exact: true }).first().click();
   await expect(page).toHaveURL(new RegExp(`[?&]teamId=${alpha.id}(?:&|$)`));
   await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(3);
-  // Three matches: every card is a small sample, and so is the chart's outcome.
+  // Three matches: every card still shows its value with its sample.
   const small = await apiSummary(page);
   await expect.poll(() => shownSummary(page)).toEqual(small);
-  expect(small.every((card) => card.endsWith("|true"))).toBe(true);
-  const curve = page.getByTestId("equity-curve");
-  await expect(curve.getByRole("button", { name: ru.Rate.smallSample })).toBeVisible();
   await expect(page).toHaveURL(/[?&]chart=draw(?:&|$)/);
 
   await page.reload();
@@ -279,13 +569,14 @@ test("the summary is the API's for the grid's filters, flags a small sample and 
 });
 
 test("kickoffs and the date filter are in the browser's zone", async ({ page }) => {
-  // 22:30 UTC on 10 March is 01:30 on 11 March in Moscow.
-  const late = grid(page).locator("tbody tr[data-row]", { hasText: "11.03.2025, 01:30" });
+  const late = grid(page).locator("tbody tr[data-row]", { hasText: LATE_IN_ZONE });
   await expect(late).toHaveCount(1);
   await expect(late).toContainText("Gamma FC");
   await expect(late).toContainText("Delta FC");
 
-  const header = kickoffHeader(ZONE);
+  // Times are in the browser's zone, which the header does not name.
+  const header = ru.Baza.columns.kickoff;
+  await expect(grid(page).getByRole("columnheader", { name: header, exact: true })).toBeVisible();
   const from = grid(page).getByLabel(`${header}: ${ru.DataGrid.dateFrom}`, { exact: true });
   const to = grid(page).getByLabel(`${header}: ${ru.DataGrid.dateTo}`, { exact: true });
   await typeUntil(from, "2025-03-11", () =>
@@ -299,13 +590,12 @@ test("kickoffs and the date filter are in the browser's zone", async ({ page }) 
   expect(await apiRows(page, ZONE)).toEqual(expected);
 });
 
-test("without a known zone the page shows UTC and says so", async ({ page }) => {
+test("without a known zone the page shows times in UTC", async ({ page }) => {
   // As on a first visit, or without JS: no cookie names the browser's zone.
   await page.context().clearCookies({ name: "tz" });
   const res = await page.request.get(`/baza?championshipId=${championship.id}`);
   expect(res.status()).toBe(200);
   const html = await res.text();
-  expect(html).toContain(kickoffHeader("UTC"));
   expect(html).toContain("10.03.2025, 22:30");
 });
 
@@ -336,120 +626,101 @@ test("the page's filters are saved under a name, as the API keeps them", async (
   });
 });
 
-// Twins mode (GLOSSARY, "Exact twins", "Single-market twins"): the seed gives Alpha FC – Beta FC
-// (8 March) and Delta FC – Beta FC (1 March) the same 1X2 prices; four matches have a home price
-// of 2.100 to the thousandth.
-const modeLink = (page: Page, mode: "corridor" | "twins") =>
-  page.getByRole("navigation", { name: ru.Baza.mode.label }).getByRole("link", {
-    name: ru.Baza.mode[mode],
-    exact: true,
-  });
-const marketsSelect = (page: Page) => page.getByLabel(ru.Baza.mode.markets, { exact: true });
-const TWINS_SUMMARY = ru.Baza.summary.twinsLabel;
-
-test("switching modes keeps the filters, each summary is the API's, and the URL restores them", async ({
-  page,
-}) => {
-  const home = grid(page).getByRole("textbox", { name: ru.Baza.columns.home, exact: true });
-  await typeUntil(home, "2,1", () =>
-    expect(page).toHaveURL(/[?&]home=2%2C1(?:&|$)/, { timeout: 3_000 }),
-  );
-  const over = grid(page).getByRole("textbox", { name: ru.Baza.columns.over2_5, exact: true });
-  await typeUntil(over, "9", () =>
-    expect(page).toHaveURL(/[?&]over2_5=9(?:&|$)/, { timeout: 3_000 }),
-  );
-  await over.fill("");
-  await expect(page).not.toHaveURL(/over2_5=/);
-  await typeUntil(over, "2,9", () =>
-    expect(page).toHaveURL(/[?&]over2_5=2%2C9(?:&|$)/, { timeout: 3_000 }),
-  );
-  // The switch says which value it drops: twins compare 1X2 only.
-  await expect(page.getByText(ru.Baza.mode.willDrop.split("{columns}")[0] ?? "")).toContainText(
-    ru.Baza.columns.over2_5,
-  );
-  const corridor = await apiSummary(page);
-  await expect.poll(() => shownSummary(page)).toEqual(corridor);
-
-  await modeLink(page, "twins").click();
-  await expect(page).toHaveURL(/[?&]mode=twins(?:&|$)/);
-  await expect(page).not.toHaveURL(/over2_5=/);
-  await expect(page).toHaveURL(new RegExp(`[?&]championshipId=${championship.id}(?:&|$)`));
-  await expect(modeLink(page, "twins")).toHaveAttribute("aria-current", "page");
-  // 1X2 needs a draw and an away value: until then every match is listed and there is no summary.
-  await expect(
-    page.getByRole("status").filter({ hasText: ru.Baza.mode.missing.split("{columns}")[0] ?? "" }),
-  ).toContainText(`${ru.Baza.columns.draw}, ${ru.Baza.columns.away}`);
-  await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(MATCH_COUNT);
-  await expect(summaryCards(page, TWINS_SUMMARY)).toHaveCount(0);
-  await expect(
-    grid(page).getByRole("textbox", { name: ru.Baza.columns.over2_5, exact: true }),
-  ).toHaveCount(0);
-
-  await expect(async () => {
-    await marketsSelect(page).selectOption("home");
-    await expect(page).toHaveURL(/[?&]markets=home(?:&|$)/, { timeout: 3_000 });
-  }).toPass({ intervals: [1_000, 2_000], timeout: 20_000 });
-  await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(4);
-  const rows = await apiRows(page, ZONE);
-  await expect.poll(() => shownRows(page)).toEqual(rows);
-  const twins = await apiSummary(page);
-  await expect.poll(() => shownSummary(page, TWINS_SUMMARY)).toEqual(twins);
-  expect(twins).not.toEqual(corridor);
-  await expect(page.getByRole("button", { name: ru.Baza.save.submit })).toBeDisabled();
-  await expect(page.getByText(ru.Baza.save.twinsHint)).toBeVisible();
-
-  await page.reload();
+test("an old twins link opens the corridor view with the odds it carries", async ({ page }) => {
+  // The page had a twins mode once; its links name it, and its markets, still.
+  await page.goto(`/baza?championshipId=${championship.id}&mode=twins&markets=home&home=2.1`);
   await waitForGrid(page);
-  await expect(modeLink(page, "twins")).toHaveAttribute("aria-current", "page");
-  await expect(marketsSelect(page)).toHaveValue("home");
   await expect(
     grid(page).getByRole("textbox", { name: ru.Baza.columns.home, exact: true }),
-  ).toHaveValue("2,1");
-  expect(await shownRows(page)).toEqual(rows);
-  expect(await shownSummary(page, TWINS_SUMMARY)).toEqual(twins);
-
-  await modeLink(page, "corridor").click();
-  await expect(page).not.toHaveURL(/mode=|markets=/);
+  ).toHaveValue("2.1");
+  // The corridor around 2.1 holds five matches; twins to the thousandth would be four.
   await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(5);
+  // Championship, kickoff, teams and score, then the odds: no column of row actions.
+  await expect(grid(page).getByRole("columnheader")).toHaveCount(5 + matchGridColumns.length);
+  // No mode links: one page of results has no navigation in the page's main part.
+  await expect(page.getByRole("main").getByRole("navigation")).toHaveCount(0);
+  await expect.poll(() => shownRows(page)).toEqual(await apiRows(page, ZONE));
   await expect.poll(() => shownSummary(page)).toEqual(await apiSummary(page));
+  await expect(page.getByRole("button", { name: ru.Baza.save.submit })).toBeEnabled();
 });
 
-test("the twins row action finds a match's seeded twins", async ({ page }) => {
-  const model = grid(page).locator("tbody tr[data-row]", { hasText: "Alpha FC" }).filter({
-    hasText: "2:1",
-  });
-  await expect(model).toHaveCount(1);
-  // A click before React commits the hydration does nothing: click until the URL changes.
-  await expect(async () => {
-    await model
-      .getByRole("button", {
-        name: ru.Baza.twins.action.replace("{home}", "Alpha FC").replace("{away}", "Beta FC"),
-      })
-      .click();
-    await expect(page).toHaveURL(/[?&]mode=twins&home=2\.1&draw=2\.6&away=3\.9(?:&|$)/, {
-      timeout: 3_000,
-    });
-  }).toPass({ intervals: [1_000, 2_000], timeout: 20_000 });
-  const expected = ["Alpha FC – Beta FC 2:1", "Delta FC – Beta FC 1:0"];
-  await expect.poll(() => shownRows(page)).toEqual(expected);
-  expect(await apiRows(page, ZONE)).toEqual(expected);
-  await expect.poll(() => shownSummary(page, TWINS_SUMMARY)).toEqual(await apiSummary(page));
-  await expect(page.getByRole("heading", { name: chartTitle("home") })).toBeVisible();
-});
-
-test("the twins row action of a match without a price on the market says why and does nothing", async ({
+test("pages go forward, back and to the first one, each with its own rows, in the URL", async ({
   page,
 }) => {
-  const url = `/baza?championshipId=${championship.id}&mode=twins&markets=asianAway0`;
-  await page.goto(url);
+  const { pagingChampionship: paging } = bazaSeed;
+  const PAGE_SIZE = 50;
+  // The kickoffs of a page as the grid shows them: one match a day, newest first.
+  const kickoffsOf = (index: number) =>
+    Array.from({ length: Math.min(PAGE_SIZE, paging.matches - index * PAGE_SIZE) }, (_, at) =>
+      formatDateTime(
+        new Date(
+          Date.parse(paging.firstKickoff) - (index * PAGE_SIZE + at) * 86_400_000,
+        ).toISOString(),
+        { locale: "ru", timeZone: ZONE },
+      ),
+    );
+  const shownKickoffs = () =>
+    grid(page)
+      .locator("tbody tr[data-row]")
+      .evaluateAll((rows) => rows.map((row) => row.querySelectorAll("td")[1]?.textContent ?? ""));
+  const pages = page.getByRole("navigation", { name: ru.Baza.pages.label });
+  const link = (name: string) => pages.getByRole("link", { name, exact: true });
+  const firstRow = grid(page).locator("tbody tr[data-row]").first();
+  /**
+   * The page shows the rows of page `index` (from 0) and its links; after a page turn, the
+   * grid's top row is in sight.
+   */
+  const shows = async (index: number, { turned = true } = {}) => {
+    await expect.poll(shownKickoffs).toEqual(kickoffsOf(index));
+    if (turned) await expect(firstRow).toBeInViewport();
+    const last = (index + 1) * PAGE_SIZE >= paging.matches;
+    await expect(link(ru.Baza.pages.next)).toHaveCount(last ? 0 : 1);
+    await expect(link(ru.Baza.pages.previous)).toHaveCount(index === 0 ? 0 : 1);
+    await expect(link(ru.Baza.pages.first)).toHaveCount(index === 0 ? 0 : 1);
+  };
+  /** Turns the page from the pager below the grid, as a reader at the last row would. */
+  const turn = async (name: string) => {
+    await link(name).scrollIntoViewIfNeeded();
+    await expect(firstRow).not.toBeInViewport();
+    const from = page.url();
+    await link(name).click();
+    await expect(page).not.toHaveURL(from);
+  };
+
+  // Shorter than the last page's 20 rows, so every pager sits out of sight of its top row.
+  await page.setViewportSize({ width: 1280, height: 400 });
+  await page.goto(`/baza?championshipId=${paging.id}`);
   await waitForGrid(page);
-  const row = grid(page).locator("tbody tr[data-row]", { hasText: "04.03.2025" });
-  const action = row.getByRole("button", {
-    name: ru.Baza.twins.action.replace("{home}", "Alpha FC").replace("{away}", "Delta FC"),
-  });
-  await expect(action).toHaveAttribute("aria-disabled", "true");
-  await expect(action).toHaveAccessibleDescription(ru.Baza.twins.noPrice);
-  await action.click({ force: true });
-  await page.waitForTimeout(1_000);
-  expect(new URL(page.url()).search).toBe(new URL(url, "http://web").search);
+  await shows(0, { turned: false });
+  const asOf = await page.locator("time[datetime]").first().getAttribute("datetime");
+
+  await turn(ru.Baza.pages.next);
+  await shows(1);
+  await turn(ru.Baza.pages.next);
+  await shows(2);
+  const third = page.url();
+  await turn(ru.Baza.pages.previous);
+  await shows(1);
+  await expect(page).toHaveURL(/[?&]before=/);
+  // Every page of the search is read as of the first page's moment.
+  await expect(page.locator("time[datetime]").first()).toHaveAttribute("datetime", asOf ?? "");
+  const second = page.url();
+  await turn(ru.Baza.pages.first);
+  await shows(0);
+  await expect(page).toHaveURL(new RegExp(`/baza\\?championshipId=${paging.id}$`));
+
+  // The browser's Back returns to the page before, and a reload or shared link opens the same.
+  await page.goBack();
+  await expect(page).toHaveURL(second);
+  await shows(1);
+  await page.goBack();
+  await expect(page).toHaveURL(third);
+  await expect.poll(shownKickoffs).toEqual(kickoffsOf(2));
+  await page.goto(second);
+  await waitForGrid(page);
+  await shows(1, { turned: false });
+  // Going back to the first page by previous offers neither previous nor first.
+  await turn(ru.Baza.pages.previous);
+  await shows(0);
+  await expect(page).toHaveURL(/[?&]before=/);
 });

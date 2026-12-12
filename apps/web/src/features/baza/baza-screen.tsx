@@ -1,32 +1,35 @@
+import type { MatchGridPage } from "@smart-bet/contracts";
 import { FormMessage } from "@smart-bet/ui";
 import { buttonVariants } from "@smart-bet/ui/components/button";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { formatDateTimeWithZone } from "../../i18n/format.ts";
 import type { SearchResult } from "./api.ts";
 import { BazaGrid } from "./baza-grid.tsx";
-import { type BazaSearch, bazaHref, filtersOf, refusalsOf } from "./view.ts";
+import { type BazaSearch, bazaHref, pageLinksOf, refusalsOf } from "./view.ts";
 
 const pageLink = buttonVariants({ variant: "outline", size: "sm" });
 const NO_COLUMN_ERRORS = {};
 
-/** Pages by the API's cursor: back to the first page, or on to the next one. */
-function Pager({ search, nextCursor }: { search: BazaSearch; nextCursor: string | null }) {
+/**
+ * Pages by the API's cursors: back to the first page, to the previous one, or on to the next.
+ * Each is a new history entry, so the browser's Back returns to the page before; the grid then
+ * brings its top row into view (BazaGrid).
+ */
+function Pager({ search, page }: { search: BazaSearch; page: MatchGridPage | null }) {
   const t = useTranslations("Baza");
-  if (search.cursor === undefined && nextCursor === null) return null;
-  const filters = filtersOf(search);
+  const links = pageLinksOf(search, page);
+  const shown = (["first", "previous", "next"] as const).flatMap((key) => {
+    const to = links[key];
+    return to === null ? [] : [{ key, to }];
+  });
+  if (shown.length === 0) return null;
   return (
     <nav aria-label={t("pages.label")} className="flex gap-2">
-      {search.cursor !== undefined && (
-        <Link href={bazaHref(filters)} className={pageLink}>
-          {t("pages.first")}
+      {shown.map(({ key, to }) => (
+        <Link key={key} href={bazaHref(to)} scroll={false} className={pageLink}>
+          {t(`pages.${key}`)}
         </Link>
-      )}
-      {nextCursor !== null && (
-        <Link href={bazaHref({ ...filters, cursor: nextCursor })} className={pageLink}>
-          {t("pages.next")}
-        </Link>
-      )}
+      ))}
     </nav>
   );
 }
@@ -35,26 +38,19 @@ export function BazaScreen({
   result,
   search,
   timeZone,
+  trackFilterApplications,
 }: {
   result: SearchResult;
   search: BazaSearch;
   /** The user's IANA zone, in which times are shown. */
   timeZone: string;
+  trackFilterApplications: boolean;
 }) {
   const t = useTranslations("Baza");
   const refused = !result.ok && result.error === "invalid" ? refusalsOf(result.fields) : null;
   const page = result.ok ? result.page : null;
   return (
     <div className="flex flex-col gap-4">
-      {page && (
-        <p className="text-muted-foreground text-sm">
-          <time dateTime={page.asOf}>
-            {t("asOf", {
-              dateTime: formatDateTimeWithZone(page.asOf, { locale: "ru", timeZone }),
-            })}
-          </time>
-        </p>
-      )}
       {!result.ok && result.error !== "invalid" && (
         <FormMessage tone="error">{t(`errors.${result.error}`)}</FormMessage>
       )}
@@ -68,8 +64,10 @@ export function BazaScreen({
         search={search}
         timeZone={timeZone}
         columnErrors={refused?.columns ?? NO_COLUMN_ERRORS}
+        trackFilterApplications={trackFilterApplications}
+        pageAsOf={page?.asOf ?? null}
       />
-      <Pager search={search} nextCursor={page?.nextCursor ?? null} />
+      <Pager search={search} page={page} />
     </div>
   );
 }

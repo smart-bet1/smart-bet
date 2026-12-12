@@ -61,11 +61,9 @@ export default defineConfig({
         // Every test signs in, and web reports one local client for all of them.
         AUTH_RATE_LIMIT_SIGN_IN_MAX: "1000",
         FLAG_ACCOUNTS: "true",
+        FLAG_BETA_OVERVIEW: "true",
         FLAG_MATCH_GRID: "true",
         FLAG_SAVED_FILTERS: "true",
-        // Below the seeded championship's nine matches and above a team's three, so the База
-        // summary tests see both a sample that is small and one that is not.
-        SMALL_SAMPLE_THRESHOLD: "5",
       },
     },
     {

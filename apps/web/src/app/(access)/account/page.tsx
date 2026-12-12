@@ -1,15 +1,21 @@
-import { AuthCard } from "@smart-bet/ui";
 import { getTranslations } from "next-intl/server";
 import { AccountActions } from "../../../features/access/account-actions.tsx";
 import { requireActiveAccount } from "../../../features/access/session.ts";
+import { AppHeader } from "../../app-header.tsx";
 
 export default async function AccountPage() {
   const session = await requireActiveAccount();
   const t = await getTranslations("Access");
   return (
-    <AuthCard title={t("account.title")}>
-      <p className="mb-4 text-sm">{t("account.signedInAs", { email: session.user.email })}</p>
-      <AccountActions />
-    </AuthCard>
+    <>
+      <AppHeader current="account" />
+      <main className="flex flex-col gap-4 p-6">
+        <h1 className="font-semibold text-2xl">{t("account.title")}</h1>
+        <p className="text-sm">{t("account.signedInAs", { email: session.user.email })}</p>
+        <div className="w-full max-w-sm">
+          <AccountActions withSignOut={false} />
+        </div>
+      </main>
+    </>
   );
 }

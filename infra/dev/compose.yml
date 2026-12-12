@@ -17,6 +17,7 @@ x-worker-env: &worker-env
 
 x-api-env: &api-env
   <<: *worker-env
+  FLAG_BETA_OVERVIEW: ${FLAG_BETA_OVERVIEW:-false}
   # Development keeps the dev-only pages and allows the "log" mail transport, the default until
   # .env sets MAIL_TRANSPORT=smtp. Origins and the cookie secret are still set as in production.
   NODE_ENV: development

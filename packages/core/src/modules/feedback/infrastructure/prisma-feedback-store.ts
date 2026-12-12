@@ -88,3 +88,6 @@ export const createPrismaFeedbackStore = (db: Db): FeedbackStore => ({
       return true;
     }),
 });
+
+export const countNewFeedback = (db: Pick<Db, "feedback">) =>
+  db.feedback.count({ where: { status: "new" } });

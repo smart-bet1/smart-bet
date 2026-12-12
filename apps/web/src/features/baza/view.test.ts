@@ -2,32 +2,91 @@ import { type MatchGridRow, type MatchSummary, matchGridColumns } from "@smart-b
 import { describe, expect, it } from "vitest";
 import {
   apiQueryOf,
+  appliedFilterChange,
   bazaHref,
   bazaSearchFrom,
   chartOutcomeOf,
-  droppedBySwitchOf,
-  droppedFromLinkOf,
   equityPointsOf,
   gridFiltersOf,
-  missingTwinValuesOf,
-  modeOf,
+  isLaterPage,
+  nameOf,
   nextDay,
+  oddsToneOf,
+  opensNewView,
+  pageLinksOf,
   refusalsOf,
   savedFilterStateOf,
   summaryCardsOf,
   summaryQueryOf,
   summarySearchOf,
-  twinMarketsOf,
-  twinValueOf,
+  turnsPage,
+  unreadableOddsOf,
   withFilters,
   withGridFilters,
-  withMode,
-  withTwinMarkets,
-  withTwinsOf,
+  withNamesOf,
+  withOddsPicked,
+  withoutTrailingZeros,
+  withUnreadableOdds,
 } from "./view.ts";
 
 const TEAM = "0b9a7f3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
 const CHAMPIONSHIP = "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
+
+describe("appliedFilterChange", () => {
+  const change = (
+    before: Parameters<typeof appliedFilterChange>[0],
+    after: Parameters<typeof appliedFilterChange>[1],
+  ) => appliedFilterChange(before, after, "America/New_York");
+
+  it("sends only effective wire filters, including exact odds and the DST-aware date range", () => {
+    expect(
+      change(
+        {},
+        {
+          cursor: "not-a-filter",
+          chart: "draw",
+          asOf: "2025-03-01T00:00:00Z",
+          teamId: TEAM.toUpperCase(),
+          side: "either",
+          home: "00002,0001 ",
+          from: "2025-03-09",
+          to: "2025-03-09",
+        },
+      ),
+    ).toEqual({
+      teamId: TEAM,
+      home: "2.0001",
+      from: "2025-03-09T05:00:00.000Z",
+      to: "2025-03-10T04:00:00.000Z",
+    });
+  });
+
+  it("does not send equivalent non-default filters", () => {
+    expect(
+      change(
+        { home: "00002,1000", teamId: TEAM, side: "either", from: "2025-03-09", chart: "draw" },
+        { home: "2.1", teamId: TEAM.toUpperCase(), from: "2025-03-09T00:00:00-05:00", cursor: "c" },
+      ),
+    ).toBeNull();
+  });
+
+  it("does not send a clearing to default or values GET would refuse", () => {
+    expect(change({ home: "2.1" }, { chart: "draw" })).toBeNull();
+    expect(change({ championshipId: CHAMPIONSHIP }, { home: "1.0000" })).toBeNull();
+    expect(change({}, { side: "away", home: "2.1" })).toBeNull();
+    expect(change({}, { from: "2025-03-10", to: "2025-03-09" })).toBeNull();
+    expect(change({ home: "2.1" }, { home: "2.1", asOf: "2025-03-01T00:00:00Z" })).toBeNull();
+  });
+
+  it("compares to the immediately preceding dispatch, even when the same filter recurs", () => {
+    const a = { home: "2.0001" };
+    const b = { home: "2.0002" };
+    expect(change({}, a)).toEqual(a);
+    expect(change(a, b)).toEqual(b);
+    expect(change(b, a)).toEqual(a);
+    expect(change(a, a)).toBeNull();
+  });
+});
 
 describe("the URL and the API query", () => {
   it("reads single, non-empty values of known keys only", () => {
@@ -130,9 +189,110 @@ describe("the grid's filter row", () => {
     ).toEqual({ teamId: TEAM, side: "home", draw: "3,4", to: "2025-03-31" });
   });
 
+  it("does not send odds the API would refuse: the last value sent stays", () => {
+    const search = { home: "2,1", teamId: TEAM };
+    expect(withGridFilters(search, { home: "abc", draw: "1", away: "3,4" })).toEqual({
+      home: "2,1",
+      teamId: TEAM,
+      away: "3,4",
+    });
+  });
+
+  it("names the odds columns whose typed value the API would refuse", () => {
+    expect(
+      unreadableOddsOf({ home: "abc", draw: "1", away: " 2,1 ", over2_5: "", under2_5: "1.0001" }),
+    ).toEqual({ home: "odds", draw: "odds" });
+  });
+
+  it("follows the URL but keeps the odds typed that were not sent", () => {
+    expect(withUnreadableOdds({ home: "3,4" }, { home: "3,4", draw: "abc", away: "2" })).toEqual({
+      home: "3,4",
+      draw: "abc",
+    });
+  });
+
   it("round-trips through the URL", () => {
     const grid = { away: "1,85", kickoff: { from: "2025-03-01", to: "2025-03-31" } };
     expect(gridFiltersOf(withGridFilters({}, grid))).toEqual(grid);
+  });
+});
+
+describe("a click on an odds cell", () => {
+  const search = {
+    championshipId: CHAMPIONSHIP,
+    teamId: TEAM,
+    side: "home",
+    from: "2025-03-01",
+    to: "2025-03-31",
+    home: "2,1",
+    draw: "3.4",
+    chart: "draw",
+    cursor: "c",
+  };
+  const pick = (column: "home" | "away", price: string, keepOtherOdds: boolean) =>
+    withGridFilters(search, withOddsPicked(gridFiltersOf(search), column, price, keepOtherOdds));
+
+  it("puts the price in its column, clears the other odds and starts from the first page", () => {
+    expect(pick("away", "1.8500", false)).toEqual({
+      championshipId: CHAMPIONSHIP,
+      teamId: TEAM,
+      side: "home",
+      from: "2025-03-01",
+      to: "2025-03-31",
+      away: "1.85",
+      chart: "draw",
+    });
+  });
+
+  it("with Shift keeps the other odds", () => {
+    expect(pick("away", "1.8500", true)).toEqual({
+      championshipId: CHAMPIONSHIP,
+      teamId: TEAM,
+      side: "home",
+      from: "2025-03-01",
+      to: "2025-03-31",
+      home: "2,1",
+      draw: "3.4",
+      away: "1.85",
+      chart: "draw",
+    });
+  });
+
+  it("replaces the value already in its own column, with or without Shift", () => {
+    expect(pick("home", "2.1005", false)).toMatchObject({ home: "2.1005" });
+    expect(pick("home", "2.1005", true)).toMatchObject({ home: "2.1005", draw: "3.4" });
+    expect(pick("home", "2.1005", false)).not.toHaveProperty("draw");
+  });
+
+  it("keeps every significant digit of the price and drops its trailing zeros", () => {
+    expect(withOddsPicked({}, "home", "12.3456", false)).toEqual({ home: "12.3456" });
+    expect(bazaHref(pick("home", "2.1000", false))).toMatch(/[?&]home=2\.1(?:&|$)/);
+  });
+
+  it("leaves a price the API would refuse in the row, unsent, like typed odds", () => {
+    const row = withOddsPicked(gridFiltersOf(search), "away", "1.0000", true);
+    expect(unreadableOddsOf(row)).toEqual({ away: "odds" });
+    expect(withGridFilters(search, row)).not.toHaveProperty("away");
+  });
+
+  it("is an applied filter change, as typing the value would be", () => {
+    expect(appliedFilterChange(search, pick("away", "1.8500", false), "UTC")).toMatchObject({
+      away: "1.85",
+    });
+  });
+});
+
+describe("withoutTrailingZeros", () => {
+  it.each([
+    ["2.1000", "2.1"],
+    ["2.0000", "2"],
+    ["1.8500", "1.85"],
+    ["10.0500", "10.05"],
+    ["10.0000", "10"],
+    ["100", "100"],
+    ["2.1005", "2.1005"],
+  ])("%s → %s", (price, expected) => {
+    expect(withoutTrailingZeros(price)).toBe(expected);
   });
 });
 
@@ -164,12 +324,153 @@ describe("the championship and team filters", () => {
   });
 });
 
+describe("a new view", () => {
+  it("opens on another page, championship, team or side", () => {
+    expect(opensNewView({ home: "2" }, { home: "2", cursor: "c" })).toBe(true);
+    expect(opensNewView({ home: "2", cursor: "c" }, { home: "2", before: "b" })).toBe(true);
+    expect(opensNewView({ home: "2" }, { home: "2", championshipId: CHAMPIONSHIP })).toBe(true);
+    expect(opensNewView({ teamId: TEAM }, { teamId: TEAM, side: "home" })).toBe(true);
+    // A click while typing is still waiting sends both: the click opens another view.
+    expect(opensNewView({ home: "2" }, { home: "3", teamId: TEAM })).toBe(true);
+  });
+
+  it("does not open when the filter row is typed in, even when that leaves a later page", () => {
+    expect(opensNewView({ home: "2", cursor: "c" }, { home: "3" })).toBe(false);
+    expect(opensNewView({}, { from: "2025-03-01" })).toBe(false);
+    expect(opensNewView({ home: "2" }, { home: "2", chart: "draw" })).toBe(false);
+  });
+});
+
+describe("a page turn", () => {
+  it("changes only the page: next, previous or first, the chart kept", () => {
+    const search = { home: "2", chart: "draw" };
+    expect(turnsPage(search, { ...search, cursor: "c" })).toBe(true);
+    expect(turnsPage({ ...search, cursor: "c" }, { ...search, before: "b" })).toBe(true);
+    expect(turnsPage({ ...search, before: "b" }, search)).toBe(true);
+    expect(
+      turnsPage({ ...search, cursor: "c" }, { ...search, asOf: "2026-12-10T10:00:00.000Z" }),
+    ).toBe(true);
+  });
+
+  it("is not a change of filters, chart or nothing", () => {
+    expect(turnsPage({ home: "2", cursor: "c" }, { home: "3" })).toBe(false);
+    expect(turnsPage({ cursor: "c" }, { cursor: "c", chart: "draw" })).toBe(false);
+    expect(turnsPage({ cursor: "c" }, { cursor: "c" })).toBe(false);
+  });
+
+  it("leaves the first page only for a cursor or before", () => {
+    expect(isLaterPage({ home: "2", chart: "draw", asOf: "2026-12-10T10:00:00.000Z" })).toBe(false);
+    expect(isLaterPage({ cursor: "c" })).toBe(true);
+    expect(isLaterPage({ before: "b" })).toBe(true);
+  });
+});
+
+describe("the pager's links", () => {
+  const ASOF = "2026-12-10T10:00:00.000Z";
+  const ROW = { id: "r" } as MatchGridRow;
+  const page = (prevCursor: string | null, nextCursor: string | null, rows = [ROW]) => ({
+    asOf: ASOF,
+    rows,
+    prevCursor,
+    nextCursor,
+  });
+  const search = { home: "2", chart: "draw" };
+
+  it("offers only next on the first page, and nothing on the only one", () => {
+    expect(pageLinksOf(search, page(null, "n"))).toEqual({
+      first: null,
+      previous: null,
+      next: { ...search, cursor: "n" },
+    });
+    expect(pageLinksOf(search, page(null, null))).toEqual({
+      first: null,
+      previous: null,
+      next: null,
+    });
+  });
+
+  it("offers first, without the page, and previous on a later page", () => {
+    expect(pageLinksOf({ ...search, cursor: "c" }, page("p", null))).toEqual({
+      first: search,
+      previous: { ...search, before: "p" },
+      next: null,
+    });
+  });
+
+  it("offers neither first nor previous when going back reached the first page", () => {
+    expect(pageLinksOf({ ...search, before: "b" }, page(null, "n"))).toEqual({
+      first: null,
+      previous: null,
+      next: { ...search, cursor: "n" },
+    });
+  });
+
+  it("leads back to the first page from a later page that was refused or shows nothing", () => {
+    expect(pageLinksOf({ ...search, cursor: "c" }, null).first).toEqual(search);
+    expect(pageLinksOf({ ...search, cursor: "c" }, page(null, null, [])).first).toEqual(search);
+  });
+});
+
 describe("refused fields", () => {
   it("go under their grid column, or above the grid", () => {
     expect(refusalsOf(["home", "to", "teamId", "side", "cursor"])).toEqual({
       columns: { home: "odds", kickoff: "kickoff" },
       others: ["team", "link"],
     });
+  });
+});
+
+const OTHER_TEAM = "4d5e6f7a-8b9c-4d0e-8f1a-3b4c5d6e7f8a";
+
+function rowWith(
+  odds: Partial<MatchGridRow["odds"]>,
+  outcomes: Partial<MatchGridRow["outcomes"]>,
+): MatchGridRow {
+  return {
+    id: "5e6f7a8b-9c0d-4e1f-8a2b-4c5d6e7f8a9b",
+    kickoffAt: "2025-03-01T15:00:00.000Z",
+    championship: { id: CHAMPIONSHIP, name: "2. Bundesliga" },
+    home: { id: TEAM, name: "Energie Cottbus" },
+    away: { id: OTHER_TEAM, name: "Osnabruck" },
+    result: { homeGoals: 1, awayGoals: 1 },
+    odds: odds as MatchGridRow["odds"],
+    outcomes: outcomes as MatchGridRow["outcomes"],
+  };
+}
+
+describe("an odds cell", () => {
+  it("is green when its outcome won and it has a price", () => {
+    const row = rowWith({ asianHome0: "1.95" }, { asianHome0: "win" });
+    expect(oddsToneOf(row, "asianHome0")).toBe("win");
+  });
+
+  it("is never green without a price, even when its outcome won", () => {
+    const row = rowWith({ asianHome0: null }, { asianHome0: "win", asianAway0: "win" });
+    expect(oddsToneOf(row, "asianHome0")).toBeUndefined();
+    expect(oddsToneOf(row, "asianAway0")).toBeUndefined();
+  });
+
+  it("is not green when its outcome lost or was void", () => {
+    const row = rowWith({ home: "2.1", draw: "3.4" }, { home: "loss", draw: "void" });
+    expect(oddsToneOf(row, "home")).toBeUndefined();
+    expect(oddsToneOf(row, "draw")).toBeUndefined();
+  });
+});
+
+describe("the championship and team names", () => {
+  const row = rowWith({}, {});
+
+  it("are remembered from the rows shown, so a search without rows still names them", () => {
+    const known = withNamesOf(new Map(), [row]);
+    expect(nameOf(withNamesOf(known, []), "championship", CHAMPIONSHIP)).toBe("2. Bundesliga");
+    expect(nameOf(known, "team", OTHER_TEAM)).toBe("Osnabruck");
+    expect(nameOf(known, "team", CHAMPIONSHIP)).toBeNull();
+  });
+
+  it("keep the same map while the rows name nothing new", () => {
+    const known = withNamesOf(new Map(), [row]);
+    expect(withNamesOf(known, [row])).toBe(known);
+    expect(withNamesOf(known, [])).toBe(known);
   });
 });
 
@@ -182,14 +483,12 @@ const noBets = {
   losses: 0,
   voids: 0,
   profit: "0",
-  smallSample: true,
   equityCurve: { match: [], profit: [] },
 };
 
 function summaryWith(outcomes: Partial<MatchSummary["outcomes"]>): MatchSummary {
   return {
     asOf: "2026-12-10T10:00:00.000Z",
-    smallSampleThreshold: 30,
     matchCount: 2,
     matches: [
       { id: FIXTURE, kickoffAt: "2025-03-01T15:00:00.000Z" },
@@ -222,8 +521,8 @@ describe("the summary and its chart", () => {
   });
 
   it("asks for the summary with the grid's filters, without its page", () => {
-    const search = { home: "2,1", to: "2025-03-31", chart: "draw", cursor: "c" };
-    const { cursor: _page, ...grid } = apiQueryOf(search, "Europe/Moscow");
+    const search = { home: "2,1", to: "2025-03-31", chart: "draw", cursor: "c", before: "b" };
+    const { cursor: _next, before: _previous, ...grid } = apiQueryOf(search, "Europe/Moscow");
     expect(summaryQueryOf(search, "Europe/Moscow")).toEqual(grid);
     expect(grid).toEqual({ home: "2,1", to: "2025-03-31T21:00:00.000Z" });
   });
@@ -316,164 +615,19 @@ describe("savedFilterStateOf", () => {
   });
 });
 
-describe("the twins mode", () => {
-  const twins = { mode: "twins", home: "2.1", draw: "3,4", away: "3.2" };
-
-  it("keeps mode and markets through the URL, in a fixed order", () => {
-    const search = {
-      mode: "twins",
-      markets: "home",
-      home: "2.1",
-      championshipId: CHAMPIONSHIP,
-      cursor: "c",
-    };
-    const href = bazaHref(search);
-    expect(href).toBe(
-      `/baza?cursor=c&championshipId=${CHAMPIONSHIP}&mode=twins&markets=home&home=2.1`,
-    );
-    const back = bazaSearchFrom(Object.fromEntries(new URL(href, "http://web").searchParams));
-    expect(back).toEqual({
+describe("an old twins link", () => {
+  it("opens as a corridor with every odds value it carries", () => {
+    const params = {
       mode: "twins",
       markets: "home",
       championshipId: CHAMPIONSHIP,
-      cursor: "c",
       home: "2.1",
-    });
-    expect(bazaHref(back)).toBe(href);
-  });
-
-  it("reads anything but twins as a corridor, without markets", () => {
-    expect(bazaSearchFrom({ mode: "corridor", markets: "home", home: "2" })).toEqual({ home: "2" });
-    expect(bazaSearchFrom({ mode: "other", draw: "3" })).toEqual({ draw: "3" });
-    expect(modeOf({ mode: "twins" })).toBe("twins");
-    expect(modeOf({})).toBe("corridor");
-  });
-
-  it("drops odds outside the chosen markets from a twins link, as the API refuses them", () => {
-    expect(bazaSearchFrom({ ...twins, over2_5: "1.9" })).toEqual(twins);
-    expect(bazaSearchFrom({ ...twins, markets: "draw" })).toEqual({
-      mode: "twins",
-      markets: "draw",
-      draw: "3,4",
-    });
-  });
-
-  it("compares 1X2 unless the URL names markets, kept as written for the API to check", () => {
-    expect(twinMarketsOf({ mode: "twins" })).toEqual(["home", "draw", "away"]);
-    expect(twinMarketsOf({ mode: "twins", markets: "over2_5, bttsYes" })).toEqual([
-      "over2_5",
-      "bttsYes",
-    ]);
-    expect(twinMarketsOf({ mode: "twins", markets: "nope" })).toEqual(["nope"]);
-  });
-
-  it("sends a complete twins search with its mode and markets", () => {
-    expect(apiQueryOf({ ...twins, markets: "home,draw,away", chart: "draw" }, "UTC")).toEqual({
-      ...twins,
-      markets: "home,draw,away",
-    });
-    expect(summaryQueryOf({ ...twins, cursor: "c" }, "UTC")).toEqual(twins);
-  });
-
-  it("lists the matches by the other filters while a chosen market has no value", () => {
-    const search = { mode: "twins", home: "2.1", championshipId: CHAMPIONSHIP, cursor: "c" };
-    expect(missingTwinValuesOf(search)).toEqual(["draw", "away"]);
-    expect(apiQueryOf(search, "UTC")).toEqual({ championshipId: CHAMPIONSHIP, cursor: "c" });
-    expect(missingTwinValuesOf({ home: "2.1" })).toEqual([]);
-  });
-
-  it("keeps the other filters and the shared odds when switching, from the first page", () => {
-    const corridor = {
-      championshipId: CHAMPIONSHIP,
-      teamId: TEAM,
-      side: "home",
-      from: "2025-03-01",
-      to: "2025-03-31",
-      chart: "draw",
-      cursor: "c",
-      home: "2,1",
       over2_5: "1.9",
-      bttsYes: "1.7",
     };
-    expect(droppedBySwitchOf(corridor)).toEqual(["over2_5", "bttsYes"]);
-    const { cursor: _page, over2_5: _over, bttsYes: _btts, ...kept } = corridor;
-    const toTwins = withMode(corridor, "twins");
-    expect(toTwins).toEqual({ ...kept, mode: "twins" });
-    expect(withMode({ ...toTwins, markets: "home", cursor: "c" }, "corridor")).toEqual(kept);
-  });
-
-  it("changes the markets, dropping values outside them, 1X2 left out of the URL", () => {
-    expect(withTwinMarkets({ ...twins, cursor: "c" }, ["draw"])).toEqual({
-      mode: "twins",
-      markets: "draw",
-      draw: "3,4",
-    });
-    expect(withTwinMarkets({ mode: "twins", markets: "draw" }, ["home", "draw", "away"])).toEqual({
-      mode: "twins",
-    });
-  });
-
-  it("cuts a price to the thousandth, never rounding, without trailing zeros", () => {
-    expect(twinValueOf("2.1005")).toBe("2.1");
-    expect(twinValueOf("2.1009")).toBe("2.1");
-    expect(twinValueOf("1.7000")).toBe("1.7");
-    expect(twinValueOf("3.0000")).toBe("3");
-    expect(twinValueOf("12.3456")).toBe("12.345");
-  });
-
-  const row = {
-    id: "0b9a7f3e-1c2d-4e5f-8a9b-0c1d2e3f4a5c",
-    kickoffAt: "2025-03-08T18:00:00.000Z",
-    championship: { id: CHAMPIONSHIP, name: "League" },
-    home: { id: TEAM, name: "Alpha" },
-    away: { id: TEAM, name: "Beta" },
-    result: { homeGoals: 2, awayGoals: 1 },
-    odds: {
-      ...Object.fromEntries(matchGridColumns.map((c) => [c, "1.9000"])),
-      home: "2.1005",
-      over2_5: null,
-    },
-    outcomes: Object.fromEntries(matchGridColumns.map((c) => [c, "loss"])),
-  } as MatchGridRow;
-
-  it("fills a match's prices on the chosen markets for its twins, the other filters kept", () => {
-    const search = { championshipId: CHAMPIONSHIP, home: "1.5", bttsYes: "2", cursor: "c" };
-    expect(withTwinsOf(search, row)).toEqual({
-      championshipId: CHAMPIONSHIP,
-      mode: "twins",
-      home: "2.1",
-      draw: "1.9",
-      away: "1.9",
-    });
-    expect(withTwinsOf({ mode: "twins", markets: "draw" }, row)).toEqual({
-      mode: "twins",
-      markets: "draw",
-      draw: "1.9",
-    });
-  });
-
-  it("finds no twins of a match without a price on a chosen market", () => {
-    expect(withTwinsOf({ mode: "twins", markets: "over2_5" }, row)).toBeNull();
-  });
-
-  it("keeps mode and markets when the grid's filter row changes", () => {
-    expect(withGridFilters({ mode: "twins", markets: "home", home: "2" }, { home: "2.2" })).toEqual(
-      {
-        mode: "twins",
-        markets: "home",
-        home: "2.2",
-      },
-    );
-  });
-
-  it("names the odds a pasted twins link carried outside its markets", () => {
-    expect(droppedFromLinkOf({ ...twins, over2_5: "1.9", bttsNo: "2" })).toEqual([
-      "over2_5",
-      "bttsNo",
-    ]);
-    expect(droppedFromLinkOf({ mode: "twins", markets: "home", home: "2", draw: "3" })).toEqual([
-      "draw",
-    ]);
-    expect(droppedFromLinkOf({ home: "2", over2_5: "1.9" })).toEqual([]);
+    const corridor = { championshipId: CHAMPIONSHIP, home: "2.1", over2_5: "1.9" };
+    const search = bazaSearchFrom(params);
+    expect(search).toEqual(corridor);
+    expect(bazaHref(search)).toBe(`/baza?championshipId=${CHAMPIONSHIP}&home=2.1&over2_5=1.9`);
+    expect(apiQueryOf(search, "UTC")).toEqual(corridor);
   });
 });
