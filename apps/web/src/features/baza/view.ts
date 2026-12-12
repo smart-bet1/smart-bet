@@ -232,21 +232,38 @@ function oddsToSend(search: BazaSearch, grid: DataGridFilterValues): BazaSearch 
 const readableOdds = (value: string): boolean => isOddsFilterValue(value.trim().replace(",", "."));
 
 /**
- * The filter row after a click on an odds cell: the cell's price, without trailing zeros, in its
- * column's filter. A plain click clears the other odds filters; with Shift they stay. The date
- * filter stays either way. The row is then sent like typed odds.
+ * The filter row after a click on an odds cell. The cell's price, without trailing zeros, goes
+ * into its column's filter; a click on the price already there removes that filter instead. The
+ * other filters stay. The row is then sent like typed odds.
  */
 export function withOddsPicked(
   grid: DataGridFilterValues,
   column: MatchGridColumn,
   price: string,
-  keepOtherOdds: boolean,
 ): DataGridFilterValues {
   const next: Record<string, DataGridFilterValues[string]> = { ...grid };
-  if (!keepOtherOdds) for (const other of matchGridColumns) delete next[other];
-  next[column] = withoutTrailingZeros(price);
+  if (isOddsPicked(grid, column, price)) delete next[column];
+  else next[column] = withoutTrailingZeros(price);
   return next;
 }
+
+/** Whether a column's filter holds this price, compared as decimal strings: `2,1` = `2.1000`. */
+export function isOddsPicked(
+  grid: DataGridFilterValues,
+  column: MatchGridColumn,
+  price: string,
+): boolean {
+  const value = grid[column];
+  return typeof value === "string" && sameDecimal(value, price);
+}
+
+/** As strings, so no digit is lost to floating point; a comma is the decimal point, as typed. */
+const sameDecimal = (a: string, b: string): boolean => {
+  const canonical = (value: string) =>
+    withoutTrailingZeros(value.trim().replace(",", ".")).replace(/^0+(?=\d)/, "");
+  const left = canonical(a);
+  return /^\d+(?:\.\d+)?$/.test(left) && left === canonical(b);
+};
 
 /** `2.1000` → `2.1`, `2.0000` → `2`: as a string, so no digit is lost to floating point. */
 export function withoutTrailingZeros(price: string): string {
