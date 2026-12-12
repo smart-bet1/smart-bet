@@ -12,6 +12,7 @@ x-worker-env: &worker-env
   FLAG_ACCOUNTS: "true"
   # Off unless .env turns them on (env.example).
   FLAG_IMPORT_COLLECTED_ODDS: ${FLAG_IMPORT_COLLECTED_ODDS:-false}
+  FLAG_COLLECTOR_READ_CONTRACT: ${FLAG_COLLECTOR_READ_CONTRACT:-false}
   FLAG_MATCH_GRID: ${FLAG_MATCH_GRID:-false}
 
 x-api-env: &api-env

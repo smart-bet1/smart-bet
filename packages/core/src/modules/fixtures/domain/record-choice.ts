@@ -8,16 +8,23 @@
 /** Sources in the order that decides between records tied on availableAt (product owner). */
 export const SOURCE_ORDER = ["primatips", "odds_history"] as const;
 
-type RecordCandidate = { availableAt: Date; source: string; receivedAt: Date };
+type RecordCandidate = {
+  availableAt: Date;
+  source: string;
+  receivedAt: Date;
+  sourcePriority?: number | null;
+};
 
 /** One fixture's market, line and outcome: the prices that compete with each other. */
 type PriceKey = { fixtureId: string; market: string; line: string; outcome: string };
 
-function sourceRank(source: string): number {
-  const rank = (SOURCE_ORDER as readonly string[]).indexOf(source);
-  // An unranked source would make the choice depend on row order, so it fails loudly instead.
-  // Checked for every record, not only on ties, so bad data fails on its first read.
-  if (rank === -1) throw new Error(`Source "${source}" has no place in SOURCE_ORDER`);
+function sourceRank({ source, sourcePriority }: RecordCandidate): number {
+  const rank =
+    sourcePriority === undefined
+      ? (SOURCE_ORDER as readonly string[]).indexOf(source)
+      : sourcePriority;
+  if (rank === null || !Number.isSafeInteger(rank) || (sourcePriority === undefined && rank === -1))
+    throw new Error(`Source "${source}" has no place in SOURCE_ORDER`);
   return rank;
 }
 
@@ -25,7 +32,7 @@ function sourceRank(source: string): number {
 function compareRecords(a: RecordCandidate, b: RecordCandidate): number {
   return (
     b.availableAt.getTime() - a.availableAt.getTime() ||
-    sourceRank(a.source) - sourceRank(b.source) ||
+    sourceRank(a) - sourceRank(b) ||
     b.receivedAt.getTime() - a.receivedAt.getTime()
   );
 }
@@ -34,7 +41,7 @@ function compareRecords(a: RecordCandidate, b: RecordCandidate): number {
 export function chooseRecord<T extends RecordCandidate>(records: readonly T[]): T | undefined {
   let chosen: T | undefined;
   for (const record of records) {
-    sourceRank(record.source);
+    sourceRank(record);
     if (!chosen || compareRecords(record, chosen) < 0) chosen = record;
   }
   return chosen;

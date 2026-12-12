@@ -19,7 +19,10 @@ const log = createLogger({ service: "worker", level: logLevel });
 
 const db = createDb(databaseUrl);
 const flags = createFlags(flagList, config.flags);
-const fixtures = createFixtures({ db });
+const fixtures = createFixtures({
+  db,
+  useCollectorRead: await flags.isOn("collectorReadContract"),
+});
 
 const boss = createBoss(databaseUrl, log);
 try {

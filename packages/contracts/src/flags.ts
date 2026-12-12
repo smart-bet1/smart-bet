@@ -22,6 +22,11 @@ export const flags = {
     webVisible: false,
     removeWith: "https://linear.app/smart-bet/issue/SMA-134",
   },
+  /** Read canonical sports data from the collector's PostgreSQL contract (ADR-011). */
+  collectorReadContract: {
+    webVisible: false,
+    removeWith: "https://linear.app/smart-bet/issue/SMA-146",
+  },
   /** The historical match grid, GET /api/matches, over the imported data (ADR-011, "Delivery"). */
   matchGrid: { webVisible: true, removeWith: "https://linear.app/smart-bet/issue/SMA-134" },
   /** Saved filters of the match grid, /api/saved-filters, saving them in База and "Мои фильтры". */

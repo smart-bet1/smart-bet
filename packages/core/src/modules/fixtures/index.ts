@@ -65,14 +65,14 @@ export {
   scheduleCollectedOddsImport,
 } from "./jobs/import-collected-odds.ts";
 
-export type FixturesDeps = { db: Db };
+export type FixturesDeps = { db: Db; useCollectorRead?: boolean };
 
-export function createFixtures({ db }: FixturesDeps) {
+export function createFixtures({ db, useCollectorRead = false }: FixturesDeps) {
   const source = createOddsCollectorReader(db);
   const store = createCollectedOddsStore(db);
   return {
-    records: createPrismaFixtureRecords(db),
-    grid: createPrismaMatchGrid(db),
+    records: createPrismaFixtureRecords(db, useCollectorRead),
+    grid: createPrismaMatchGrid(db, useCollectorRead),
     /** The import from the ingestion service; the worker runs it as a job. */
     collectedOdds: {
       run: (log: Logger) => importCollectedOdds({ source, store, now: () => new Date(), log }),
@@ -101,26 +101,30 @@ export function createMatchGrid({
   requireEntitlement,
   now = () => new Date(),
 }: MatchGridDeps) {
-  const reader = createPrismaMatchGrid(db);
+  const reader = async () => createPrismaMatchGrid(db, await flags.isOn("collectorReadContract"));
   const routes = createMatchRoutes({
     flagGate: requireFlag(flags, "matchGrid"),
     requirePermission,
     requireEntitlement,
-    search: (search) => searchMatches({ reader }, search),
-    summarize: (filters) => summarizeMatches({ reader }, filters),
+    search: async (search) => searchMatches({ reader: await reader() }, search),
+    summarize: async (filters) => summarizeMatches({ reader: await reader() }, filters),
     now,
   });
   return {
     routes,
     /** Read a first page for another use case, using the same search as the grid route. */
-    searchFirstPage: (query: MatchSummaryQuery, asOf: Date) =>
-      searchMatches({ reader }, { ...matchFiltersOf(query, asOf), limit: MATCH_GRID_PAGE_DEFAULT }),
+    searchFirstPage: async (query: MatchSummaryQuery, asOf: Date) =>
+      searchMatches(
+        { reader: await reader() },
+        { ...matchFiltersOf(query, asOf), limit: MATCH_GRID_PAGE_DEFAULT },
+      ),
     /**
      * How many settled matches are exact twins of the given odds as of `asOf`: the same read as
      * a twins search, counted. Rejects with a TypeError on an invalid value or market set, or
      * an asOf later than now.
      */
-    countTwins: (count: TwinCount) => countTwinMatches({ reader, now }, count),
+    countTwins: async (count: TwinCount) =>
+      countTwinMatches({ reader: await reader(), now }, count),
   };
 }
 
@@ -151,7 +155,6 @@ export function createDataHealth({
   now = () => new Date(),
 }: DataHealthDeps) {
   const deps = {
-    store: createPrismaDataHealth(db),
     jobs: createPgBossDataJobs(
       db,
       dataJobs.map((job) => job.name),
@@ -162,12 +165,23 @@ export function createDataHealth({
   const routes = createDataHealthRoutes({
     flagGate: requireFlag(flags, "accounts"),
     requirePermission,
-    read: () => readDataHealth(deps, now()),
+    read: async () =>
+      readDataHealth(
+        {
+          ...deps,
+          store: createPrismaDataHealth(db, await flags.isOn("collectorReadContract")),
+        },
+        now(),
+      ),
   });
   return {
     routes,
     readFreshness: async (at: Date) =>
-      freshnessOf(await newestSuccessfulImport(db), at, staleAfterSeconds),
+      freshnessOf(
+        await newestSuccessfulImport(db, await flags.isOn("collectorReadContract")),
+        at,
+        staleAfterSeconds,
+      ),
   };
 }
 
