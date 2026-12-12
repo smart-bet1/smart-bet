@@ -10,6 +10,7 @@ import {
   equityPointsOf,
   gridFiltersOf,
   isLaterPage,
+  isOddsPicked,
   nameOf,
   nextDay,
   oddsToneOf,
@@ -242,23 +243,11 @@ describe("a click on an odds cell", () => {
     chart: "draw",
     cursor: "c",
   };
-  const pick = (column: "home" | "away", price: string, keepOtherOdds: boolean) =>
-    withGridFilters(search, withOddsPicked(gridFiltersOf(search), column, price, keepOtherOdds));
+  const pick = (column: "home" | "away", price: string) =>
+    withGridFilters(search, withOddsPicked(gridFiltersOf(search), column, price));
 
-  it("puts the price in its column, clears the other odds and starts from the first page", () => {
-    expect(pick("away", "1.8500", false)).toEqual({
-      championshipId: CHAMPIONSHIP,
-      teamId: TEAM,
-      side: "home",
-      from: "2025-03-01",
-      to: "2025-03-31",
-      away: "1.85",
-      chart: "draw",
-    });
-  });
-
-  it("with Shift keeps the other odds", () => {
-    expect(pick("away", "1.8500", true)).toEqual({
+  it("adds the price to its column, keeps every other filter and starts from the first page", () => {
+    expect(pick("away", "1.8500")).toEqual({
       championshipId: CHAMPIONSHIP,
       teamId: TEAM,
       side: "home",
@@ -271,27 +260,74 @@ describe("a click on an odds cell", () => {
     });
   });
 
-  it("replaces the value already in its own column, with or without Shift", () => {
-    expect(pick("home", "2.1005", false)).toMatchObject({ home: "2.1005" });
-    expect(pick("home", "2.1005", true)).toMatchObject({ home: "2.1005", draw: "3.4" });
-    expect(pick("home", "2.1005", false)).not.toHaveProperty("draw");
+  it("replaces a different value already in its own column", () => {
+    expect(pick("home", "2.1005")).toMatchObject({ home: "2.1005", draw: "3.4" });
+  });
+
+  it.each(["2.1", "2.10", "2.1000", "2,1", " 2.1 ", "02.10"])(
+    "removes its column's filter when it holds the same price, typed as %j",
+    (typed) => {
+      const row = withOddsPicked({ ...gridFiltersOf(search), home: typed }, "home", "2.1000");
+      expect(row).not.toHaveProperty("home");
+      expect(withGridFilters(search, row)).toEqual({
+        championshipId: CHAMPIONSHIP,
+        teamId: TEAM,
+        side: "home",
+        from: "2025-03-01",
+        to: "2025-03-31",
+        draw: "3.4",
+        chart: "draw",
+      });
+    },
+  );
+
+  it("adds again after a removal", () => {
+    const once = withOddsPicked({}, "home", "2.1000");
+    const twice = withOddsPicked(once, "home", "2.1000");
+    expect(once).toEqual({ home: "2.1" });
+    expect(twice).toEqual({});
+    expect(withOddsPicked(twice, "home", "2.1000")).toEqual({ home: "2.1" });
   });
 
   it("keeps every significant digit of the price and drops its trailing zeros", () => {
-    expect(withOddsPicked({}, "home", "12.3456", false)).toEqual({ home: "12.3456" });
-    expect(bazaHref(pick("home", "2.1000", false))).toMatch(/[?&]home=2\.1(?:&|$)/);
+    expect(withOddsPicked({}, "home", "12.3456")).toEqual({ home: "12.3456" });
+    expect(bazaHref(withGridFilters({}, withOddsPicked({}, "home", "2.1000")))).toMatch(
+      /[?&]home=2\.1(?:&|$)/,
+    );
   });
 
   it("leaves a price the API would refuse in the row, unsent, like typed odds", () => {
-    const row = withOddsPicked(gridFiltersOf(search), "away", "1.0000", true);
+    const row = withOddsPicked(gridFiltersOf(search), "away", "1.0000");
     expect(unreadableOddsOf(row)).toEqual({ away: "odds" });
     expect(withGridFilters(search, row)).not.toHaveProperty("away");
   });
 
   it("is an applied filter change, as typing the value would be", () => {
-    expect(appliedFilterChange(search, pick("away", "1.8500", false), "UTC", NOW)).toMatchObject({
+    expect(appliedFilterChange(search, pick("away", "1.8500"), "UTC", NOW)).toMatchObject({
       away: "1.85",
     });
+  });
+});
+
+describe("isOddsPicked", () => {
+  it.each([
+    ["2.1", "2.1000", true],
+    ["2.10", "2.1", true],
+    ["2,1000", "2.1", true],
+    ["10", "10.0000", true],
+    ["2.1", "2.1005", false],
+    ["2.1", "12.1", false],
+    ["21", "2.1", false],
+    ["", "2.1", false],
+    ["abc", "2.1", false],
+    ["2.", "2.0000", true],
+  ])("filter %j and price %j → %s", (typed, price, expected) => {
+    expect(isOddsPicked({ home: typed }, "home", price)).toBe(expected);
+  });
+
+  it("is false for a column without a filter or with a date range", () => {
+    expect(isOddsPicked({}, "home", "2.1")).toBe(false);
+    expect(isOddsPicked({ home: { from: "2.1", to: "" } }, "home", "2.1")).toBe(false);
   });
 });
 
