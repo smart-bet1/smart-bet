@@ -53,6 +53,16 @@ describe("chooseRecord", () => {
     expect(chooseRecord([portal])?.id).toBe("portal");
   });
 
+  it("uses the local archive as a fallback and prefers closing quotes on a tie", () => {
+    const portal = price("portal", { source: "asian_odds_portal" });
+    const closing = price("closing", { source: "football_charts" });
+    const observed = price("observed", { source: "vigarchive", receivedAt: at("23:00") });
+
+    expect(chooseRecord([observed, closing, portal])?.id).toBe("portal");
+    expect(chooseRecord([observed, closing])?.id).toBe("closing");
+    expect(chooseRecord([observed])?.id).toBe("observed");
+  });
+
   it("on a tie of availableAt and source, picks the latest receivedAt", () => {
     const chosen = chooseRecord([
       price("first", { receivedAt: at("20:00") }),

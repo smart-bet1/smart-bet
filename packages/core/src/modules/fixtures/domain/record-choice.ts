@@ -6,7 +6,13 @@
 // must run before a page is cut; a change here changes that ORDER BY too.
 
 /** Sources in the order that decides between records tied on availableAt (product owner). */
-export const SOURCE_ORDER = ["primatips", "odds_history", "asian_odds_portal"] as const;
+export const SOURCE_ORDER = [
+  "primatips",
+  "odds_history",
+  "asian_odds_portal",
+  "football_charts",
+  "vigarchive",
+] as const;
 
 type RecordCandidate = {
   availableAt: Date;
