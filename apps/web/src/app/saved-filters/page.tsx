@@ -1,4 +1,5 @@
 import { apiRequest } from "@smart-bet/web-platform/server";
+import type { Metadata } from "next";
 import { connection } from "next/server";
 import { getTranslations } from "next-intl/server";
 import { webConfig } from "../../config.ts";
@@ -10,6 +11,11 @@ import { requireWebFlag } from "../../flags.ts";
 import { requestTimeZone } from "../../lib/request-time-zone.ts";
 import { TimeZoneCookie } from "../../lib/time-zone-cookie.tsx";
 import { AppHeader } from "../app-header.tsx";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("SavedFilters");
+  return { title: t("title") };
+}
 
 // "Мои фильтры": the user's saved База filters, newest first, paged by the API's cursor in the
 // URL. Each is renamed or deleted in place, or opened in База.

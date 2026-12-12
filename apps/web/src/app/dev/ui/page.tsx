@@ -9,6 +9,7 @@ import {
   TableRow,
   ThemeToggle,
 } from "@smart-bet/ui";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
@@ -154,6 +155,11 @@ function ThemePanel({
       </Table>
     </section>
   );
+}
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("DevUiPage");
+  return { title: t("title") };
 }
 
 export default async function DevUiPage() {

@@ -1,9 +1,15 @@
 import { AuthCard, FormMessage } from "@smart-bet/ui";
+import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { InviteForm } from "../../../features/access/invite-form.tsx";
 import { tokenFrom } from "../token.ts";
 
 type Props = { searchParams: Promise<{ token?: string | string[] }> };
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("Access");
+  return { title: t("invite.title") };
+}
 
 export default async function InvitePage({ searchParams }: Props) {
   const t = await getTranslations("Access");

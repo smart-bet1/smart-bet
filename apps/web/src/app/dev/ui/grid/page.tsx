@@ -1,4 +1,5 @@
 import { DensityToggle, ThemeToggle } from "@smart-bet/ui";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
@@ -12,6 +13,11 @@ import { GridDemo, type GridDemoMode } from "./grid-demo.tsx";
 
 function demoMode(perf: string | string[] | undefined): GridDemoMode {
   return perf === "plain" || perf === "virtual" ? perf : "all";
+}
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("DevUiGridPage");
+  return { title: t("title") };
 }
 
 export default async function DevUiGridPage({
