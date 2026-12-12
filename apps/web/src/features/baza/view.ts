@@ -13,6 +13,7 @@ import {
   type SavedFilterState,
 } from "@smart-bet/contracts";
 import type { DataGridCellTone, DataGridFilterValues } from "@smart-bet/ui";
+import { formatOdds } from "../../i18n/format.ts";
 import { calendarDate, startOfDay } from "../../lib/time-zone.ts";
 import { type PeriodDays, periodDays, periodToday } from "./period.ts";
 
@@ -323,9 +324,9 @@ function oddsToSend(search: BazaSearch, grid: DataGridFilterValues): BazaSearch 
 const readableOdds = (value: string): boolean => isOddsFilterValue(value.trim().replace(",", "."));
 
 /**
- * The filter row after a click on an odds cell. The cell's price, without trailing zeros, goes
- * into its column's filter; a click on the price already there removes that filter instead. The
- * other filters stay. The row is then sent like typed odds.
+ * The filter row after a click on an odds cell. The price as the cell shows it (`2.10`, `1.454`)
+ * goes into its column's filter; a click on the price already there, as a number, removes that
+ * filter instead. The other filters stay. The row is then sent like typed odds.
  */
 export function withOddsPicked(
   grid: DataGridFilterValues,
@@ -334,7 +335,7 @@ export function withOddsPicked(
 ): DataGridFilterValues {
   const next: Record<string, DataGridFilterValues[string]> = { ...grid };
   if (isOddsPicked(grid, column, price)) delete next[column];
-  else next[column] = withoutTrailingZeros(price);
+  else next[column] = formatOdds(price);
   return next;
 }
 

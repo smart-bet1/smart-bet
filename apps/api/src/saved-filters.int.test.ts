@@ -73,8 +73,8 @@ beforeAll(async () => {
   });
   await fixture("2025-04-01T18:00:00.000Z", "2.1000", [2, 0]);
   await fixture("2025-04-02T18:00:00.000Z", "2.1005", [0, 1]);
-  await fixture("2025-04-03T18:00:00.000Z", "2.0990", [1, 1]);
-  // Outside the odds window.
+  await fixture("2025-04-03T18:00:00.000Z", "2.1999", [1, 1]);
+  // Outside the odds window of 2,1: 2.1 up to 2.2, excluded.
   await fixture("2025-04-04T18:00:00.000Z", "2.5000", [3, 0]);
   // Its result arrives only after the asOf the replay reads at.
   await fixture("2025-04-05T18:00:00.000Z", "2.1000", [0, 0]);
