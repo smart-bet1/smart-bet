@@ -126,7 +126,7 @@ async function shownRows(page: Page): Promise<string[]> {
     .evaluateAll((rows) =>
       rows.map((row) => {
         const cells = Array.from(row.querySelectorAll("td"), (cell) => cell.textContent ?? "");
-        return `${cells[2]} – ${cells[3]} ${cells[4]}`;
+        return `${cells[2]} ${cells[3]}`;
       }),
     );
 }
@@ -190,6 +190,26 @@ test("odds and team filters show the API's rows and survive a reload", async ({ 
   ).toHaveValue("2,1");
   await expect(page.getByText(ru.Baza.filters.team.replace("{name}", alpha.name))).toBeVisible();
   expect(await shownRows(page)).toEqual(expected);
+});
+
+test("the match column shows both teams, each its own team filter", async ({ page }) => {
+  const [alpha, , gamma] = teams;
+  const header = grid(page).getByRole("columnheader", { name: ru.Baza.columns.match, exact: true });
+  const column = await header.evaluate((th) => (th as HTMLTableCellElement).cellIndex);
+  const cell = grid(page)
+    .locator("tbody tr[data-row]")
+    .locator(`td:nth-child(${column + 1})`, { hasText: `${gamma.name} – ${alpha.name}` });
+  await expect(cell).toHaveCount(1);
+  const away = cell.getByRole("button", { name: alpha.name, exact: true });
+  await expect(away).toHaveAttribute("title", ru.Baza.filterByTeam.replace("{name}", alpha.name));
+
+  // The away team is a filter by that team alone, as its own column's cell was.
+  await away.click();
+  await expect(page).toHaveURL(new RegExp(`[?&]teamId=${alpha.id}(?:&|$)`));
+  await expect(page.getByText(ru.Baza.filters.team.replace("{name}", alpha.name))).toBeVisible();
+
+  await cell.getByRole("button", { name: gamma.name, exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`[?&]teamId=${gamma.id}(?:&|$)`));
 });
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -639,8 +659,8 @@ test("an old twins link opens the corridor view with the odds it carries", async
   ).toHaveValue("2.1");
   // The corridor around 2.1 holds five matches; twins to the thousandth would be four.
   await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(5);
-  // Championship, kickoff, teams and score, then the odds: no column of row actions.
-  await expect(grid(page).getByRole("columnheader")).toHaveCount(5 + matchGridColumns.length);
+  // Championship, kickoff, match and score, then the odds: no column of row actions.
+  await expect(grid(page).getByRole("columnheader")).toHaveCount(4 + matchGridColumns.length);
   // No mode links: one page of results has no navigation in the page's main part.
   await expect(page.getByRole("main").getByRole("navigation")).toHaveCount(0);
   await expect.poll(() => shownRows(page)).toEqual(await apiRows(page, ZONE));
