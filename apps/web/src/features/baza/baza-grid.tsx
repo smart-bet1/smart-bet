@@ -21,6 +21,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import { useDataGridLabels } from "../../components/use-data-grid-labels.ts";
 import { formatDateTime, formatOdds } from "../../i18n/format.ts";
 import { recordBazaFilterApplied } from "./actions.ts";
+import { DatesPicker } from "./dates-picker.tsx";
 import { FilterButton } from "./filter-button.tsx";
 import { MatchTeams, matchName } from "./match-teams.tsx";
 import { createPendingSend } from "./pending-send.ts";
@@ -42,7 +43,6 @@ import {
   withGridFilters,
   withNamesOf,
   withOddsPicked,
-  withPeriodDaysMoved,
   withUnreadableOdds,
 } from "./view.ts";
 
@@ -84,7 +84,6 @@ function useColumns(
         header: t("columns.kickoff"),
         value: (row) => row.kickoffAt,
         render: (row) => formatDateTime(row.kickoffAt, { locale: "ru", timeZone }),
-        filter: { type: "dateRange" },
         width: 232,
       },
       {
@@ -258,7 +257,7 @@ export function BazaGrid({
 }: {
   rows: readonly MatchGridRow[];
   search: BazaSearch;
-  /** The days the search's period covers, shown in the date filter; null without a period. */
+  /** The days the search's period covers, shown in the date picker; null without a period. */
   period: PeriodDays | null;
   /** The user's IANA zone: kickoffs are shown in it and the date filter's days are its days. */
   timeZone: string;
@@ -282,30 +281,19 @@ export function BazaGrid({
   );
 
   // The filter row is edited here and sent after a pause in typing; until then the URL lags.
-  // The period's days as strings: the page sends a new object on each render.
-  const periodFrom = period?.from;
-  const periodTo = period?.to;
-  const shownPeriod = useMemo(
-    () =>
-      periodFrom === undefined || periodTo === undefined
-        ? null
-        : { from: periodFrom, to: periodTo },
-    [periodFrom, periodTo],
-  );
-  const fromUrl = useMemo(() => gridFiltersOf(search, shownPeriod), [search, shownPeriod]);
+  const fromUrl = useMemo(() => gridFiltersOf(search), [search]);
   const [filters, setFilters] = useState<DataGridFilterValues>(fromUrl);
   // Filter row columns whose odds were not sent, as of the last send.
   const [unreadable, setUnreadable] = useState(NO_ERRORS);
   // What a delayed send or a filter click reads: the latest search and filter row, never a
   // render's copy.
-  const latest = useRef({ search, filters, period: shownPeriod });
+  const latest = useRef({ search, filters });
   const committedSearch = useRef(search);
   const application = useRef<{ href: string; before: BazaSearch } | null>(null);
   useEffect(() => {
     latest.current.search = search;
-    latest.current.period = shownPeriod;
     committedSearch.current = search;
-  }, [search, shownPeriod]);
+  }, [search]);
   // Back, forward or another link changed the URL: the filter row follows, and typing still
   // waiting is dropped. The grid's own earlier send keeps the typing that followed it.
   const href = bazaHref(search);
@@ -335,25 +323,13 @@ export function BazaGrid({
     setFilters(next);
     setUnreadable(own ? unreadableOddsOf(next) : NO_ERRORS);
   }, [href]);
-  // The period's days moved with the URL unchanged (the zone became known, or midnight passed):
-  // a row still showing the old days follows, or the next send would turn them into a range.
-  const rowPeriod = useRef(shownPeriod);
-  useEffect(() => {
-    const before = rowPeriod.current;
-    rowPeriod.current = shownPeriod;
-    const row = latest.current.filters;
-    const next = withPeriodDaysMoved(row, before, shownPeriod);
-    if (next === row) return;
-    latest.current.filters = next;
-    setFilters(next);
-  }, [shownPeriod]);
   useEffect(() => () => queue.dispose(), [queue]);
 
-  /** Sends the filter row now, with the other filters changed as asked. */
-  const send = useCallback<Filter>(
-    (change) => {
-      const { search: current, filters: row, period: days } = latest.current;
-      const next = withFilters(withGridFilters(current, row, days), change);
+  /** Sends the filter row now, with the search changed as asked. */
+  const sendWith = useCallback(
+    (change: (search: BazaSearch) => BazaSearch) => {
+      const { search: current, filters: row } = latest.current;
+      const next = change(withGridFilters(current, row));
       // Odds the API would refuse are said under their field, by the grid, not sent.
       setUnreadable(unreadableOddsOf(row));
       // Nothing changed, e.g. only unreadable odds were typed: the page stays as it is.
@@ -366,6 +342,11 @@ export function BazaGrid({
       go(next);
     },
     [go, trackFilterApplications],
+  );
+  /** Sends the filter row now, with the other filters changed as asked. */
+  const send = useCallback<Filter>(
+    (change) => sendWith((search) => withFilters(search, change)),
+    [sendWith],
   );
   /** A click on an odds cell: the filter row changes as if typed, and is sent at once. */
   const pickOdds = useCallback<PickOdds>(
@@ -389,23 +370,32 @@ export function BazaGrid({
     [send, queue],
   );
 
-  const filterErrors = useMemo(
-    () =>
-      Object.fromEntries(
-        Object.entries({ ...unreadable, ...columnErrors }).map(([column, key]) => [
-          column,
-          t(`errors.${key}`),
-        ]),
-      ),
-    [unreadable, columnErrors, t],
-  );
+  const datesRefused = columnErrors[KICKOFF_COLUMN];
+  const filterErrors = useMemo(() => {
+    // The dates' refusal is said under the date picker, not in the grid.
+    const { [KICKOFF_COLUMN]: _dates, ...oddsRefused } = columnErrors;
+    return Object.fromEntries(
+      Object.entries({ ...unreadable, ...oddsRefused }).map(([column, key]) => [
+        column,
+        t(`errors.${key}`),
+      ]),
+    );
+  }, [unreadable, columnErrors, t]);
   const names = useKnownNames(rows);
   const { views, turns } = useViewCount(search, href);
   const gridTop = useTopInViewOnTurn(turns);
 
   return (
     <div className="flex flex-col gap-3" aria-busy={pending || undefined}>
-      <OtherFilters names={names} search={search} filter={send} />
+      <div className="flex flex-wrap items-start gap-x-6 gap-y-2">
+        <DatesPicker
+          search={search}
+          period={period}
+          error={datesRefused === undefined ? undefined : t(`errors.${datesRefused}`)}
+          change={sendWith}
+        />
+        <OtherFilters names={names} search={search} filter={send} />
+      </div>
       {/* The grid lays itself out as a column; the wrapper only marks where it starts. */}
       <div ref={gridTop} className="flex flex-col">
         <DataGrid

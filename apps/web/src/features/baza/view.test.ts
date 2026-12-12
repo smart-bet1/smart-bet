@@ -6,6 +6,7 @@ import {
   bazaHref,
   bazaSearchFrom,
   chartOutcomeOf,
+  datesChoiceOf,
   equityPointsOf,
   gridFiltersOf,
   isLaterPage,
@@ -23,13 +24,14 @@ import {
   summarySearchOf,
   turnsPage,
   unreadableOddsOf,
+  withDates,
   withFilters,
   withGridFilters,
   withNamesOf,
   withOddsPicked,
+  withoutDates,
   withoutTrailingZeros,
   withPeriod,
-  withPeriodDaysMoved,
   withUnreadableOdds,
 } from "./view.ts";
 
@@ -180,18 +182,24 @@ describe("the URL and the API query", () => {
 });
 
 describe("the grid's filter row", () => {
-  it("shows the odds and the kickoff range of the search", () => {
+  it("shows the odds of the search, not its dates", () => {
     expect(gridFiltersOf({ home: "2,1", from: "2025-03-01", teamId: TEAM })).toEqual({
       home: "2,1",
-      kickoff: { from: "2025-03-01", to: "" },
     });
   });
 
-  it("replaces the row's filters, keeps the others and starts from the first page", () => {
-    const search = { home: "2", draw: "3", teamId: TEAM, side: "home", cursor: "c" };
-    expect(
-      withGridFilters(search, { draw: "3,4", kickoff: { from: "", to: "2025-03-31" } }),
-    ).toEqual({ teamId: TEAM, side: "home", draw: "3,4", to: "2025-03-31" });
+  it("replaces the row's filters, keeps the others and the dates, from the first page", () => {
+    const search = { home: "2", draw: "3", teamId: TEAM, side: "home", to: "2025-03-31" };
+    expect(withGridFilters({ ...search, cursor: "c" }, { draw: "3,4" })).toEqual({
+      teamId: TEAM,
+      side: "home",
+      draw: "3,4",
+      to: "2025-03-31",
+    });
+    expect(withGridFilters({ period: "7d", home: "2" }, { home: "2.2" })).toEqual({
+      period: "7d",
+      home: "2.2",
+    });
   });
 
   it("does not send odds the API would refuse: the last value sent stays", () => {
@@ -217,7 +225,7 @@ describe("the grid's filter row", () => {
   });
 
   it("round-trips through the URL", () => {
-    const grid = { away: "1,85", kickoff: { from: "2025-03-01", to: "2025-03-31" } };
+    const grid = { away: "1,85", home: "2" };
     expect(gridFiltersOf(withGridFilters({}, grid))).toEqual(grid);
   });
 });
@@ -685,48 +693,13 @@ describe("a rolling period", () => {
     expect(bazaHref(search)).toBe("/baza?cursor=x&period=3m");
   });
 
-  it("replaces the range when set, and is replaced by a range the user types", () => {
+  it("replaces the range when set, and is replaced by a range the user picks", () => {
     const search = { from: "2025-03-01", to: "2025-03-08", home: "2.1", cursor: "x" };
     expect(withPeriod(search, "30d")).toEqual({ home: "2.1", period: "30d" });
-
-    const days = periodDaysOf({ period: "30d" }, "UTC", now);
-    const withDays = gridFiltersOf({ period: "30d", home: "2.1" }, days);
-    expect(withDays).toEqual({ home: "2.1", kickoff: { from: "2026-11-13", to: "2026-12-12" } });
-    // Other filters typed: the period stays.
-    expect(
-      withGridFilters({ period: "30d", home: "2.1" }, { ...withDays, home: "2.2" }, days),
-    ).toEqual({
-      period: "30d",
-      home: "2.2",
+    expect(withDates({ period: "30d", home: "2.1" }, { from: "2026-12-01", to: "" })).toEqual({
+      home: "2.1",
+      from: "2026-12-01",
     });
-    // Its days edited: the typed range replaces it.
-    expect(
-      withGridFilters(
-        { period: "30d" },
-        { kickoff: { from: "2026-12-01", to: "2026-12-12" } },
-        days,
-      ),
-    ).toEqual({ from: "2026-12-01", to: "2026-12-12" });
-    // Its days cleared: no date filter at all.
-    expect(withGridFilters({ period: "30d" }, { kickoff: { from: "", to: "" } }, days)).toEqual({});
-  });
-
-  it("moves the filter row's days when they move with the URL unchanged, unless edited", () => {
-    const utc = { from: "2026-12-06", to: "2026-12-12" };
-    const moscow = { from: "2026-12-07", to: "2026-12-13" };
-    const row = { home: "2.1", kickoff: { ...utc } };
-    const moved = withPeriodDaysMoved(row, utc, moscow);
-    expect(moved).toEqual({ home: "2.1", kickoff: moscow });
-    // The next edit keeps the period.
-    expect(withGridFilters({ period: "7d" }, { ...moved, home: "2.2" }, moscow)).toEqual({
-      period: "7d",
-      home: "2.2",
-    });
-    const edited = { kickoff: { from: "2026-12-01", to: "2026-12-12" } };
-    expect(withPeriodDaysMoved(edited, utc, moscow)).toBe(edited);
-    expect(withPeriodDaysMoved(row, utc, utc)).toBe(row);
-    expect(withPeriodDaysMoved(row, null, moscow)).toBe(row);
-    expect(withPeriodDaysMoved(row, utc, null)).toBe(row);
   });
 
   it("is saved as itself, so the filter covers the days up to the day it is opened", () => {
@@ -744,5 +717,38 @@ describe("a rolling period", () => {
     expect(
       appliedFilterChange({ period: "7d" }, { period: "7d", chart: "draw" }, "UTC", now),
     ).toBeNull();
+  });
+});
+
+describe("the date filter", () => {
+  it("sets a range with open ends, from the first page", () => {
+    const search = { home: "2.1", cursor: "x", period: "7d" };
+    expect(withDates(search, { from: "2025-03-01", to: "2025-03-31" })).toEqual({
+      home: "2.1",
+      from: "2025-03-01",
+      to: "2025-03-31",
+    });
+    expect(withDates(search, { from: "", to: "2025-03-31" })).toEqual({
+      home: "2.1",
+      to: "2025-03-31",
+    });
+  });
+
+  it("is removed with its period or range, keeping the other filters", () => {
+    expect(withoutDates({ period: "ytd", home: "2.1", before: "y" })).toEqual({ home: "2.1" });
+    expect(withoutDates({ from: "2025-03-01", to: "2025-03-02", teamId: TEAM })).toEqual({
+      teamId: TEAM,
+    });
+  });
+
+  it("names the choice the button shows", () => {
+    expect(datesChoiceOf({})).toEqual({ kind: "all" });
+    expect(datesChoiceOf({ period: "30d" })).toEqual({ kind: "period", period: "30d" });
+    expect(datesChoiceOf({ period: "1y" })).toEqual({ kind: "all" });
+    expect(datesChoiceOf({ to: "2025-03-31" })).toEqual({
+      kind: "range",
+      from: "",
+      to: "2025-03-31",
+    });
   });
 });
