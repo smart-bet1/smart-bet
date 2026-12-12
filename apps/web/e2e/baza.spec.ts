@@ -985,19 +985,29 @@ test("pages go forward, back and to the first one, each with its own rows, in th
 
   await turn(ru.Baza.pages.next);
   await shows(1);
-  const from = grid(page).getByLabel(`${ru.Baza.columns.kickoff}: ${ru.DataGrid.dateFrom}`, {
-    exact: true,
-  });
-  await typeUntil(from, "2024-12-31", () =>
-    expect(page).toHaveURL(/[?&]from=2024-12-31(?:&|$)/, { timeout: 3_000 }),
-  );
+  /**
+   * Sets only the start date through the date picker. The picker opens at the chosen start's
+   * month, or at today's month without one; it steps in `direction` until the day is shown,
+   * neighbouring months' days included.
+   */
+  const pickFrom = async (day: string, direction: "previous" | "next") => {
+    const dialog = await openDates(page);
+    await dialog
+      .getByRole("button", { name: new RegExp(`^${escapeRegExp(ru.Baza.dates.from)}: `) })
+      .click();
+    const target = pickerDay(dialog, day);
+    for (let step = 0; step < 120 && !(await target.isVisible()); step += 1)
+      await dialog.locator(`button.rdp-button_${direction}`).click();
+    await target.click();
+    await dialog.getByRole("button", { name: ru.Baza.dates.apply }).click();
+    await expect(page).toHaveURL(new RegExp(`[?&]from=${day}(?:&|$)`));
+  };
+  await pickFrom("2024-12-31", "previous");
   await expect(position(1, 1)).toBeVisible();
   await expect(pages).toHaveCount(0);
   expect(new URL(page.url()).searchParams.has("cursor")).toBe(false);
 
-  await typeUntil(from, "2025-01-01", () =>
-    expect(page).toHaveURL(/[?&]from=2025-01-01(?:&|$)/, { timeout: 3_000 }),
-  );
+  await pickFrom("2025-01-01", "next");
   await expect(grid(page).getByText(ru.DataGrid.empty, { exact: true })).toBeVisible();
   await expect(page.getByText(/^Страница \d+ из \d+$/)).toHaveCount(0);
   await expect(pages).toHaveCount(0);
