@@ -78,6 +78,15 @@ describe("SavedFiltersScreen", () => {
     expect(html).toContain('href="/saved-filters?cursor=next"');
   });
 
+  it("names a saved period and opens База on it, to be resolved on the day it opens", () => {
+    const html = render({
+      ok: true,
+      page: { filters: [filter({ period: "30d", home: "2,1" })], nextCursor: null },
+    });
+    expect(text(html)).toContain("|Начало: последние 30 дней|");
+    expect(html).toContain('href="/baza?period=30d&amp;home=2%2C1"');
+  });
+
   it("points to База when there are no filters yet", () => {
     const html = render({ ok: true, page: { filters: [], nextCursor: null } });
     expect(html).toContain(messages.SavedFilters.empty);

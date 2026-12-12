@@ -1,4 +1,9 @@
-import { type MatchGridColumn, matchGridColumns, type TeamSide } from "@smart-bet/contracts";
+import {
+  type DatePeriod,
+  type MatchGridColumn,
+  matchGridColumns,
+  type TeamSide,
+} from "@smart-bet/contracts";
 import { kickoffBoundOf, type StoredFilters } from "../../lib/baza-link.ts";
 import { SAVED_FILTERS_PATH } from "../../lib/paths.ts";
 
@@ -13,7 +18,8 @@ export type Condition =
   | { kind: "odds"; column: MatchGridColumn; value: string }
   | { kind: "championship" }
   | { kind: "team"; side: TeamSide }
-  | { kind: "kickoff"; from: KickoffBound | null; to: KickoffBound | null };
+  | { kind: "kickoff"; from: KickoffBound | null; to: KickoffBound | null }
+  | { kind: "period"; period: DatePeriod };
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -28,7 +34,8 @@ const isSide = (value: string | undefined): value is TeamSide =>
 /**
  * A saved filter's conditions: odds by grid column, then the championship, the team with its
  * side and the kickoff range, its days in the user's zone and `to` the last day included, as
- * База's date filter shows them. Empty for a filter of every match.
+ * База's date filter shows them, or the rolling period in its place, by name: its days depend on
+ * the day it is opened. Empty for a filter of every match.
  */
 export function conditionsOf(filters: StoredFilters, timeZone: string): Condition[] {
   const conditions: Condition[] = [];
@@ -48,6 +55,8 @@ export function conditionsOf(filters: StoredFilters, timeZone: string): Conditio
       from: filters.from === undefined ? null : boundOf(filters.from, "from", timeZone),
       to: filters.to === undefined ? null : boundOf(filters.to, "to", timeZone),
     });
+  else if (filters.period !== undefined)
+    conditions.push({ kind: "period", period: filters.period });
   return conditions;
 }
 

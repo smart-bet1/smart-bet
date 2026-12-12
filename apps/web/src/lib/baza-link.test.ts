@@ -47,4 +47,10 @@ describe("the База link of saved filters", () => {
         "&from=2025-03-01&to=2025-03-31&home=2%2C1&draw=3.4",
     );
   });
+
+  it("carries a rolling period as its name, for База to resolve on the day it opens", () => {
+    expect(bazaLinkOf({ period: "30d", home: "2.1" }, "Europe/Moscow")).toBe(
+      "/baza?period=30d&home=2.1",
+    );
+  });
 });

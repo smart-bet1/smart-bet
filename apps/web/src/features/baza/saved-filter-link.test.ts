@@ -1,7 +1,13 @@
 import { isOddsFilterValue, savedFilterStateSchema } from "@smart-bet/contracts";
 import { describe, expect, it } from "vitest";
 import { BAZA_LINK_KEYS, bazaLinkOf } from "../../lib/baza-link.ts";
-import { apiQueryOf, type BazaSearch, bazaSearchFrom, savedFilterStateOf } from "./view.ts";
+import {
+  apiQueryOf,
+  type BazaSearch,
+  bazaSearchFrom,
+  savedFilterStateOf,
+  withPeriod,
+} from "./view.ts";
 
 // A saved filter opened from "Мои фильтры" (lib/baza-link.ts) must ask the API for the very
 // matches it was saved with: the link is read back here as База's page reads its URL. The search
@@ -37,11 +43,14 @@ const VALUES: Record<string, string> = {
   to: "2025-03-10",
 };
 
-/** A valid value for each filter key: odds for a grid column, "?" for a key unknown here. */
+/**
+ * A valid value for each filter key: odds for a grid column. The kickoff range, not the period
+ * that would take its place (withPeriod).
+ */
 function fullSearch(): BazaSearch {
   const search: Record<string, string> = {};
   urlKeys()
-    .filter((key) => !PAGE_ONLY.includes(key))
+    .filter((key) => !PAGE_ONLY.includes(key) && key !== "period")
     .forEach((key, index) => {
       // Distinct odds per column, "2,1" typed with a comma as users do.
       search[key] = VALUES[key] ?? (index % 2 === 0 ? `2,${index}` : `1.${index + 1}`);
@@ -71,6 +80,14 @@ describe("a saved filter opened in База", () => {
     "shows the search it was saved from, every filter set, in %s",
     (timeZone) => {
       const search = fullSearch();
+      expect(reopened(search, timeZone, timeZone).search).toEqual(search);
+    },
+  );
+
+  it.each(["Europe/Moscow", "UTC", "America/New_York"])(
+    "shows the search it was saved from with a period in place of the range, in %s",
+    (timeZone) => {
+      const search = withPeriod(fullSearch(), "30d");
       expect(reopened(search, timeZone, timeZone).search).toEqual(search);
     },
   );
