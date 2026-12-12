@@ -118,21 +118,21 @@ beforeAll(async () => {
   ids.lowEdge = await fixture(day(2), {
     home: teamB,
     away: teamA,
-    prices: [{ column: "home", price: "2.0990" }],
+    prices: [{ column: "home", price: "2.1001" }],
     result: [1, 1, 120],
   });
   ids.highEdge = await fixture(day(3), {
     away: teamC,
-    prices: [{ column: "home", price: "2.1010" }],
+    prices: [{ column: "home", price: "2.1999" }],
     result: [0, 2, 120],
   });
   ids.above = await fixture(day(4), {
     home: teamC,
-    prices: [{ column: "home", price: "2.1011" }],
+    prices: [{ column: "home", price: "2.2000" }],
     result: [0, 0, 120],
   });
   ids.below = await fixture(day(5), {
-    prices: [{ column: "home", price: "2.0989" }],
+    prices: [{ column: "home", price: "2.0999" }],
     result: [3, 3, 120],
   });
   ids.unsettled = await fixture(day(6), { prices: [{ column: "home", price: "2.1" }] });
@@ -234,11 +234,16 @@ describe("GET /api/matches", () => {
   });
 
   it.each(["2.1", "2,1", "2.10"])(
-    "matches home odds %s within 0.001, both ends included, on the shown price",
+    "matches home odds %s from 2.1, included, to 2.2, excluded, on the shown price",
     async (home) => {
       expect(idsOf(await page({ home }))).toEqual([ids.highEdge, ids.lowEdge, ids.exact]);
     },
   );
+
+  it("matches only the prices a value's decimals cover, its upper bound excluded", async () => {
+    expect(idsOf(await page({ home: "2.1999" }))).toEqual([ids.highEdge]);
+    expect(idsOf(await page({ home: "2.2" }))).toEqual([ids.above]);
+  });
 
   it("needs every odds filter to match", async () => {
     const one = await page({ home: "2.1", draw: "3,4" });
@@ -438,7 +443,7 @@ describe("GET /api/matches", () => {
       JOIN shown_price sp ON sp.fixture_id = f.id
       JOIN shown_result sr ON sr.fixture_id = f.id
       WHERE f.championship_id = ${championshipId}::uuid
-        AND sp.price BETWEEN 2.099 AND 2.101
+        AND sp.price >= 2.1 AND sp.price < 2.2
       ORDER BY f.kickoff_at DESC, f.id DESC`;
 
     const rows = (await page({ home: "2.1" })).rows;

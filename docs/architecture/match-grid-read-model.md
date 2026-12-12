@@ -41,12 +41,14 @@ flowchart LR
 
 ## Filters and Pages
 
-- **Odds filter.** A value typed into an odds column matches the prices near it, as
-  [GLOSSARY.md](../GLOSSARY.md), "Odds filter", defines. The window applies to the price the cell
-  shows as of `asOf`, not to any price ever stored: a fixture whose earlier price was in the window
-  but whose later one is not does not match. Several column filters must all match.
+- **Odds filter.** A value typed into an odds column matches the prices its decimals cover, as
+  [GLOSSARY.md](../GLOSSARY.md), "Odds filter", defines: a window from the value, included, to one
+  step of its last decimal more, excluded, computed in exact decimals. The window applies to the
+  price the cell shows as of `asOf`, not to any price ever stored: a fixture whose earlier price
+  was in the window but whose later one is not does not match. Several column filters must all
+  match.
 - **Twins search.** With `mode=twins`, the odds values select the exact twins on the chosen
-  markets instead of the prices near each value ([GLOSSARY.md](../GLOSSARY.md), "Exact twins",
+  markets instead of the prices each value covers ([GLOSSARY.md](../GLOSSARY.md), "Exact twins",
   "Single-market twins"). Each chosen market needs a value and no other column may have one. A
   twin's window is from the truncated value, included, to the next thousandth, excluded, so it
   runs on the same index and the same shown-price check as an odds filter; pages and the summary

@@ -11,7 +11,6 @@ import {
   type BazaSearch,
   bazaSearchFrom,
   summaryQueryOf,
-  withoutTrailingZeros,
 } from "../src/features/baza/view.ts";
 import { formatDateTime } from "../src/i18n/format.ts";
 import { bazaSeed, E2E_API_PORT } from "./baza-data.ts";
@@ -186,7 +185,8 @@ test("odds and team filters show the API's rows and survive a reload", async ({ 
   await expect(page).toHaveURL(new RegExp(`[?&]teamId=${alpha.id}(?:&|$)`));
   await expect(page.getByText(ru.Baza.filters.team.replace("{name}", alpha.name))).toBeVisible();
 
-  const expected = ["Alpha FC – Beta FC 2:1", "Gamma FC – Alpha FC 0:0", "Beta FC – Alpha FC 0:2"];
+  // 2,1 covers 2.1 up to 2.2: Delta FC's 2.1020 is in, Beta FC's 2.0990 is not.
+  const expected = ["Alpha FC – Beta FC 2:1", "Gamma FC – Alpha FC 0:0", "Delta FC – Alpha FC 3:1"];
   await expect.poll(() => shownRows(page)).toEqual(expected);
   expect(await apiRows(page, ZONE)).toEqual(expected);
 
@@ -259,17 +259,19 @@ test("a click on odds adds them to the filters, replaces its column's value or r
   // A click before hydration does nothing; it is repeated until the URL follows.
   await expect(async () => {
     await home.button.click();
-    await expect(page).toHaveURL(oddsInUrl("home", "2.1"), { timeout: 3_000 });
+    await expect(page).toHaveURL(oddsInUrl("home", "2.10"), { timeout: 3_000 });
   }).toPass({ intervals: [1_000, 2_000], timeout: 20_000 });
   await expect(page).toHaveURL(new RegExp(`[?&]championshipId=${championship.id}(?:&|$)`));
-  await expect(field("home")).toHaveValue("2.1");
+  // The field holds the price as the cell shows it.
+  await expect(field("home")).toHaveValue((await home.button.textContent()) ?? "");
+  await expect(field("home")).toHaveValue("2.10");
   await expect(home.button).toHaveAccessibleName(oddsName("unfilterByOdds", "home", "2.10"));
   await expect(rows).toHaveCount(5);
   await showsApiRows();
   // The summary above the grid follows the same filters.
   await expect.poll(() => shownSummary(page)).toEqual(await apiSummary(page));
 
-  // Gamma FC – Alpha FC, 0:0, whose home price 2.1005 is in the 2.1 filter but is not 2.1.
+  // Gamma FC – Alpha FC, 0:0, whose home price 2.1005 is in the 2.10 filter but is not 2.1.
   const other = rows.filter({ hasText: "Gamma FC" }).filter({ hasText: "0:0" });
   const otherHome = oddsCell(other, "home");
   expect(await otherHome.price()).toBe("2.1005");
@@ -279,11 +281,11 @@ test("a click on odds adds them to the filters, replaces its column's value or r
 
   // A click in another column adds its price; the home filter stays.
   const draw = oddsCell(other, "draw");
-  const drawPrice = withoutTrailingZeros(await draw.price());
+  const drawPrice = (await draw.button.textContent()) ?? "";
   await draw.button.click();
   await expect(page).toHaveURL(oddsInUrl("draw", drawPrice));
-  await expect(page).toHaveURL(oddsInUrl("home", "2.1"));
-  await expect(field("home")).toHaveValue("2.1");
+  await expect(page).toHaveURL(oddsInUrl("home", "2.10"));
+  await expect(field("home")).toHaveValue("2.10");
   await expect(field("draw")).toHaveValue(drawPrice);
   await showsApiRows();
 
@@ -417,6 +419,29 @@ test("the header row stays in sight, over its columns, while the rows scroll", a
   const [headerBox, cellBox] = [await away.boundingBox(), await cell.boundingBox()];
   expect(headerBox?.x).toBe(cellBox?.x);
   expect(headerBox?.width).toBe(cellBox?.width);
+});
+
+test("an odds filter field shows 3.333 in full, in either density", async ({ page }) => {
+  for (const column of matchGridColumns) {
+    const field = grid(page).getByRole("textbox", { name: ru.Baza.columns[column], exact: true });
+    // Set without an input event: the width is what is checked, not the search.
+    await field.evaluate((input: HTMLInputElement) => {
+      input.value = "3.333";
+    });
+  }
+  for (const density of ["compact", "comfortable"]) {
+    await page.evaluate((value) => {
+      document.documentElement.dataset.gridDensity = value;
+    }, density);
+    const clipped = await grid(page)
+      .locator("input[data-grid-filter]")
+      .evaluateAll((inputs) =>
+        (inputs as HTMLInputElement[])
+          .filter((input) => input.value === "3.333" && input.scrollWidth > input.clientWidth)
+          .map((input) => input.getAttribute("aria-label")),
+      );
+    expect(clipped, density).toEqual([]);
+  }
 });
 
 test("another view opens scrolled to the grid's start; typing a filter keeps the scroll", async ({
@@ -884,7 +909,7 @@ test("an old twins link opens the corridor view with the odds it carries", async
   await expect(
     grid(page).getByRole("textbox", { name: ru.Baza.columns.home, exact: true }),
   ).toHaveValue("2.1");
-  // The corridor around 2.1 holds five matches; twins to the thousandth would be four.
+  // The 2.1 odds filter, 2.1 up to 2.2, holds five matches; twins to the thousandth would be four.
   await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(5);
   // Championship, kickoff, match and score, then the odds: no column of row actions.
   await expect(grid(page).getByRole("columnheader")).toHaveCount(4 + matchGridColumns.length);

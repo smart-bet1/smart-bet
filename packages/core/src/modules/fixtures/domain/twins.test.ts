@@ -34,7 +34,7 @@ describe("twinWindow", () => {
     ["10", "10.000", "10.001"],
     ["1.0005", "1.000", "1.001"],
   ])("%s takes %s, included, to %s, excluded", (value, min, max) => {
-    expect(twinWindow(value)).toEqual({ min, max, maxExcluded: true });
+    expect(twinWindow(value)).toEqual({ min, max });
   });
 
   it.each(["", "1", "1.0", "2,1", "2.12345", "abc"])("refuses %j", (value) => {
@@ -47,9 +47,9 @@ describe("twinFilters", () => {
     expect(
       twinFilters({ away: "3.2", home: "2.1", draw: "3.4" }, ["away", "home", "draw"]),
     ).toEqual([
-      { column: "home", window: { min: "2.100", max: "2.101", maxExcluded: true } },
-      { column: "draw", window: { min: "3.400", max: "3.401", maxExcluded: true } },
-      { column: "away", window: { min: "3.200", max: "3.201", maxExcluded: true } },
+      { column: "home", window: { min: "2.100", max: "2.101" } },
+      { column: "draw", window: { min: "3.400", max: "3.401" } },
+      { column: "away", window: { min: "3.200", max: "3.201" } },
     ]);
   });
 

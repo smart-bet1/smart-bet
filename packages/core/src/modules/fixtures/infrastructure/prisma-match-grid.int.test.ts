@@ -217,11 +217,11 @@ describe("an odds filter", () => {
 
   beforeAll(async () => {
     for (const [name, price] of [
-      ["below", "2.0989"],
-      ["min", "2.099"],
-      ["typed", "2.1"],
-      ["max", "2.101"],
-      ["above", "2.1011"],
+      ["below", "2.0999"],
+      ["min", "2.1"],
+      ["typed", "2.15"],
+      ["max", "2.1999"],
+      ["above", "2.2"],
     ] as const) {
       const id = await fixture(kickoff, { championship: otherChampionshipId });
       ids[name] = id;
@@ -254,8 +254,12 @@ describe("an odds filter", () => {
     return rows.map((row) => row.id).sort();
   };
 
-  it("keeps prices within 0.001 of the value, both ends included", async () => {
+  it("keeps prices from the value, included, to a step of its last decimal more, excluded", async () => {
     expect(await matching("2.1")).toEqual([ids.min, ids.typed, ids.max].sort());
+    expect(await matching("2.10")).toEqual([ids.min, ids.typed, ids.max].sort());
+    expect(await matching("2.15")).toEqual([ids.typed]);
+    expect(await matching("2.1999")).toEqual([ids.max]);
+    expect(await matching("2")).toEqual([ids.below, ids.min, ids.typed, ids.max, ids.above].sort());
   });
 
   it("applies to the price shown as of the moment, not to any stored price", async () => {

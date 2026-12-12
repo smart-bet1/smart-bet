@@ -81,9 +81,10 @@ const oddsFilterValueSchema = z
   .refine(isOddsFilterValue, "expected decimal odds above 1, e.g. 2.1")
   .meta({
     description:
-      "Decimal odds above 1 with up to four decimals, e.g. 2.1 or 2,1; matches prices within " +
-      "0.001 of it, both ends included; with mode=twins, prices equal to it once both are " +
-      "truncated to three decimals",
+      "Decimal odds above 1 with up to four decimals, e.g. 2.1 or 2,1; matches prices equal " +
+      "to it once cut to its decimals without trailing zeros, so 2.1 and 2.10 match 2.1 up " +
+      "to 2.2, excluded, and 3 matches 3 up to 4, excluded; with mode=twins, prices equal to " +
+      "it once both are truncated to three decimals",
   });
 
 const oddsFilters = Object.fromEntries(
@@ -91,7 +92,7 @@ const oddsFilters = Object.fromEntries(
 ) as { [C in MatchGridColumn]: z.ZodOptional<typeof oddsFilterValueSchema> };
 
 /**
- * How the odds values select matches: `corridor`, the default, keeps prices near each value
+ * How the odds values select matches: `corridor`, the default, keeps the prices each value covers
  * (GLOSSARY, "Odds filter"); `twins` keeps the exact twins of the values on the chosen markets
  * (GLOSSARY, "Exact twins").
  */
