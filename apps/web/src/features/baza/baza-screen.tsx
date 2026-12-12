@@ -18,20 +18,32 @@ const NO_COLUMN_ERRORS = {};
  */
 function Pager({ search, page }: { search: BazaSearch; page: MatchGridPage | null }) {
   const t = useTranslations("Baza");
+  const tGrid = useTranslations("DataGrid");
   const links = pageLinksOf(search, page);
   const shown = (["first", "previous", "next"] as const).flatMap((key) => {
     const to = links[key];
     return to === null ? [] : [{ key, to }];
   });
-  if (shown.length === 0) return null;
+  const info = page?.pageInfo;
+  const status =
+    info &&
+    (info.currentPage === null
+      ? t("pages.changed", { count: info.totalPages })
+      : tGrid("pageStatus", { page: info.currentPage, count: info.totalPages }));
+  if (!status && shown.length === 0) return null;
   return (
-    <nav aria-label={t("pages.label")} className="flex gap-2">
-      {shown.map(({ key, to }) => (
-        <Link key={key} href={bazaHref(to)} scroll={false} className={pageLink}>
-          {t(`pages.${key}`)}
-        </Link>
-      ))}
-    </nav>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      {status && <p className="text-sm tabular-nums">{status}</p>}
+      {shown.length > 0 && (
+        <nav aria-label={t("pages.label")} className="flex flex-wrap gap-2">
+          {shown.map(({ key, to }) => (
+            <Link key={key} href={bazaHref(to)} scroll={false} className={pageLink}>
+              {t(`pages.${key}`)}
+            </Link>
+          ))}
+        </nav>
+      )}
+    </div>
   );
 }
 

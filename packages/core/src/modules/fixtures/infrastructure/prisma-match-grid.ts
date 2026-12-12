@@ -30,6 +30,8 @@ type PageRow = RecordsRow & {
   homeName: string;
   awayId: string;
   awayName: string;
+  newerMatches: number;
+  totalMatches: number;
 };
 
 const keyOf = (market: string, line: string, outcome: string) =>
@@ -172,15 +174,31 @@ function visibleRecords(tables: CanonicalRead, asOf: Date): Prisma.Sql {
 
 /** The page's fixtures with every grid price and result visible as of asOf, in one statement. */
 function readPage(db: Db, tables: CanonicalRead, page: GridPage): Promise<PageRow[]> {
-  // The page is cut first, so names and records are read for its rows only.
+  // The rows and both counts use one snapshot. Only the page reads names and visible records.
   return db.$queryRaw<PageRow[]>`
-    WITH matching AS (${matchingFixtures(tables, page, page)})
+    WITH matching AS (${matchingFixtures(tables, page, page)}),
+    first_row AS (
+      SELECT id, kickoff_at FROM matching ORDER BY kickoff_at DESC, id DESC LIMIT 1
+    ),
+    position AS (
+      SELECT counts.*
+      FROM first_row
+      CROSS JOIN LATERAL (
+        SELECT count(*)::int AS "totalMatches",
+          (count(*) FILTER (
+            WHERE (results.kickoff_at, results.id) > (first_row.kickoff_at, first_row.id)
+          ))::int AS "newerMatches"
+        FROM (${matchingFixtures(tables, page)}) results
+      ) counts
+    )
     SELECT matching.id::text AS id, matching.kickoff_at AS "kickoffAt",
       c.id::text AS "championshipId", c.name AS "championshipName",
       home.id::text AS "homeId", home.name AS "homeName",
       away.id::text AS "awayId", away.name AS "awayName",
+      position."newerMatches", position."totalMatches",
       ${visibleRecords(tables, page.asOf)}
     FROM matching
+    CROSS JOIN position
     JOIN ${tables.championship} c ON c.id = matching.championship_id
     JOIN ${tables.team} home ON home.id = matching.home_team_id
     JOIN ${tables.team} away ON away.id = matching.away_team_id
@@ -239,15 +257,23 @@ export function createPrismaMatchGrid(db: Db, useCollector = false): MatchGridRe
         result: resultOf(row.id, row.results),
         odds: oddsOf(row.id, row.prices),
       })),
-    list: async (page) =>
-      (await readPage(db, tables, page)).map((row) => ({
-        id: row.id,
-        kickoffAt: row.kickoffAt,
-        championship: { id: row.championshipId, name: row.championshipName },
-        home: { id: row.homeId, name: row.homeName },
-        away: { id: row.awayId, name: row.awayName },
-        result: resultOf(row.id, row.results),
-        odds: oddsOf(row.id, row.prices),
-      })),
+    list: async (page) => {
+      const records = await readPage(db, tables, page);
+      const first = records[0];
+      return {
+        position: first
+          ? { newerMatches: first.newerMatches, totalMatches: first.totalMatches }
+          : null,
+        rows: records.map((row) => ({
+          id: row.id,
+          kickoffAt: row.kickoffAt,
+          championship: { id: row.championshipId, name: row.championshipName },
+          home: { id: row.homeId, name: row.homeName },
+          away: { id: row.awayId, name: row.awayName },
+          result: resultOf(row.id, row.results),
+          odds: oddsOf(row.id, row.prices),
+        })),
+      };
+    },
   };
 }

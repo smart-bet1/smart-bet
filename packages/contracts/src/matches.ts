@@ -286,6 +286,15 @@ export const matchGridPageSchema = z.object({
   nextCursor: z.string().nullable(),
   /** As `before`, the previous page. */
   prevCursor: z.string().nullable(),
+  /** Position in the filtered result, absent on older servers and null for an empty page. */
+  pageInfo: z
+    .object({
+      /** One-based when the cursor still falls on a page boundary. */
+      currentPage: z.number().int().positive().nullable(),
+      totalPages: z.number().int().positive(),
+    })
+    .nullable()
+    .optional(),
 });
 export type MatchGridPage = z.infer<typeof matchGridPageSchema>;
 

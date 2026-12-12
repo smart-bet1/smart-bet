@@ -101,7 +101,7 @@ const page = (overrides: Partial<GridPage> & { asOf: Date }): GridPage => ({
 });
 
 const rowOf = async (id: string, asOf: Date) => {
-  const rows = await reader.list(page({ asOf }));
+  const { rows } = await reader.list(page({ asOf }));
   return rows.find((row) => row.id === id);
 };
 
@@ -243,7 +243,7 @@ describe("an odds filter", () => {
   };
 
   const matching = async (value: string, asOfMoment = asOf, column: GridColumn = "home") => {
-    const rows = await reader.list({
+    const { rows } = await reader.list({
       asOf: asOfMoment,
       limit: 50,
       filter: {
@@ -305,7 +305,7 @@ describe("an odds filter", () => {
       { column: "under2_5", price: "2.1", ...tie },
     ]);
 
-    const cells = await reader.list({
+    const { rows: cells } = await reader.list({
       asOf,
       limit: 50,
       filter: { championshipId: otherChampionshipId },
@@ -323,7 +323,7 @@ describe("an odds filter", () => {
       { column: "over2_5", price: "1.85", receivedAt: minute(kickoff, -120) },
     ]);
 
-    const rows = await reader.list({
+    const { rows } = await reader.list({
       asOf,
       limit: 50,
       filter: {
@@ -375,7 +375,7 @@ describe("pagination and filters", () => {
 
   it("reads the rows nearest before a row, in grid order, and which sides hold more", async () => {
     // Other tests may add fixtures to the championship: expect what the full list holds.
-    const all = await reader.list(page({ asOf, filter: { championshipId } }));
+    const { rows: all } = await reader.list(page({ asOf, filter: { championshipId } }));
     const order = all.map((row) => row.id);
     const before = async (id: string | undefined, limit: number) => {
       const row = all.find((r) => r.id === id);
@@ -402,7 +402,7 @@ describe("pagination and filters", () => {
   });
 
   it("filters by a team at home or away", async () => {
-    const rows = await reader.list(page({ asOf, filter: { teamId: teamC } }));
+    const { rows } = await reader.list(page({ asOf, filter: { teamId: teamC } }));
 
     expect(rows.map((row) => row.id)).toEqual([ids[0], ids[2]]);
   });

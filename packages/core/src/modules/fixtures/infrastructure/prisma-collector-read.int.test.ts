@@ -109,10 +109,12 @@ const page = {
 it("preserves grid, saved filter identifiers and kickoff visibility across both readers", async () => {
   const legacyGrid = createPrismaMatchGrid(db);
   const contractGrid = createPrismaMatchGrid(db, true);
-  expect(await contractGrid.list(page)).toEqual(await legacyGrid.list(page));
+  const contractPage = await contractGrid.list(page);
+  expect(contractPage).toEqual(await legacyGrid.list(page));
+  expect(contractPage.position).toEqual({ newerMatches: 0, totalMatches: 1 });
   const previousPage = { ...page, before: { kickoffAt, id: fixtureId } };
-  expect(await legacyGrid.list(previousPage)).toEqual([]);
-  expect(await contractGrid.list(previousPage)).toEqual([]);
+  expect(await legacyGrid.list(previousPage)).toEqual({ rows: [], position: null });
+  expect(await contractGrid.list(previousPage)).toEqual({ rows: [], position: null });
   expect(await contractGrid.count(page)).toBe(1);
   expect(await contractGrid.listAll(page)).toEqual(await legacyGrid.listAll(page));
 
@@ -142,7 +144,7 @@ it("uses the contract rank for display and filters, even for a newly published s
   try {
     const contract = createPrismaMatchGrid(db, true);
     expect(await contract.count(page)).toBe(0);
-    const rows = await contract.list({ ...page, filter: { championshipId } });
+    const { rows } = await contract.list({ ...page, filter: { championshipId } });
     expect(rows[0]?.odds.home).toBe("1.7000");
     const chosen = await createPrismaFixtureRecords(db, true).shownPrices([fixtureId], { asOf });
     expect(chosen[0]?.source).toBe("new_published_source");
