@@ -46,6 +46,13 @@ describe("chooseRecord", () => {
     expect(chosen?.id).toBe("pt");
   });
 
+  it("ranks AsianOddsPortal after Odds History when both prices are available at the same time", () => {
+    const portal = price("portal", { source: "asian_odds_portal", receivedAt: at("23:00") });
+    const archive = price("archive", { source: "odds_history", receivedAt: at("21:00") });
+    expect(chooseRecord([portal, archive])?.id).toBe("archive");
+    expect(chooseRecord([portal])?.id).toBe("portal");
+  });
+
   it("on a tie of availableAt and source, picks the latest receivedAt", () => {
     const chosen = chooseRecord([
       price("first", { receivedAt: at("20:00") }),
