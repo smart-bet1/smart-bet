@@ -17,7 +17,16 @@ import {
 } from "@smart-bet/ui";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import { useDataGridLabels } from "../../components/use-data-grid-labels.ts";
 import { formatDateTime, formatOdds } from "../../i18n/format.ts";
 import { recordBazaFilterApplied } from "./actions.ts";
@@ -30,6 +39,7 @@ import {
   type BazaSearch,
   bazaHref,
   gridFiltersOf,
+  isOddsPicked,
   KICKOFF_COLUMN,
   type KnownNames,
   nameOf,
@@ -53,8 +63,44 @@ import {
 const TYPING_DELAY_MS = 500;
 
 type Filter = (change: Parameters<typeof withFilters>[1]) => void;
-/** Puts a cell's odds into its column's filter; `keepOtherOdds` is Shift. */
-type PickOdds = (column: MatchGridColumn, price: string, keepOtherOdds: boolean) => void;
+/** Puts a cell's odds into its column's filter, or takes them out if they are there. */
+type PickOdds = (column: MatchGridColumn, price: string) => void;
+
+// The filter row, for the odds cells' names: read from context so a typed key re-renders the
+// cells, not the columns, which would re-render the whole grid.
+const FilterRowContext = createContext<DataGridFilterValues>({});
+
+function OddsCell({
+  column,
+  price,
+  pickOdds,
+}: {
+  column: MatchGridColumn;
+  price: string;
+  pickOdds: PickOdds;
+}) {
+  const t = useTranslations("Baza");
+  const picked = isOddsPicked(useContext(FilterRowContext), column, price);
+  const shown = formatOdds(price);
+  // No title of its own: the cell's title, the price as the API gave it, stays.
+  return (
+    <button
+      type="button"
+      aria-label={t(picked ? "unfilterByOdds" : "filterByOdds", {
+        column: t(`columns.${column}`),
+        odds: shown,
+      })}
+      onClick={() => pickOdds(column, price)}
+      // Shift+click acts as a plain click, but would also select the table's text up to the last click.
+      onMouseDown={(event) => {
+        if (event.shiftKey) event.preventDefault();
+      }}
+      className="w-full text-right hover:underline focus-visible:underline focus-visible:outline-none"
+    >
+      {shown}
+    </button>
+  );
+}
 
 function useColumns(
   filter: Filter,
@@ -109,28 +155,7 @@ function useColumns(
           render: (row) => {
             const price = row.odds[column];
             if (price === null || price === undefined) return t("noPrice");
-            const shown = formatOdds(price);
-            // No title of its own: the cell's title, the price as the API gave it, stays.
-            return (
-              <button
-                type="button"
-                aria-label={t("filterByOdds", { column: t(`columns.${column}`), odds: shown })}
-                onClick={(event) => pickOdds(column, price, event.shiftKey)}
-                onKeyDown={(event) => {
-                  // A button's Enter click does not say reliably whether Shift was held.
-                  if (event.key !== "Enter" || !event.shiftKey) return;
-                  event.preventDefault();
-                  pickOdds(column, price, true);
-                }}
-                // Shift+click would otherwise select the table's text up to the last click.
-                onMouseDown={(event) => {
-                  if (event.shiftKey) event.preventDefault();
-                }}
-                className="w-full text-right hover:underline focus-visible:underline focus-visible:outline-none"
-              >
-                {shown}
-              </button>
-            );
+            return <OddsCell column={column} price={price} pickOdds={pickOdds} />;
           },
           numeric: true,
           filter: { type: "odds" },
@@ -369,8 +394,8 @@ export function BazaGrid({
   );
   /** A click on an odds cell: the filter row changes as if typed, and is sent at once. */
   const pickOdds = useCallback<PickOdds>(
-    (column, price, keepOtherOdds) => {
-      const row = withOddsPicked(latest.current.filters, column, price, keepOtherOdds);
+    (column, price) => {
+      const row = withOddsPicked(latest.current.filters, column, price);
       latest.current.filters = row;
       setFilters(row);
       send({});
@@ -408,18 +433,20 @@ export function BazaGrid({
       <OtherFilters names={names} search={search} filter={send} />
       {/* The grid lays itself out as a column; the wrapper only marks where it starts. */}
       <div ref={gridTop} className="flex flex-col">
-        <DataGrid
-          label={t("gridLabel")}
-          columns={columns}
-          rows={rows}
-          getRowId={rowKey}
-          labels={labels}
-          filters={filters}
-          filterErrors={filterErrors}
-          onFiltersChange={onFiltersChange}
-          scrollResetKey={views}
-          className={pending ? "opacity-70" : ""}
-        />
+        <FilterRowContext value={filters}>
+          <DataGrid
+            label={t("gridLabel")}
+            columns={columns}
+            rows={rows}
+            getRowId={rowKey}
+            labels={labels}
+            filters={filters}
+            filterErrors={filterErrors}
+            onFiltersChange={onFiltersChange}
+            scrollResetKey={views}
+            className={pending ? "opacity-70" : ""}
+          />
+        </FilterRowContext>
       </div>
     </div>
   );

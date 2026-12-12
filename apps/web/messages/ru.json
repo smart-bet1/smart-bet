@@ -228,6 +228,7 @@
     "filterByChampionship": "Показать только чемпионат «{name}»",
     "filterByTeam": "Показать только матчи команды «{name}»",
     "filterByOdds": "Фильтр {column} = {odds}",
+    "unfilterByOdds": "Убрать фильтр {column} = {odds}",
     "columns": {
       "championship": "Чемпионат",
       "kickoff": "Начало",
