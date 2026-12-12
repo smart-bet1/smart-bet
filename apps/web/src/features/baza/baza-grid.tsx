@@ -33,6 +33,7 @@ import { recordBazaFilterApplied } from "./actions.ts";
 import { FilterButton } from "./filter-button.tsx";
 import { MatchTeams, matchName } from "./match-teams.tsx";
 import { createPendingSend } from "./pending-send.ts";
+import type { PeriodDays } from "./period.ts";
 import {
   appliedFilterChange,
   type BazaSearch,
@@ -51,6 +52,7 @@ import {
   withGridFilters,
   withNamesOf,
   withOddsPicked,
+  withPeriodDaysMoved,
   withUnreadableOdds,
 } from "./view.ts";
 
@@ -269,6 +271,7 @@ function useTopInViewOnTurn(turns: number) {
 export function BazaGrid({
   rows,
   search,
+  period,
   timeZone,
   columnErrors,
   trackFilterApplications,
@@ -276,6 +279,8 @@ export function BazaGrid({
 }: {
   rows: readonly MatchGridRow[];
   search: BazaSearch;
+  /** The days the search's period covers, shown in the date filter; null without a period. */
+  period: PeriodDays | null;
   /** The user's IANA zone: kickoffs are shown in it and the date filter's days are its days. */
   timeZone: string;
   /** Message keys under "Baza.errors" by grid column, for the filters the API refused. */
@@ -298,19 +303,30 @@ export function BazaGrid({
   );
 
   // The filter row is edited here and sent after a pause in typing; until then the URL lags.
-  const fromUrl = useMemo(() => gridFiltersOf(search), [search]);
+  // The period's days as strings: the page sends a new object on each render.
+  const periodFrom = period?.from;
+  const periodTo = period?.to;
+  const shownPeriod = useMemo(
+    () =>
+      periodFrom === undefined || periodTo === undefined
+        ? null
+        : { from: periodFrom, to: periodTo },
+    [periodFrom, periodTo],
+  );
+  const fromUrl = useMemo(() => gridFiltersOf(search, shownPeriod), [search, shownPeriod]);
   const [filters, setFilters] = useState<DataGridFilterValues>(fromUrl);
   // Filter row columns whose odds were not sent, as of the last send.
   const [unreadable, setUnreadable] = useState(NO_ERRORS);
   // What a delayed send or a filter click reads: the latest search and filter row, never a
   // render's copy.
-  const latest = useRef({ search, filters });
+  const latest = useRef({ search, filters, period: shownPeriod });
   const committedSearch = useRef(search);
   const application = useRef<{ href: string; before: BazaSearch } | null>(null);
   useEffect(() => {
     latest.current.search = search;
+    latest.current.period = shownPeriod;
     committedSearch.current = search;
-  }, [search]);
+  }, [search, shownPeriod]);
   // Back, forward or another link changed the URL: the filter row follows, and typing still
   // waiting is dropped. The grid's own earlier send keeps the typing that followed it.
   const href = bazaHref(search);
@@ -320,7 +336,7 @@ export function BazaGrid({
     application.current = null;
     // Use the committed page's snapshot and zone, including after the first timezone refresh.
     if (pageAsOf === null || !trackFilterApplications || applied?.href !== href) return;
-    const body = appliedFilterChange(applied.before, search, timeZone);
+    const body = appliedFilterChange(applied.before, search, timeZone, Date.parse(pageAsOf));
     if (body !== null) void recordBazaFilterApplied({ ...body, asOf: pageAsOf }).catch(() => {});
   }, [href, pageAsOf, pending, search, timeZone, trackFilterApplications]);
   useEffect(() => {
@@ -340,13 +356,25 @@ export function BazaGrid({
     setFilters(next);
     setUnreadable(own ? unreadableOddsOf(next) : NO_ERRORS);
   }, [href]);
+  // The period's days moved with the URL unchanged (the zone became known, or midnight passed):
+  // a row still showing the old days follows, or the next send would turn them into a range.
+  const rowPeriod = useRef(shownPeriod);
+  useEffect(() => {
+    const before = rowPeriod.current;
+    rowPeriod.current = shownPeriod;
+    const row = latest.current.filters;
+    const next = withPeriodDaysMoved(row, before, shownPeriod);
+    if (next === row) return;
+    latest.current.filters = next;
+    setFilters(next);
+  }, [shownPeriod]);
   useEffect(() => () => queue.dispose(), [queue]);
 
   /** Sends the filter row now, with the other filters changed as asked. */
   const send = useCallback<Filter>(
     (change) => {
-      const { search: current, filters: row } = latest.current;
-      const next = withFilters(withGridFilters(current, row), change);
+      const { search: current, filters: row, period: days } = latest.current;
+      const next = withFilters(withGridFilters(current, row, days), change);
       // Odds the API would refuse are said under their field, by the grid, not sent.
       setUnreadable(unreadableOddsOf(row));
       // Nothing changed, e.g. only unreadable odds were typed: the page stays as it is.

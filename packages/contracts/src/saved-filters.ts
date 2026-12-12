@@ -18,10 +18,22 @@ export const SAVED_FILTER_NAME_MAX_LENGTH = 100;
 const filterValue = z.string().optional();
 
 /**
+ * A rolling kickoff period, in place of a fixed range: the last 7 or 30 days, the last 3 months,
+ * or this year, each through today. Kept as its name, so a filter opened on a later day covers
+ * the days up to that day; the page resolves it to days in the user's zone before it asks the API.
+ */
+export const datePeriods = ["7d", "30d", "3m", "ytd"] as const;
+export type DatePeriod = (typeof datePeriods)[number];
+
+export const isDatePeriod = (value: string | undefined): value is DatePeriod =>
+  (datePeriods as readonly (string | undefined)[]).includes(value);
+
+/**
  * The corridor's filters as the query of GET /api/matches/summary takes them: odds per column,
- * championship, team with its side, and the kickoff range. Checked by that query's own schema, so
- * a saved filter always replays. Values are kept as sent, except the kickoff range: stored as UTC
- * instants, so a saved range is the same moments wherever it is read.
+ * championship, team with its side, and the kickoff range or, in its place, a rolling period.
+ * Checked by that query's own schema, so a saved filter always replays. Values are kept as sent,
+ * except the kickoff range: stored as UTC instants, so a saved range is the same moments wherever
+ * it is read.
  */
 const corridorFiltersSchema = z
   .strictObject({
@@ -30,12 +42,19 @@ const corridorFiltersSchema = z
     side: filterValue,
     from: filterValue,
     to: filterValue,
+    period: z.enum(datePeriods).optional(),
     ...(Object.fromEntries(matchGridColumns.map((column) => [column, filterValue])) as Record<
       MatchGridColumn,
       typeof filterValue
     >),
   })
-  .superRefine((filters, ctx) => {
+  .superRefine(({ period, ...filters }, ctx) => {
+    if (period !== undefined && (filters.from !== undefined || filters.to !== undefined))
+      ctx.addIssue({
+        code: "custom",
+        message: "a period replaces from and to; give one or the other",
+        path: ["period"],
+      });
     const checked = matchSummaryQuerySchema.safeParse(filters);
     if (checked.success) return;
     for (const issue of checked.error.issues)

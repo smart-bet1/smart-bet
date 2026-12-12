@@ -15,7 +15,9 @@ import {
   oddsToneOf,
   opensNewView,
   pageLinksOf,
+  periodDaysOf,
   refusalsOf,
+  resolvedSearchOf,
   savedFilterStateOf,
   summaryCardsOf,
   summaryQueryOf,
@@ -27,17 +29,20 @@ import {
   withNamesOf,
   withOddsPicked,
   withoutTrailingZeros,
+  withPeriod,
+  withPeriodDaysMoved,
   withUnreadableOdds,
 } from "./view.ts";
 
 const TEAM = "0b9a7f3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
 const CHAMPIONSHIP = "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
+const NOW = Date.parse("2026-12-12T12:00:00.000Z");
 
 describe("appliedFilterChange", () => {
   const change = (
     before: Parameters<typeof appliedFilterChange>[0],
     after: Parameters<typeof appliedFilterChange>[1],
-  ) => appliedFilterChange(before, after, "America/New_York");
+  ) => appliedFilterChange(before, after, "America/New_York", NOW);
 
   it("sends only effective wire filters, including exact odds and the DST-aware date range", () => {
     expect(
@@ -290,7 +295,7 @@ describe("a click on an odds cell", () => {
   });
 
   it("is an applied filter change, as typing the value would be", () => {
-    expect(appliedFilterChange(search, pick("away", "1.8500"), "UTC")).toMatchObject({
+    expect(appliedFilterChange(search, pick("away", "1.8500"), "UTC", NOW)).toMatchObject({
       away: "1.85",
     });
   });
@@ -665,5 +670,115 @@ describe("an old twins link", () => {
     expect(search).toEqual(corridor);
     expect(bazaHref(search)).toBe(`/baza?championshipId=${CHAMPIONSHIP}&home=2.1&over2_5=1.9`);
     expect(apiQueryOf(search, "UTC")).toEqual(corridor);
+  });
+});
+
+describe("a rolling period", () => {
+  // 22:30 UTC on 12 December: already 13 December in Moscow.
+  const now = Date.parse("2026-12-12T22:30:00.000Z");
+
+  it("is kept from the URL only when the page knows it and no range is given", () => {
+    expect(bazaSearchFrom({ period: "30d" })).toEqual({ period: "30d" });
+    expect(bazaSearchFrom({ period: "1y" })).toEqual({});
+    expect(bazaSearchFrom({ period: "7d", from: "2025-03-01" })).toEqual({ from: "2025-03-01" });
+    expect(bazaSearchFrom({ period: "7d", to: "2025-03-01" })).toEqual({ to: "2025-03-01" });
+  });
+
+  it("is asked of the API as the days it covers through today in the user's zone", () => {
+    const search = { championshipId: CHAMPIONSHIP, period: "7d" };
+    expect(resolvedSearchOf(search, "Europe/Moscow", now)).toEqual({
+      championshipId: CHAMPIONSHIP,
+      from: "2026-12-07",
+      to: "2026-12-13",
+    });
+    expect(apiQueryOf(resolvedSearchOf(search, "Europe/Moscow", now), "Europe/Moscow")).toEqual({
+      championshipId: CHAMPIONSHIP,
+      from: "2026-12-06T21:00:00.000Z",
+      to: "2026-12-13T21:00:00.000Z",
+    });
+    // The same link a week later covers that week.
+    const later = now + 7 * 24 * 3_600_000;
+    expect(resolvedSearchOf(search, "Europe/Moscow", later)).toMatchObject({
+      from: "2026-12-14",
+      to: "2026-12-20",
+    });
+  });
+
+  it("ends on the day of the moment the URL pins", () => {
+    expect(
+      resolvedSearchOf({ period: "ytd", asOf: "2025-03-12T12:00:00.000Z" }, "UTC", now),
+    ).toEqual({ asOf: "2025-03-12T12:00:00.000Z", from: "2025-01-01", to: "2025-03-12" });
+  });
+
+  it("is never sent to the API itself", () => {
+    expect(apiQueryOf({ period: "7d" }, "UTC")).toEqual({});
+    expect(resolvedSearchOf({ from: "2025-03-01" }, "UTC", now)).toEqual({ from: "2025-03-01" });
+    expect(periodDaysOf({ from: "2025-03-01" }, "UTC", now)).toBeNull();
+  });
+
+  it("stays in the URL and the page's links", () => {
+    const search = { period: "3m", cursor: "x" };
+    expect(bazaHref(search)).toBe("/baza?cursor=x&period=3m");
+  });
+
+  it("replaces the range when set, and is replaced by a range the user types", () => {
+    const search = { from: "2025-03-01", to: "2025-03-08", home: "2.1", cursor: "x" };
+    expect(withPeriod(search, "30d")).toEqual({ home: "2.1", period: "30d" });
+
+    const days = periodDaysOf({ period: "30d" }, "UTC", now);
+    const withDays = gridFiltersOf({ period: "30d", home: "2.1" }, days);
+    expect(withDays).toEqual({ home: "2.1", kickoff: { from: "2026-11-13", to: "2026-12-12" } });
+    // Other filters typed: the period stays.
+    expect(
+      withGridFilters({ period: "30d", home: "2.1" }, { ...withDays, home: "2.2" }, days),
+    ).toEqual({
+      period: "30d",
+      home: "2.2",
+    });
+    // Its days edited: the typed range replaces it.
+    expect(
+      withGridFilters(
+        { period: "30d" },
+        { kickoff: { from: "2026-12-01", to: "2026-12-12" } },
+        days,
+      ),
+    ).toEqual({ from: "2026-12-01", to: "2026-12-12" });
+    // Its days cleared: no date filter at all.
+    expect(withGridFilters({ period: "30d" }, { kickoff: { from: "", to: "" } }, days)).toEqual({});
+  });
+
+  it("moves the filter row's days when they move with the URL unchanged, unless edited", () => {
+    const utc = { from: "2026-12-06", to: "2026-12-12" };
+    const moscow = { from: "2026-12-07", to: "2026-12-13" };
+    const row = { home: "2.1", kickoff: { ...utc } };
+    const moved = withPeriodDaysMoved(row, utc, moscow);
+    expect(moved).toEqual({ home: "2.1", kickoff: moscow });
+    // The next edit keeps the period.
+    expect(withGridFilters({ period: "7d" }, { ...moved, home: "2.2" }, moscow)).toEqual({
+      period: "7d",
+      home: "2.2",
+    });
+    const edited = { kickoff: { from: "2026-12-01", to: "2026-12-12" } };
+    expect(withPeriodDaysMoved(edited, utc, moscow)).toBe(edited);
+    expect(withPeriodDaysMoved(row, utc, utc)).toBe(row);
+    expect(withPeriodDaysMoved(row, null, moscow)).toBe(row);
+    expect(withPeriodDaysMoved(row, utc, null)).toBe(row);
+  });
+
+  it("is saved as itself, so the filter covers the days up to the day it is opened", () => {
+    expect(savedFilterStateOf({ period: "ytd", home: "2.1", asOf: "2025-03-12" }, "UTC")).toEqual({
+      version: 1,
+      filters: { home: "2.1", period: "ytd" },
+    });
+  });
+
+  it("counts as an applied filter by the days it covers on the page's day", () => {
+    expect(appliedFilterChange({}, { period: "7d" }, "UTC", now)).toEqual({
+      from: "2026-12-06T00:00:00.000Z",
+      to: "2026-12-13T00:00:00.000Z",
+    });
+    expect(
+      appliedFilterChange({ period: "7d" }, { period: "7d", chart: "draw" }, "UTC", now),
+    ).toBeNull();
   });
 });

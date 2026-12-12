@@ -41,6 +41,8 @@ function ConditionText({ condition, timeZone }: { condition: Condition; timeZone
       if (from) return t("kickoffFrom", { from: boundText(from, timeZone) });
       return to ? t("kickoffTo", { to: boundText(to, timeZone) }) : null;
     }
+    case "period":
+      return t("kickoffPeriod", { period: t(`periods.${condition.period}`) });
   }
 }
 

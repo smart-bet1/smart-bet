@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { SearchResult } from "./api.ts";
 import { BazaGrid } from "./baza-grid.tsx";
+import type { PeriodDays } from "./period.ts";
 import { type BazaSearch, bazaHref, pageLinksOf, refusalsOf } from "./view.ts";
 
 const pageLink = buttonVariants({ variant: "outline", size: "sm" });
@@ -37,11 +38,14 @@ function Pager({ search, page }: { search: BazaSearch; page: MatchGridPage | nul
 export function BazaScreen({
   result,
   search,
+  period,
   timeZone,
   trackFilterApplications,
 }: {
   result: SearchResult;
   search: BazaSearch;
+  /** The days the search's period covers as the page was read; null without a period. */
+  period: PeriodDays | null;
   /** The user's IANA zone, in which times are shown. */
   timeZone: string;
   trackFilterApplications: boolean;
@@ -62,6 +66,7 @@ export function BazaScreen({
       <BazaGrid
         rows={page?.rows ?? []}
         search={search}
+        period={period}
         timeZone={timeZone}
         columnErrors={refused?.columns ?? NO_COLUMN_ERRORS}
         trackFilterApplications={trackFilterApplications}
