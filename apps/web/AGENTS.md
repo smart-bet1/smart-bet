@@ -97,6 +97,9 @@ Format and upkeep: root `AGENTS.md`, "Library Rules".
   input (e.g. an unknown time zone) to the console and returns a fallback string.
 - next-intl `dateTime`: always pass a `timeZone`, not rely on the request config — without one it
   falls back to the server's time zone.
+- Next.js 16 `not-found.tsx`: render a `<title>` in the component as well as exporting its
+  metadata, not the metadata alone — a page that calls `notFound()` streams its layout's
+  metadata, so the tab shows the layout's title.
 - Next.js 16 `next dev`: keep `agentRules: false` in `apps/web/next.config.ts` and
   `apps/admin/next.config.ts`, not the default — run by an AI agent (e2e tests included), it
   writes its own `AGENTS.md` into the app.
