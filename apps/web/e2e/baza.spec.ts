@@ -479,14 +479,20 @@ test("only a new effective filter sends an application, without waiting to show 
 
   const rows = grid(page).locator("tbody tr[data-row]");
   try {
-    const cursor = matchGridCursor("2025-04-01T00:00:00.000Z", {
+    const pageAsOf = "2025-04-01T00:00:00.000Z";
+    const cursor = matchGridCursor(pageAsOf, {
       id: championship.id,
-      kickoffAt: "2025-03-31T00:00:00.000Z",
+      kickoffAt: "2025-03-08T00:00:00.000Z",
     });
     await page.goto(`/baza?championshipId=${championship.id}&cursor=${cursor}`);
     await waitForGrid(page);
     await page.getByRole("link", { name: ru.Baza.pages.first }).click();
-    await expect(page).toHaveURL(new RegExp(`/baza\\?championshipId=${championship.id}$`));
+    await expect(page).toHaveURL(
+      (url) =>
+        url.searchParams.get("championshipId") === championship.id &&
+        url.searchParams.get("asOf") === pageAsOf &&
+        !url.searchParams.has("cursor"),
+    );
     await page.goto(`/baza?championshipId=${championship.id}&home=2.1`);
     await waitForGrid(page);
     await page.reload();
