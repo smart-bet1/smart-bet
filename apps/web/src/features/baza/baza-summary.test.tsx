@@ -68,7 +68,7 @@ describe("BazaSummary", () => {
     expect(html).not.toContain('data-slot="chart"');
   });
 
-  it("draws the chosen outcome's curve under its title", () => {
+  it("draws the chosen outcome's curve, named for it without a title repeating the select", () => {
     const summary = summaryWith({
       draw: {
         ...noBets,
@@ -79,7 +79,10 @@ describe("BazaSummary", () => {
       },
     });
     const html = render({ ok: true, summary }, { chart: "draw" });
-    expect(html).toContain(messages.Baza.summary.chartTitle.replace("{outcome}", "X"));
+    expect(html).toContain(
+      `aria-label="${messages.Baza.summary.chartLabel.replace("{outcome}", "X")}"`,
+    );
+    expect(html).not.toContain("<h2");
     expect(html).toContain('data-slot="chart"');
     expect(html).not.toContain(messages.Baza.summary.noBets);
     // The data moment is the page's one "Данные на" line; cards and the chart do not repeat it.

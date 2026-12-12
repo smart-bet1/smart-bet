@@ -51,18 +51,8 @@ export function BazaSummary({
         data-testid="equity-curve"
         className="flex flex-col gap-3 rounded-md border border-border bg-card p-3 text-card-foreground"
       >
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex flex-col gap-1">
-            <h2 className="font-medium">{t("summary.chartTitle", { outcome: outcomeName })}</h2>
-            {chosen && (
-              <Rate
-                kind="units"
-                profitUnits={chosen.profit}
-                sample="bets"
-                sampleSize={chosen.bets}
-              />
-            )}
-          </div>
+        {/* The select is the only visible name of the outcome the chart shows. */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <ChartOutcomeSelect
             value={outcome}
             search={search}
@@ -71,6 +61,9 @@ export function BazaSummary({
               label: t(`columns.${card.column}`),
             }))}
           />
+          {chosen && (
+            <Rate kind="units" profitUnits={chosen.profit} sample="bets" sampleSize={chosen.bets} />
+          )}
         </div>
         {points === null && (
           <FormMessage tone="error">{t("summary.errors.unexpected")}</FormMessage>
