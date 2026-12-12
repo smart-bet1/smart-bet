@@ -18,8 +18,8 @@ describe("the 404 page", () => {
   it("titles itself and links to База while its flags are on", async () => {
     const html = await render();
     expect(html).toContain("<title>title</title>");
-    expect(html).toContain("<h1");
-    expect(html).toContain('href="/baza"');
+    expect(html).toMatch(/<h1[^>]*>title<\/h1>/);
+    expect(html).toMatch(/<a [^>]*href="\/baza"[^>]*>toBaza<\/a>/);
   });
 
   it.each(["matchGrid", "accounts"])("shows no link to База while %s is off", async (off) => {
