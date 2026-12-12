@@ -273,17 +273,18 @@ test("a click on odds adds them to the filters, replaces its column's value or r
     new RegExp(`^${escapeRegExp(oddsName("filterByOdds", "home", ""))}`),
   );
 
-  // A click in another column adds its price; Shift is not special. The home filter stays.
+  // A click in another column adds its price; the home filter stays.
   const draw = oddsCell(other, "draw");
   const drawPrice = withoutTrailingZeros(await draw.price());
-  await draw.button.click({ modifiers: ["Shift"] });
+  await draw.button.click();
   await expect(page).toHaveURL(oddsInUrl("draw", drawPrice));
   await expect(page).toHaveURL(oddsInUrl("home", "2.1"));
   await expect(field("home")).toHaveValue("2.1");
   await expect(field("draw")).toHaveValue(drawPrice);
   await showsApiRows();
 
-  // Another price in a filtered column replaces its value, from the keyboard too.
+  // Another price in a filtered column replaces its value, from the keyboard too; Shift is not
+  // special.
   await otherHome.button.focus();
   await page.keyboard.press("Shift+Enter");
   await expect(page).toHaveURL(oddsInUrl("home", "2.1005"));
@@ -291,11 +292,11 @@ test("a click on odds adds them to the filters, replaces its column's value or r
   await expect(field("home")).toHaveValue("2.1005");
   await showsApiRows();
 
-  // A click on the price already in its column's filter removes that filter alone.
+  // A click on the price already in its column's filter removes that filter alone, with Shift too.
   await expect(draw.button).toHaveAccessibleName(
     new RegExp(`^${escapeRegExp(oddsName("unfilterByOdds", "draw", ""))}`),
   );
-  await draw.button.click();
+  await draw.button.click({ modifiers: ["Shift"] });
   await expect(page).not.toHaveURL(/[?&]draw=/);
   await expect(page).toHaveURL(oddsInUrl("home", "2.1005"));
   await expect(field("draw")).toHaveValue("");

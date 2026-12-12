@@ -91,6 +91,10 @@ function OddsCell({
         odds: shown,
       })}
       onClick={() => pickOdds(column, price)}
+      // Shift+click acts as a plain click, but would also select the table's text up to the last click.
+      onMouseDown={(event) => {
+        if (event.shiftKey) event.preventDefault();
+      }}
       className="w-full text-right hover:underline focus-visible:underline focus-visible:outline-none"
     >
       {shown}
