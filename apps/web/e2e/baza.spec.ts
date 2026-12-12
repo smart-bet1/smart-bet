@@ -944,7 +944,8 @@ test("pages go forward, back and to the first one, each with its own rows, in th
 
   // Shorter than the last page's 20 rows, so every pager sits out of sight of its top row.
   await page.setViewportSize({ width: 1280, height: 400 });
-  await page.goto(`/baza?championshipId=${paging.id}`);
+  // The end date keeps all seeded matches and opens the picker at their latest month.
+  await page.goto(`/baza?championshipId=${paging.id}&to=2024-12-31`);
   await waitForGrid(page);
   await shows(0, { turned: false });
   const asOf = await page.locator("time[datetime]").first().getAttribute("datetime");
@@ -985,20 +986,23 @@ test("pages go forward, back and to the first one, each with its own rows, in th
 
   await turn(ru.Baza.pages.next);
   await shows(1);
-  const from = grid(page).getByLabel(`${ru.Baza.columns.kickoff}: ${ru.DataGrid.dateFrom}`, {
-    exact: true,
-  });
-  await typeUntil(from, "2024-12-31", () =>
-    expect(page).toHaveURL(/[?&]from=2024-12-31(?:&|$)/, { timeout: 3_000 }),
-  );
+  const dialog = await openDates(page);
+  const applyDates = dialog.getByRole("button", { name: ru.Baza.dates.apply });
+  await pickerDay(dialog, "2024-12-31").click();
+  await applyDates.click();
+  await expect(page).toHaveURL(/[?&]from=2024-12-31&to=2024-12-31(?:&|$)/);
+  await expect(page).not.toHaveURL(/[?&](?:before|cursor)=/);
+  await expect.poll(shownKickoffs).toEqual(kickoffsOf(0).slice(0, 1));
   await expect(position(1, 1)).toBeVisible();
   await expect(pages).toHaveCount(0);
-  expect(new URL(page.url()).searchParams.has("cursor")).toBe(false);
 
-  await typeUntil(from, "2025-01-01", () =>
-    expect(page).toHaveURL(/[?&]from=2025-01-01(?:&|$)/, { timeout: 3_000 }),
-  );
+  await openDates(page);
+  await pickerDay(dialog, "2025-01-01").click();
+  await applyDates.click();
+  await expect(page).toHaveURL(/[?&]from=2025-01-01(?:&|$)/);
+  await expect(page).not.toHaveURL(/[?&]to=/);
   await expect(grid(page).getByText(ru.DataGrid.empty, { exact: true })).toBeVisible();
+  await expect(page.locator("time[datetime]").first()).toBeVisible();
   await expect(page.getByText(/^Страница \d+ из \d+$/)).toHaveCount(0);
   await expect(pages).toHaveCount(0);
 });
