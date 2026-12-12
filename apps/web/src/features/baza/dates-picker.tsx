@@ -1,5 +1,3 @@
-"use client";
-
 import { datePeriods, isDatePeriod } from "@smart-bet/contracts";
 import { DateRangePicker, type DateRangePickerLabels, type DayRange } from "@smart-bet/ui";
 import { useTranslations } from "next-intl";

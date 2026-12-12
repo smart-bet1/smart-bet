@@ -656,6 +656,30 @@ test("a period, the × on the button and the picker's reset set and remove the d
   await expect(datesButtonShowing(page, ru.Baza.dates.all)).toBeFocused();
 });
 
+test("an end alone is a date filter, and the API's refusal of the dates shows under the button", async ({
+  page,
+}) => {
+  await page.goto(`/baza?championshipId=${championship.id}&from=2025-03-10`);
+  const dialog = await openDates(page);
+  await dialog.getByRole("button", { name: `${ru.Baza.dates.from}: 10.03.2025` }).click();
+  await dialog.getByRole("button", { name: ru.Baza.dates.clearFrom }).click();
+  await dialog
+    .getByRole("button", { name: `${ru.Baza.dates.to}: ${ru.Baza.dates.notChosen}` })
+    .click();
+  await pickerDay(dialog, "2025-03-09").click();
+  await dialog.getByRole("button", { name: ru.Baza.dates.apply }).click();
+  await expect(page).toHaveURL(/[?&]to=2025-03-09(?:&|$)/);
+  expect(new URL(page.url()).searchParams.has("from")).toBe(false);
+  const toOnly = ru.Baza.dates.toOnly.replace("{to}", "09.03.2025");
+  await expect(datesButtonShowing(page, toOnly)).toBeFocused();
+
+  // A day that does not exist, typed into the link: the API refuses it, the button says why.
+  await page.goto(`/baza?championshipId=${championship.id}&from=2025-02-30`);
+  const refused = datesButtonShowing(page, fromOnly("2025-02-30"));
+  await expect(refused).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByText(ru.Baza.errors.kickoff, { exact: true })).toBeVisible();
+});
+
 test("the date picker opens, moves, selects and closes from the keyboard", async ({
   page,
   browserName,
@@ -739,8 +763,8 @@ test("a period's days follow the zone the page learns, and an odds edit keeps th
     `/baza?championshipId=${championship.id}&asOf=2025-03-12T22:00:00.000Z&period=7d`,
   );
   await waitForGrid(page);
+  // The picker shows the period's days in the browser's zone, not in UTC.
   const dialog = await openDates(page);
-  // Opened while the page may still show UTC days: they follow once it learns the zone.
   await expect(
     dialog.getByRole("button", { name: `${ru.Baza.dates.from}: 07.03.2025` }),
   ).toBeVisible();

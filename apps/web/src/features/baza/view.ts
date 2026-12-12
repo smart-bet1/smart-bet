@@ -92,6 +92,7 @@ export function resolvedSearchOf(search: BazaSearch, timeZone: string, now: numb
   return days === null ? rest : { ...rest, ...days };
 }
 
+/** The keys of the date filter: a range or a period. */
 const DATE_KEYS = ["from", "to", "period"] as const;
 
 /** The search without a date filter, from the first page. */
