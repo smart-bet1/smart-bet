@@ -263,7 +263,7 @@ test("a click on odds adds them to the filters, replaces its column's value or r
   }).toPass({ intervals: [1_000, 2_000], timeout: 20_000 });
   await expect(page).toHaveURL(new RegExp(`[?&]championshipId=${championship.id}(?:&|$)`));
   // The field holds the price as the cell shows it.
-  await expect(field("home")).toHaveValue((await home.button.textContent()) ?? "");
+  await expect(home.button).toHaveText("2.10");
   await expect(field("home")).toHaveValue("2.10");
   await expect(home.button).toHaveAccessibleName(oddsName("unfilterByOdds", "home", "2.10"));
   await expect(rows).toHaveCount(5);
@@ -281,7 +281,9 @@ test("a click on odds adds them to the filters, replaces its column's value or r
 
   // A click in another column adds its price; the home filter stays.
   const draw = oddsCell(other, "draw");
+  // The price as the cell shows it: at least two decimals.
   const drawPrice = (await draw.button.textContent()) ?? "";
+  expect(drawPrice).toMatch(/^\d+\.\d{2,4}$/);
   await draw.button.click();
   await expect(page).toHaveURL(oddsInUrl("draw", drawPrice));
   await expect(page).toHaveURL(oddsInUrl("home", "2.10"));
@@ -433,13 +435,19 @@ test("an odds filter field shows 3.333 in full, in either density", async ({ pag
     await page.evaluate((value) => {
       document.documentElement.dataset.gridDensity = value;
     }, density);
-    const clipped = await grid(page)
+    const { holding, clipped } = await grid(page)
       .locator("input[data-grid-filter]")
-      .evaluateAll((inputs) =>
-        (inputs as HTMLInputElement[])
-          .filter((input) => input.value === "3.333" && input.scrollWidth > input.clientWidth)
-          .map((input) => input.getAttribute("aria-label")),
-      );
+      .evaluateAll((inputs) => {
+        const odds = (inputs as HTMLInputElement[]).filter((input) => input.value === "3.333");
+        return {
+          holding: odds.length,
+          clipped: odds
+            .filter((input) => input.scrollWidth > input.clientWidth)
+            .map((input) => input.getAttribute("aria-label")),
+        };
+      });
+    // Every odds field still holds the value, so an empty list means none is clipped.
+    expect(holding, density).toBe(matchGridColumns.length);
     expect(clipped, density).toEqual([]);
   }
 });

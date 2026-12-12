@@ -222,6 +222,8 @@ describe("an odds filter", () => {
       ["typed", "2.15"],
       ["max", "2.1999"],
       ["above", "2.2"],
+      ["thousandthIn", "2.1579"],
+      ["thousandthOut", "2.158"],
     ] as const) {
       const id = await fixture(kickoff, { championship: otherChampionshipId });
       ids[name] = id;
@@ -255,16 +257,18 @@ describe("an odds filter", () => {
   };
 
   it("keeps prices from the value, included, to a step of its last decimal more, excluded", async () => {
-    expect(await matching("2.1")).toEqual([ids.min, ids.typed, ids.max].sort());
-    expect(await matching("2.10")).toEqual([ids.min, ids.typed, ids.max].sort());
-    expect(await matching("2.15")).toEqual([ids.typed]);
+    const tenth = [ids.min, ids.typed, ids.max, ids.thousandthIn, ids.thousandthOut].sort();
+    expect(await matching("2.1")).toEqual(tenth);
+    expect(await matching("2.10")).toEqual(tenth);
+    expect(await matching("2.15")).toEqual([ids.typed, ids.thousandthIn, ids.thousandthOut].sort());
+    expect(await matching("2.157")).toEqual([ids.thousandthIn]);
     expect(await matching("2.1999")).toEqual([ids.max]);
-    expect(await matching("2")).toEqual([ids.below, ids.min, ids.typed, ids.max, ids.above].sort());
+    expect(await matching("2")).toEqual([ids.below, ...tenth, ids.above].sort());
   });
 
   it("applies to the price shown as of the moment, not to any stored price", async () => {
     expect(await matching("2.1", minute(kickoff, -60))).toEqual(
-      [ids.min, ids.typed, ids.max, ids.moved].sort(),
+      [ids.min, ids.typed, ids.max, ids.thousandthIn, ids.thousandthOut, ids.moved].sort(),
     );
     expect(await matching("3")).toEqual([ids.moved]);
   });

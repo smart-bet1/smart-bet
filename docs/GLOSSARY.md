@@ -44,13 +44,12 @@ implements; changing it needs an ADR (`docs/adr/TEMPLATE.md`).
   ranges, e.g. home odds 2.10–2.19, or all three 1X2 odds truncated to tenths. In the match grid,
   each odds filter selects one such range for its column ("Odds filter").
 - **Odds filter** (фильтр по коэффициенту) — a value typed into an odds column of the match grid.
-  Its decimals, trailing zeros not counted, set how much of a price it fixes: a price matches when,
-  cut to that many decimals (dropped, not rounded), it equals the value. So the window runs from
-  the value, included, to one step of its last decimal more, excluded: `3`, `3.0` and `3.00` match
-  3 up to 4, `3.1` and `3.10` match 3.1 up to 3.2, `3.15` matches 3.15 up to 3.16, and `3.157`
-  matches 3.157 up to 3.158. A comma works as the decimal point. A click on an odds cell puts the
-  price as the cell shows it, e.g. `2.10`, which then matches by the same rule (product owner
-  decision, 2026-12-12).
+  With d decimals, trailing zeros not counted (a whole number has d = 0), a price matches when,
+  cut to d decimals (dropped, not rounded), it equals the value: the window is from the value,
+  included, to the value plus 10^−d, excluded. `3`, `3.0` and `3.00` match 3 up to 4, `3.1` and
+  `3.10` match 3.1 up to 3.2, `3.15` matches 3.15 up to 3.16, and `3.157` matches 3.157 up to
+  3.158. A comma works as the decimal point. A click on an odds cell puts the price as the cell
+  shows it, e.g. `2.10`, so it matches 2.1 up to 2.2 (product owner decision, 2026-12-12).
 - **Trend** (тренд) — outcome frequency or profit inside a corridor across a time window.
 - **Edge** (плюсовая ставка, математическое преимущество) — historical outcome frequency higher
   than the fair implied probability; positive expected value.
