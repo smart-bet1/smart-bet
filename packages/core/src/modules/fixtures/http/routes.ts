@@ -18,6 +18,7 @@ import type { MiddlewareHandler } from "hono";
 import { createOpenApiRoutes, errorResponse, jsonContent } from "../../../platform/http/index.ts";
 import { asMiddleware, type Permission } from "../../access/index.ts";
 import {
+  type GridPagination,
   type MatchFilters,
   type MatchSearch,
   matchFiltersOf,
@@ -35,7 +36,7 @@ export type MatchRoutesDeps = {
   requirePermission: (permission: Permission) => MiddlewareHandler;
   /** From the entitlements module. */
   requireEntitlement: (feature: Feature) => MiddlewareHandler;
-  search: (search: MatchSearch) => Promise<{ rows: SettledGridRow[] } & PageSides>;
+  search: (search: MatchSearch) => Promise<{ rows: SettledGridRow[] } & GridPagination>;
   summarize: (filters: MatchFilters) => Promise<CorridorSummary<GridColumn>>;
   /** The default asOf, and the latest one accepted. */
   now: () => Date;
@@ -151,6 +152,7 @@ export const createMatchRoutes = (deps: MatchRoutesDeps) => {
         {
           asOf: asOf.toISOString(),
           rows,
+          pageInfo: found.pageInfo,
           ...pageCursors(asOf, rows, found),
         },
         200,

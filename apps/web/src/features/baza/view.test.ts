@@ -432,7 +432,7 @@ describe("the pager's links", () => {
 
   it("offers first, without the page, and previous on a later page", () => {
     expect(pageLinksOf({ ...search, cursor: "c" }, page("p", null))).toEqual({
-      first: search,
+      first: { ...search, asOf: ASOF },
       previous: { ...search, before: "p" },
       next: null,
     });
@@ -448,7 +448,18 @@ describe("the pager's links", () => {
 
   it("leads back to the first page from a later page that was refused or shows nothing", () => {
     expect(pageLinksOf({ ...search, cursor: "c" }, null).first).toEqual(search);
-    expect(pageLinksOf({ ...search, cursor: "c" }, page(null, null, [])).first).toEqual(search);
+    expect(pageLinksOf({ ...search, cursor: "c" }, page(null, null, [])).first).toEqual({
+      ...search,
+      asOf: ASOF,
+    });
+  });
+
+  it("offers a real first page from a partial page before an old cursor", () => {
+    const partial = { ...page(null, "n"), pageInfo: { currentPage: null, totalPages: 2 } };
+    expect(pageLinksOf({ ...search, before: "b" }, partial).first).toEqual({
+      ...search,
+      asOf: ASOF,
+    });
   });
 });
 

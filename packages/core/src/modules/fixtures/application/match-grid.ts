@@ -54,12 +54,17 @@ export type GridPage = GridScope & {
 /** A grid row without names: what a summary over many fixtures needs. */
 export type GridRecord = Pick<GridRow, "id" | "kickoffAt" | "result" | "odds">;
 
+type GridSlice = {
+  rows: GridRow[];
+  position: { newerMatches: number; totalMatches: number } | null;
+};
+
 export interface MatchGridReader {
   /**
    * Grid rows newest kickoff first, then by ID descending. With `before`, the `limit` rows
-   * nearest before it, still in that order.
+   * nearest before it, still in that order. The position and rows come from the same read.
    */
-  list(page: GridPage): Promise<GridRow[]>;
+  list(page: GridPage): Promise<GridSlice>;
   /** Every fixture the filter matches, in no set order, with what the grid would show. */
   listAll(scope: GridScope): Promise<GridRecord[]>;
   /** How many fixtures the filter matches: the same selection as `listAll`. */
@@ -69,20 +74,31 @@ export interface MatchGridReader {
 /** Whether rows lie on either side of a page: newer ones before it, older ones after it. */
 export type PageSides = { newer: boolean; older: boolean };
 
-/**
- * One page of the grid and which sides of it hold more rows. Asks for one row more than the page
- * holds, on the side it reads towards; the other side holds the row its cursor came from, unless
- * a stale or edited cursor names a row the filters no longer match.
- */
+export type GridPagination = PageSides & {
+  pageInfo: { currentPage: number | null; totalPages: number } | null;
+};
+
+/** One page of the grid and its position in the full filtered result. */
 export async function listMatchGrid(
   deps: { reader: MatchGridReader },
   page: GridPage,
-): Promise<{ rows: GridRow[] } & PageSides> {
-  const rows = await deps.reader.list({ ...page, limit: page.limit + 1 });
-  const more = rows.length > page.limit;
-  // Read backwards, the extra row is the one furthest from `before`: the newest, first.
-  if (page.before) return { rows: more ? rows.slice(1) : rows, newer: more, older: true };
-  return { rows: rows.slice(0, page.limit), newer: page.cursor !== undefined, older: more };
+): Promise<{ rows: GridRow[] } & GridPagination> {
+  const { rows, position } = await deps.reader.list(page);
+  if (!position) return { rows, newer: false, older: false, pageInfo: null };
+
+  const { newerMatches, totalMatches } = position;
+  const older = newerMatches + rows.length < totalMatches;
+  // A backfill can move a cursor off a page boundary while its rows are still readable.
+  const aligned = newerMatches % page.limit === 0 && (!older || rows.length === page.limit);
+  return {
+    rows,
+    newer: newerMatches > 0,
+    older,
+    pageInfo: {
+      currentPage: aligned ? newerMatches / page.limit + 1 : null,
+      totalPages: Math.ceil(totalMatches / page.limit),
+    },
+  };
 }
 
 /** A settled grid row: its result and how each column's outcome settled on it. */
@@ -150,15 +166,15 @@ function knownResult(row: { id: string; result: Score | null }): Score {
 export async function searchMatches(
   deps: { reader: MatchGridReader },
   search: MatchSearch,
-): Promise<{ rows: SettledGridRow[] } & PageSides> {
-  const { rows, ...sides } = await listMatchGrid(deps, {
+): Promise<{ rows: SettledGridRow[] } & GridPagination> {
+  const { rows, ...pagination } = await listMatchGrid(deps, {
     ...settledScope(search),
     cursor: search.cursor,
     before: search.before,
     limit: search.limit,
   });
   return {
-    ...sides,
+    ...pagination,
     rows: rows.map((row) => {
       const result = knownResult(row);
       return { ...row, result, outcomes: gridOutcomes(result) };

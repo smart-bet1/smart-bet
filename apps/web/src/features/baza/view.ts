@@ -214,17 +214,19 @@ export type PageLinks = Record<"first" | "previous" | "next", BazaSearch | null>
 
 /**
  * The pager's links around the page shown: previous and next where the API says rows lie, and
- * the first page from any later one. The first page drops the page and so is read as of the
- * moment its URL names, or now. A later page that was refused or shows nothing still leads back.
+ * the first page from any later one, keeping its data moment. A later page that was refused
+ * or shows nothing still leads back.
  */
 export function pageLinksOf(
   search: BazaSearch,
-  page: Pick<MatchGridPage, "rows" | "nextCursor" | "prevCursor"> | null,
+  page: Pick<MatchGridPage, "asOf" | "rows" | "nextCursor" | "prevCursor" | "pageInfo"> | null,
 ): PageLinks {
   const filters = filtersOf(search);
-  const onFirst = page !== null && page.rows.length > 0 && page.prevCursor === null;
+  const hasRows = page !== null && page.rows.length > 0;
+  const onFirst = hasRows && page.prevCursor === null && page.pageInfo?.currentPage !== null;
+  const firstPage = page ? { ...filters, asOf: page.asOf } : filters;
   return {
-    first: isLaterPage(search) && !onFirst ? filters : null,
+    first: isLaterPage(search) && !onFirst ? firstPage : null,
     previous: page?.prevCursor ? { ...filters, before: page.prevCursor } : null,
     next: page?.nextCursor ? { ...filters, cursor: page.nextCursor } : null,
   };

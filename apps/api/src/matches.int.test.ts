@@ -23,6 +23,7 @@ const user = await createSignedIn("user");
 const championshipId = randomUUID();
 const otherChampionshipId = randomUUID();
 const pagingChampionship = randomUUID();
+const backfillChampionship = randomUUID();
 const summaryChampionship = randomUUID();
 const twinsChampionship = randomUUID();
 const [teamA, teamB, teamC] = [randomUUID(), randomUUID(), randomUUID()];
@@ -89,6 +90,7 @@ beforeAll(async () => {
       { id: championshipId, name: "Matches League" },
       { id: otherChampionshipId, name: "Other League" },
       { id: pagingChampionship, name: "Paging League" },
+      { id: backfillChampionship, name: "Paging Backfill League" },
       { id: summaryChampionship, name: "Summary League" },
       { id: twinsChampionship, name: "Twins League" },
     ],
@@ -161,6 +163,7 @@ afterAll(async () => {
           championshipId,
           otherChampionshipId,
           pagingChampionship,
+          backfillChampionship,
           summaryChampionship,
           twinsChampionship,
         ],
@@ -238,8 +241,12 @@ describe("GET /api/matches", () => {
   );
 
   it("needs every odds filter to match", async () => {
-    expect(idsOf(await page({ home: "2.1", draw: "3,4" }))).toEqual([ids.exact]);
-    expect(idsOf(await page({ home: "2.1", draw: "3.5" }))).toEqual([]);
+    const one = await page({ home: "2.1", draw: "3,4" });
+    const empty = await page({ home: "2.1", draw: "3.5" });
+    expect(idsOf(one)).toEqual([ids.exact]);
+    expect(one.pageInfo).toEqual({ currentPage: 1, totalPages: 1 });
+    expect(idsOf(empty)).toEqual([]);
+    expect(empty.pageInfo).toBeNull();
   });
 
   it.each(["1", "abc", "2.1.1", "0,5", "2.12345"])(
@@ -295,6 +302,7 @@ describe("GET /api/matches", () => {
     do {
       const result: MatchGridPage = await page({ limit: "2", ...(cursor ? { cursor } : {}) });
       expect(result.rows.length).toBeLessThanOrEqual(2);
+      expect(result.pageInfo).toEqual({ currentPage: seen.length / 2 + 1, totalPages: 4 });
       seen.push(...idsOf(result));
       cursor = result.nextCursor;
     } while (cursor);
@@ -317,6 +325,7 @@ describe("GET /api/matches", () => {
       const expected = forward[index];
       expect(idsOf(shown)).toEqual(expected ? idsOf(expected) : []);
       expect(shown.asOf).toBe(expected?.asOf);
+      expect(shown.pageInfo).toEqual(expected?.pageInfo);
       expect(shown.nextCursor).toBe(expected?.nextCursor);
       expect(shown.prevCursor === null).toBe(index === 0);
     }
@@ -347,15 +356,40 @@ describe("GET /api/matches", () => {
 
     const first = await page({ ...scope, asOf });
     expect(idsOf(first)).toEqual([settled]);
+    expect(first.pageInfo).toEqual({ currentPage: 1, totalPages: 2 });
     const cursor = first.nextCursor ?? "";
     const second = await page({ ...scope, cursor });
     expect(second.asOf).toBe(asOf);
     expect(idsOf(second)).toEqual([old]);
+    expect(second.pageInfo).toEqual({ currentPage: 2, totalPages: 2 });
     expect(second.nextCursor).toBeNull();
 
     expect(idsOf(await page({ championshipId: pagingChampionship }))).toEqual([settled, late, old]);
     expect((await get({ ...scope, cursor, asOf: NOW.toISOString() })).status).toBe(400);
     expect((await get({ ...scope, cursor, asOf })).status).toBe(200);
+  });
+
+  it("keeps cursor rows and an accurate total when a backfill shifts page boundaries", async () => {
+    const scope = { championshipId: backfillChampionship, limit: "2" };
+    const add = (day: string) =>
+      fixture(`2025-02-${day}T18:00:00.000Z`, {
+        championship: backfillChampionship,
+        result: [1, 0, 120],
+      });
+    const firstId = await add("04");
+    const cursorId = await add("03");
+    const olderId = await add("02");
+    const lastId = await add("01");
+    const first = await page(scope);
+    expect(idsOf(first)).toEqual([firstId, cursorId]);
+    expect(first.pageInfo).toEqual({ currentPage: 1, totalPages: 2 });
+
+    await add("05");
+    const unaligned = await page({ ...scope, cursor: first.nextCursor ?? "" });
+    expect(idsOf(unaligned)).toEqual([olderId, lastId]);
+    expect(unaligned.pageInfo).toEqual({ currentPage: null, totalPages: 3 });
+    expect(unaligned.nextCursor).toBeNull();
+    expect(unaligned.prevCursor).toEqual(expect.any(String));
   });
 
   it("answers 400 for an asOf later than now, given or in a cursor", async () => {

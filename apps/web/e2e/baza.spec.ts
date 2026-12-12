@@ -495,14 +495,20 @@ test("only a new effective filter sends an application, without waiting to show 
 
   const rows = grid(page).locator("tbody tr[data-row]");
   try {
-    const cursor = matchGridCursor("2025-04-01T00:00:00.000Z", {
+    const pageAsOf = "2025-04-01T00:00:00.000Z";
+    const cursor = matchGridCursor(pageAsOf, {
       id: championship.id,
-      kickoffAt: "2025-03-31T00:00:00.000Z",
+      kickoffAt: "2025-03-08T00:00:00.000Z",
     });
     await page.goto(`/baza?championshipId=${championship.id}&cursor=${cursor}`);
     await waitForGrid(page);
     await page.getByRole("link", { name: ru.Baza.pages.first }).click();
-    await expect(page).toHaveURL(new RegExp(`/baza\\?championshipId=${championship.id}$`));
+    await expect(page).toHaveURL(
+      (url) =>
+        url.searchParams.get("championshipId") === championship.id &&
+        url.searchParams.get("asOf") === pageAsOf &&
+        !url.searchParams.has("cursor"),
+    );
     await page.goto(`/baza?championshipId=${championship.id}&home=2.1`);
     await waitForGrid(page);
     await page.reload();
@@ -760,6 +766,8 @@ test("pages go forward, back and to the first one, each with its own rows, in th
       .locator("tbody tr[data-row]")
       .evaluateAll((rows) => rows.map((row) => row.querySelectorAll("td")[1]?.textContent ?? ""));
   const pages = page.getByRole("navigation", { name: ru.Baza.pages.label });
+  const position = (current: number, total: number) =>
+    page.getByText(`Страница ${current} из ${total}`, { exact: true });
   const link = (name: string) => pages.getByRole("link", { name, exact: true });
   const firstRow = grid(page).locator("tbody tr[data-row]").first();
   /**
@@ -769,7 +777,9 @@ test("pages go forward, back and to the first one, each with its own rows, in th
   const shows = async (index: number, { turned = true } = {}) => {
     await expect.poll(shownKickoffs).toEqual(kickoffsOf(index));
     if (turned) await expect(firstRow).toBeInViewport();
-    const last = (index + 1) * PAGE_SIZE >= paging.matches;
+    const total = Math.ceil(paging.matches / PAGE_SIZE);
+    await expect(position(index + 1, total)).toBeVisible();
+    const last = index + 1 === total;
     await expect(link(ru.Baza.pages.next)).toHaveCount(last ? 0 : 1);
     await expect(link(ru.Baza.pages.previous)).toHaveCount(index === 0 ? 0 : 1);
     await expect(link(ru.Baza.pages.first)).toHaveCount(index === 0 ? 0 : 1);
@@ -803,7 +813,7 @@ test("pages go forward, back and to the first one, each with its own rows, in th
   const second = page.url();
   await turn(ru.Baza.pages.first);
   await shows(0);
-  await expect(page).toHaveURL(new RegExp(`/baza\\?championshipId=${paging.id}$`));
+  expect(new URL(page.url()).searchParams.get("asOf")).toBe(asOf);
 
   // The browser's Back returns to the page before, and a reload or shared link opens the same.
   await page.goBack();
@@ -812,11 +822,34 @@ test("pages go forward, back and to the first one, each with its own rows, in th
   await page.goBack();
   await expect(page).toHaveURL(third);
   await expect.poll(shownKickoffs).toEqual(kickoffsOf(2));
+  await expect(position(3, 3)).toBeVisible();
   await page.goto(second);
+  await waitForGrid(page);
+  await shows(1, { turned: false });
+  await page.reload();
   await waitForGrid(page);
   await shows(1, { turned: false });
   // Going back to the first page by previous offers neither previous nor first.
   await turn(ru.Baza.pages.previous);
   await shows(0);
   await expect(page).toHaveURL(/[?&]before=/);
+
+  await turn(ru.Baza.pages.next);
+  await shows(1);
+  const from = grid(page).getByLabel(`${ru.Baza.columns.kickoff}: ${ru.DataGrid.dateFrom}`, {
+    exact: true,
+  });
+  await typeUntil(from, "2024-12-31", () =>
+    expect(page).toHaveURL(/[?&]from=2024-12-31(?:&|$)/, { timeout: 3_000 }),
+  );
+  await expect(position(1, 1)).toBeVisible();
+  await expect(pages).toHaveCount(0);
+  expect(new URL(page.url()).searchParams.has("cursor")).toBe(false);
+
+  await typeUntil(from, "2025-01-01", () =>
+    expect(page).toHaveURL(/[?&]from=2025-01-01(?:&|$)/, { timeout: 3_000 }),
+  );
+  await expect(grid(page).getByText(ru.DataGrid.empty, { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Страница \d+ из \d+$/)).toHaveCount(0);
+  await expect(pages).toHaveCount(0);
 });
