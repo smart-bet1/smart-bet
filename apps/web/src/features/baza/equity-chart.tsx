@@ -13,6 +13,7 @@ import { useTranslations } from "next-intl";
 import { useId, useMemo, useTransition } from "react";
 import { CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis } from "recharts";
 import { formatDateTime, formatProfit, formatSignedProfit } from "../../i18n/format.ts";
+import { betTicks, profitTicks } from "./chart-ticks.ts";
 import { type BazaSearch, bazaHref, CHART_KEY, type EquityPoint } from "./view.ts";
 
 /** Picks the outcome whose equity curve is drawn; the choice is the page's URL. */
@@ -55,6 +56,9 @@ export function ChartOutcomeSelect({
 
 type Drawn = EquityPoint & { y: number };
 
+/** At most this many labels per axis, so they stay apart from a few bets to thousands. */
+const MAX_TICKS = 6;
+
 /** The running flat-stake profit after each bet, oldest kickoff first. */
 export function EquityChart({
   points,
@@ -78,18 +82,38 @@ export function EquityChart({
     (): Drawn[] => points.map((point) => ({ ...point, y: Number(point.profit) })),
     [points],
   );
+  const xAxis = useMemo(() => betTicks(data.length, MAX_TICKS), [data]);
+  const yAxis = useMemo(
+    () =>
+      profitTicks(
+        data.map((point) => point.y),
+        MAX_TICKS,
+      ),
+    [data],
+  );
   return (
     <figure aria-label={label} className="m-0">
       <ChartContainer config={config} className="aspect-auto h-64 w-full">
         <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
           <CartesianGrid vertical={false} />
-          <XAxis dataKey="bet" tickLine={false} axisLine={false} minTickGap={24} />
+          <XAxis
+            dataKey="bet"
+            type="number"
+            domain={xAxis.domain}
+            ticks={xAxis.ticks}
+            interval="preserveStart"
+            tickLine={false}
+            axisLine={false}
+            minTickGap={24}
+          />
           <YAxis
             tickLine={false}
             axisLine={false}
             width="auto"
-            // Break-even stays in view, so a curve that never crosses it still reads against it.
-            domain={[(min: number) => Math.min(min, 0), (max: number) => Math.max(max, 0)]}
+            // Round steps that always include break-even, so a curve that never crosses it still
+            // reads against it. The domain covers every value: nothing is clipped.
+            domain={yAxis.domain}
+            ticks={yAxis.ticks}
             tickFormatter={(value: number) => formatProfit(value.toFixed(2))}
           />
           <ReferenceLine y={0} strokeDasharray="4 4" />

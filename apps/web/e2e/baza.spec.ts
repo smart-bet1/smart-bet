@@ -431,8 +431,11 @@ async function apiSummary(page: Page): Promise<string[]> {
 }
 
 const chartSelect = (page: Page) => page.getByLabel(ru.Baza.summary.chartOutcome);
-const chartTitle = (column: (typeof matchGridColumns)[number]) =>
-  ru.Baza.summary.chartTitle.replace("{outcome}", ru.Baza.columns[column]);
+// The select names the outcome; the chart says it in its accessible name, not a visible title.
+const chart = (page: Page, column: (typeof matchGridColumns)[number]) =>
+  page.getByRole("figure", {
+    name: ru.Baza.summary.chartLabel.replace("{outcome}", ru.Baza.columns[column]),
+  });
 
 test("only a new effective filter sends an application, without waiting to show zero rows", async ({
   page,
@@ -533,7 +536,8 @@ test("the summary is the API's for the grid's filters, under one data moment, an
   const shown = formatDateTime(asOf, { locale: "ru", timeZone: ZONE });
   await expect(moment).toHaveText(ru.Baza.asOf.replace("{dateTime}", shown));
   await expect(page.getByText(ru.Baza.asOf.replace("{dateTime}", ""))).toHaveCount(1);
-  await expect(page.getByRole("heading", { name: chartTitle("home") })).toBeVisible();
+  await expect(chart(page, "home")).toBeVisible();
+  await expect(page.getByRole("heading", { name: ru.Baza.columns.home })).toHaveCount(0);
   await expect(page.locator(".recharts-line-curve")).toHaveCount(1);
   await expect(page.getByText(ru.HistoryNote.label)).toBeVisible();
 
@@ -549,7 +553,7 @@ test("the summary is the API's for the grid's filters, under one data moment, an
     await chartSelect(page).selectOption("draw");
     await expect(page).toHaveURL(/[?&]chart=draw(?:&|$)/, { timeout: 3_000 });
   }).toPass({ intervals: [1_000, 2_000], timeout: 20_000 });
-  await expect(page.getByRole("heading", { name: chartTitle("draw") })).toBeVisible();
+  await expect(chart(page, "draw")).toBeVisible();
 
   const [alpha] = teams;
   await grid(page).getByRole("button", { name: alpha.name, exact: true }).first().click();
@@ -563,7 +567,7 @@ test("the summary is the API's for the grid's filters, under one data moment, an
   await page.reload();
   await waitForGrid(page);
   await expect(chartSelect(page)).toHaveValue("draw");
-  await expect(page.getByRole("heading", { name: chartTitle("draw") })).toBeVisible();
+  await expect(chart(page, "draw")).toBeVisible();
   await expect(page.locator(".recharts-line-curve")).toHaveCount(1);
   expect(await shownSummary(page)).toEqual(small);
 });
