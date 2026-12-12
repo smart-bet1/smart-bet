@@ -153,6 +153,19 @@ describe("a saved filter", () => {
     expect(summary.matchCount).toBe(3);
   });
 
+  it("keeps a rolling period by its name, alongside a state with a kickoff range", async () => {
+    const user = await createSignedIn("user");
+    await saved(user.cookie, "Диапазон", { championshipId, from: "2025-04-01" });
+    await saved(user.cookie, "Последние 30 дней", { championshipId, period: "30d" });
+    const states = (await list(user.cookie)).map((filter) => filter.state);
+    expect(states).toEqual(
+      expect.arrayContaining([
+        corridor({ championshipId, period: "30d" }),
+        corridor({ championshipId, from: "2025-04-01T00:00:00.000Z" }),
+      ]),
+    );
+  });
+
   it("is listed newest first, by pages", async () => {
     const user = await createSignedIn("user");
     const first = await saved(user.cookie, "Первый");
@@ -250,6 +263,8 @@ describe("POST /api/saved-filters refusals", () => {
     ["paging", { cursor: "x" }],
     ["an asOf", { asOf: "2025-04-10T00:00:00.000Z" }],
     ["the chart", { chart: "home" }],
+    ["a period it does not know", { period: "1y" }],
+    ["a period with a kickoff range", { period: "7d", from: "2025-04-01" }],
   ])("answers 400 for %s in the filters", async (_, filters) => {
     const user = await createSignedIn("user");
     const res = await save(user.cookie, { name: "x", mode: "corridor", state: corridor(filters) });

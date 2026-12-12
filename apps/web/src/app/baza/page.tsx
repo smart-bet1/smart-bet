@@ -8,7 +8,14 @@ import { AsOfLine } from "../../features/baza/as-of-line.tsx";
 import { BazaScreen } from "../../features/baza/baza-screen.tsx";
 import { BazaSummary } from "../../features/baza/baza-summary.tsx";
 import { SaveFilter } from "../../features/baza/save-filter.tsx";
-import { bazaHref, bazaSearchFrom, filtersOf, summarySearchOf } from "../../features/baza/view.ts";
+import {
+  bazaHref,
+  bazaSearchFrom,
+  filtersOf,
+  periodDaysOf,
+  resolvedSearchOf,
+  summarySearchOf,
+} from "../../features/baza/view.ts";
 import { isWebFlagOn, requireWebFlag } from "../../flags.ts";
 import { requestTimeZone } from "../../lib/request-time-zone.ts";
 import { TimeZoneCookie } from "../../lib/time-zone-cookie.tsx";
@@ -30,8 +37,13 @@ export default async function BazaPage({ searchParams }: PageProps<"/baza">) {
   // browser has told it (TimeZoneCookie), or without JS.
   const timeZone = await requestTimeZone();
   const deps = { apiUrl, request: await apiRequest(clientIp), timeZone };
+  // A rolling period covers the days through today in the user's zone, or through the day of the
+  // moment the URL pins, so a pinned link shows the same matches on any day.
+  const now = Date.now();
+  const period = periodDaysOf(search, timeZone, now);
+  const sent = resolvedSearchOf(search, timeZone, now);
   const [result, t, canSave, trackFilterApplications] = await Promise.all([
-    searchMatches(search, deps),
+    searchMatches(sent, deps),
     getTranslations("Baza"),
     isWebFlagOn("savedFilters"),
     isWebFlagOn("betaOverview"),
@@ -41,7 +53,7 @@ export default async function BazaPage({ searchParams }: PageProps<"/baza">) {
   // Its own result: when it fails, the grid still shows. No page, no summary: the grid's message
   // already says why.
   const summary = result.ok
-    ? await summarizeMatches(summarySearchOf(search, result.page.asOf), deps)
+    ? await summarizeMatches(summarySearchOf(sent, result.page.asOf), deps)
     : null;
   return (
     <>
@@ -66,6 +78,7 @@ export default async function BazaPage({ searchParams }: PageProps<"/baza">) {
         <BazaScreen
           result={result}
           search={search}
+          period={period}
           timeZone={timeZone}
           trackFilterApplications={trackFilterApplications}
         />

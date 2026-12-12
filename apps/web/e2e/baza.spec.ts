@@ -8,6 +8,7 @@ import {
 } from "@smart-bet/contracts";
 import {
   apiQueryOf,
+  type BazaSearch,
   bazaSearchFrom,
   summaryQueryOf,
   withoutTrailingZeros,
@@ -131,11 +132,13 @@ async function shownRows(page: Page): Promise<string[]> {
     );
 }
 
-/** The API's rows for the page's query, read as of the moment the page shows. */
-async function apiRows(page: Page, timeZone: string): Promise<string[]> {
+/**
+ * The API's rows for the page's query, or the search given, read as of the moment the page shows.
+ */
+async function apiRows(page: Page, timeZone: string, given?: BazaSearch): Promise<string[]> {
   const asOf = await page.locator("time[datetime]").first().getAttribute("datetime");
   // The page's URL read as the page reads it, e.g. its last kickoff day sent as the next day.
-  const search = bazaSearchFrom(Object.fromEntries(new URL(page.url()).searchParams));
+  const search = given ?? bazaSearchFrom(Object.fromEntries(new URL(page.url()).searchParams));
   const query = new URLSearchParams({ ...apiQueryOf(search, timeZone), asOf: asOf ?? "" });
   const res = await page.request.get(`${API_URL}/api/matches?${query}`);
   expect(res.status()).toBe(200);
@@ -612,6 +615,59 @@ test("kickoffs and the date filter are in the browser's zone", async ({ page }) 
   const expected = ["Gamma FC – Delta FC 1:0"];
   await expect.poll(() => shownRows(page)).toEqual(expected);
   expect(await apiRows(page, ZONE)).toEqual(expected);
+});
+
+test("a rolling period in a link covers the days through the day of its moment", async ({
+  page,
+}) => {
+  const header = ru.Baza.columns.kickoff;
+  const from = grid(page).getByLabel(`${header}: ${ru.DataGrid.dateFrom}`, { exact: true });
+  const to = grid(page).getByLabel(`${header}: ${ru.DataGrid.dateTo}`, { exact: true });
+  // The link pins its moment, so it shows the same days on any day it is opened: the 7 days
+  // through that moment's day in Moscow, the late match of 10 March (11 March there) included.
+  const opened = async (asOf: string, days: { from: string; to: string }, count: number) => {
+    await page.goto(`/baza?championshipId=${championship.id}&asOf=${asOf}&period=7d`);
+    await expect(from).toHaveValue(days.from);
+    await expect(to).toHaveValue(days.to);
+    await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(count);
+    const asked = { championshipId: championship.id, ...days };
+    expect(await shownRows(page)).toEqual(await apiRows(page, ZONE, asked));
+  };
+  await opened("2025-03-12T12:00:00.000Z", { from: "2025-03-06", to: "2025-03-12" }, 4);
+  // Another moment: the same period, the week that ends on its day.
+  await opened("2025-03-09T12:00:00.000Z", { from: "2025-03-03", to: "2025-03-09" }, 6);
+
+  // A day typed into the date filter replaces the period with a range.
+  await waitForGrid(page);
+  await typeUntil(from, "2025-03-05", () =>
+    expect(page).toHaveURL(/[?&]from=2025-03-05&to=2025-03-09(?:&|$)/, { timeout: 3_000 }),
+  );
+  expect(new URL(page.url()).searchParams.has("period")).toBe(false);
+  await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(4);
+});
+
+test("a period's days follow the zone the page learns, and an odds edit keeps the period", async ({
+  page,
+}) => {
+  // As on a first visit: the page renders in UTC, then again in the browser's zone.
+  await page.context().clearCookies({ name: "tz" });
+  // 22:00 UTC on 12 March is already 13 March in Moscow.
+  await page.goto(
+    `/baza?championshipId=${championship.id}&asOf=2025-03-12T22:00:00.000Z&period=7d`,
+  );
+  const header = ru.Baza.columns.kickoff;
+  const from = grid(page).getByLabel(`${header}: ${ru.DataGrid.dateFrom}`, { exact: true });
+  const to = grid(page).getByLabel(`${header}: ${ru.DataGrid.dateTo}`, { exact: true });
+  await expect(from).toHaveValue("2025-03-07");
+  await expect(to).toHaveValue("2025-03-13");
+  await waitForGrid(page);
+  const home = grid(page).getByRole("textbox", { name: ru.Baza.columns.home, exact: true });
+  await typeUntil(home, "2,1", () =>
+    expect(page).toHaveURL(/[?&]home=2%2C1(?:&|$)/, { timeout: 3_000 }),
+  );
+  const params = new URL(page.url()).searchParams;
+  expect(params.get("period")).toBe("7d");
+  expect(params.has("from") || params.has("to")).toBe(false);
 });
 
 test("without a known zone the page shows times in UTC", async ({ page }) => {

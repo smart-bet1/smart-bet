@@ -9,7 +9,7 @@ import { calendarDayAt, startOfDay } from "./time-zone.ts";
 // Links into База from outside its feature. База's URL names its filters as the API does, except
 // the kickoff range: calendar days in the user's zone, `to` the last day shown, included. Its page
 // reads them back to instants (features/baza/view.ts, apiQueryOf), and passes a value that is not
-// a day on to the API as it is.
+// a day on to the API as it is. A rolling period goes as its name; the page resolves it.
 
 /** Filters as a saved filter keeps them: the kickoff range as UTC instants, `to` excluded. */
 export type StoredFilters = SavedFilterState["filters"];
@@ -38,6 +38,7 @@ const LINK_KEYS = {
   side: true,
   from: true,
   to: true,
+  period: true,
   ...(Object.fromEntries(matchGridColumns.map((column) => [column, true])) as Record<
     MatchGridColumn,
     true

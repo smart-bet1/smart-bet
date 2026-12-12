@@ -115,6 +115,51 @@ test("a filter saved in База is listed with its conditions and opens on the 
   await expect.poll(() => shownRows(page)).toEqual(expected);
 });
 
+test("a filter saved with a rolling period keeps it, and opens on the days through today", async ({
+  page,
+}, testInfo) => {
+  await page.goto(`/baza?championshipId=${championship.id}&period=ytd`);
+  const header = ru.Baza.columns.kickoff;
+  const from = grid(page).getByLabel(`${header}: ${ru.DataGrid.dateFrom}`, { exact: true });
+  const to = grid(page).getByLabel(`${header}: ${ru.DataGrid.dateTo}`, { exact: true });
+  // Today in the browser's zone, as the page resolves the period.
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE }).format(new Date());
+  await expect(from).toHaveValue(`${today.slice(0, 4)}-01-01`);
+  await expect(to).toHaveValue(today);
+
+  const name = uniqueName("period", testInfo.project.name);
+  const field = page.getByLabel(ru.Baza.save.name);
+  await until(
+    () => field.fill(name),
+    () => expect(field).toHaveValue(name, { timeout: 2_000 }),
+  );
+  await page.getByRole("button", { name: ru.Baza.save.submit }).click();
+  await expect(page.getByRole("status").filter({ hasText: name })).toBeVisible();
+  const res = await page.request.get(`${API_URL}/api/saved-filters?limit=100`);
+  const { filters } = (await res.json()) as { filters: SavedFilter[] };
+  // The period itself, not the days it covered today.
+  expect(filters.find((filter) => filter.name === name)?.state).toEqual({
+    version: 1,
+    filters: { championshipId: championship.id, period: "ytd" },
+  });
+
+  await page.goto("/saved-filters");
+  const conditions = item(page, name).getByRole("list", {
+    name: ru.SavedFilters.conditions.label.replace("{name}", name),
+  });
+  await expect(conditions.getByRole("listitem")).toHaveText([
+    ru.SavedFilters.conditions.championship,
+    ru.SavedFilters.conditions.kickoffPeriod.replace(
+      "{period}",
+      ru.SavedFilters.conditions.periods.ytd,
+    ),
+  ]);
+  await item(page, name).getByRole("link", { name: ru.SavedFilters.open }).click();
+  await expect(page).toHaveURL(`/baza?championshipId=${championship.id}&period=ytd`);
+  await expect(from).toHaveValue(`${today.slice(0, 4)}-01-01`);
+  await expect(to).toHaveValue(today);
+});
+
 test("a filter is renamed in place and deleted after confirming", async ({ page }, testInfo) => {
   const name = uniqueName("rename", testInfo.project.name);
   const renamed = `${name} new`;

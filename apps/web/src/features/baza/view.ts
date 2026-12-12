@@ -1,6 +1,8 @@
 import {
+  type DatePeriod,
   type FilterAppliedInput,
   filterAppliedSchema,
+  isDatePeriod,
   isOddsFilterValue,
   type MatchGridColumn,
   type MatchGridPage,
@@ -12,6 +14,7 @@ import {
 } from "@smart-bet/contracts";
 import type { DataGridCellTone, DataGridFilterValues } from "@smart-bet/ui";
 import { calendarDate, startOfDay } from "../../lib/time-zone.ts";
+import { type PeriodDays, periodDays, periodToday } from "./period.ts";
 
 // What the База page keeps in its URL and sends to GET /api/matches, apart from how it is drawn.
 // Pure, so every rule is unit-tested. Values travel as typed: the API validates them and says
@@ -26,6 +29,7 @@ const FILTER_KEYS = [
   "side",
   "from",
   "to",
+  "period",
   ...matchGridColumns,
 ] as const;
 /** Which outcome's equity curve the page draws: the page's own choice, never sent to the API. */
@@ -37,7 +41,8 @@ type SearchKey = (typeof SEARCH_KEYS)[number];
 
 /**
  * The page's URL query: the API's filters, except that `to` is the last kickoff day shown,
- * included, as the date filter reads; all optional.
+ * included, as the date filter reads, and that a rolling `period` can stand in for `from` and
+ * `to`; all optional.
  */
 export type BazaSearch = Partial<Record<SearchKey, string>>;
 
@@ -47,7 +52,10 @@ const isGridColumn = (field: string): field is MatchGridColumn =>
 /** The grid's kickoff column; its filter is the date range `from`–`to`. */
 export const KICKOFF_COLUMN = "kickoff";
 
-/** The search in the page's query: its own keys only, with single, non-empty values. */
+/**
+ * The search in the page's query: its own keys only, with single, non-empty values. A period is
+ * kept only if it is one the page knows and no `from` or `to` is given: a range wins.
+ */
 export function bazaSearchFrom(
   params: Readonly<Record<string, string | string[] | undefined>>,
 ): BazaSearch {
@@ -56,7 +64,38 @@ export function bazaSearchFrom(
     const value = params[key];
     if (typeof value === "string" && value.trim() !== "") search[key] = value.trim();
   }
+  if (!isDatePeriod(search.period) || search.from !== undefined || search.to !== undefined)
+    delete search.period;
   return search;
+}
+
+/** The search's period, if it names one. */
+const periodOf = (search: BazaSearch): DatePeriod | undefined =>
+  isDatePeriod(search.period) ? search.period : undefined;
+
+/**
+ * The days the search's period covers when read at `now`, in the user's zone: through the day of
+ * the page's moment (periodToday). Null without a period.
+ */
+export function periodDaysOf(search: BazaSearch, timeZone: string, now: number): PeriodDays | null {
+  const period = periodOf(search);
+  return period === undefined ? null : periodDays(period, periodToday(search, timeZone, now));
+}
+
+/**
+ * The search as the API is asked it: its period replaced by the days it covers when read at
+ * `now`. The page's URL, its links and a saved filter keep the period itself.
+ */
+export function resolvedSearchOf(search: BazaSearch, timeZone: string, now: number): BazaSearch {
+  const { period: _period, ...rest } = search;
+  const days = periodDaysOf(search, timeZone, now);
+  return days === null ? rest : { ...rest, ...days };
+}
+
+/** The search with a period in place of its kickoff range, from the first page. */
+export function withPeriod(search: BazaSearch, period: DatePeriod): BazaSearch {
+  const { from: _from, to: _to, ...rest } = filtersOf(search);
+  return { ...rest, period };
 }
 
 /** The day after a calendar date `YYYY-MM-DD`; anything else as it is, for the API to refuse. */
@@ -70,10 +109,11 @@ export function nextDay(date: string): string {
 /**
  * The query of GET /api/matches: the search as typed, except its days. The URL keeps calendar
  * days; the API gets instants in the user's zone: the start of `from` and the start of the day
- * after `to` (excluded). A value that is not a date goes as typed, for the API to refuse.
+ * after `to` (excluded). A value that is not a date goes as typed, for the API to refuse. A
+ * period is not the API's: resolve it first (resolvedSearchOf).
  */
 export function apiQueryOf(search: BazaSearch, timeZone: string): Record<string, string> {
-  const { from, to, [CHART_KEY]: _chart, ...rest } = search;
+  const { from, to, period: _period, [CHART_KEY]: _chart, ...rest } = search;
   const query: Record<string, string> = { ...rest };
   if (from !== undefined) query.from = startOfDay(from, timeZone) ?? from;
   if (to !== undefined)
@@ -89,15 +129,28 @@ export function summaryQueryOf(search: BazaSearch, timeZone: string): Record<str
 
 /**
  * The state a saved filter keeps for the search: the summary's filters, days as instants in the
- * user's zone, without the asOf moment, the page or the chart, so it replays as of any moment.
+ * user's zone, without the asOf moment, the page or the chart, so it replays as of any moment. A
+ * period is kept as it is, so the filter covers the days up to the day it is opened.
  */
 export function savedFilterStateOf(search: BazaSearch, timeZone: string): SavedFilterState {
   const { asOf: _moment, ...filters } = summaryQueryOf(search, timeZone);
-  return { version: SAVED_FILTER_STATE_VERSION, filters };
+  const period = periodOf(search);
+  return {
+    version: SAVED_FILTER_STATE_VERSION,
+    filters: period === undefined ? filters : { ...filters, period },
+  };
 }
 
-function effectiveFilters(search: BazaSearch, timeZone: string): FilterAppliedInput | null {
-  const parsed = filterAppliedSchema.safeParse(savedFilterStateOf(search, timeZone).filters);
+function effectiveFilters(
+  search: BazaSearch,
+  timeZone: string,
+  now: number,
+): FilterAppliedInput | null {
+  const { asOf: _moment, ...applied } = summaryQueryOf(
+    resolvedSearchOf(search, timeZone, now),
+    timeZone,
+  );
+  const parsed = filterAppliedSchema.safeParse(applied);
   if (!parsed.success) return null;
   const { championshipId, teamId, side, from, to } = parsed.data;
   const filters: FilterAppliedInput = {};
@@ -119,16 +172,20 @@ function effectiveFilters(search: BazaSearch, timeZone: string): FilterAppliedIn
   return Object.keys(filters).length === 0 ? null : filters;
 }
 
-/** The changed effective filters, independent of page, chart and data moment. */
+/**
+ * The changed effective filters, independent of page, chart and data moment; a period counts as
+ * the days it covers on the day of `now`, the page's moment.
+ */
 export function appliedFilterChange(
   current: BazaSearch,
   next: BazaSearch,
   timeZone: string,
+  now: number,
 ): FilterAppliedInput | null {
-  const filters = effectiveFilters(next, timeZone);
+  const filters = effectiveFilters(next, timeZone, now);
   if (
     filters === null ||
-    JSON.stringify(filters) === JSON.stringify(effectiveFilters(current, timeZone))
+    JSON.stringify(filters) === JSON.stringify(effectiveFilters(current, timeZone, now))
   )
     return null;
   return filters;
@@ -189,30 +246,73 @@ function searchOf(search: BazaSearch): string {
 export const turnsPage = (from: BazaSearch, to: BazaSearch): boolean =>
   !samePage(from, to) && searchOf(from) === searchOf(to);
 
-/** The grid's filter row as the search sets it: odds by column, kickoff as a date range. */
-export function gridFiltersOf(search: BazaSearch): DataGridFilterValues {
+/**
+ * The grid's filter row as the search sets it: odds by column, kickoff as a date range; for a
+ * period, the days it covers (periodDaysOf), so the user sees which days are shown.
+ */
+export function gridFiltersOf(
+  search: BazaSearch,
+  period: PeriodDays | null = null,
+): DataGridFilterValues {
   const values: Record<string, DataGridFilterValues[string]> = {};
   for (const column of matchGridColumns) {
     const value = search[column];
     if (value !== undefined) values[column] = value;
   }
-  if (search.from !== undefined || search.to !== undefined)
+  if (period !== null) values[KICKOFF_COLUMN] = { ...period };
+  else if (search.from !== undefined || search.to !== undefined)
     values[KICKOFF_COLUMN] = { from: search.from ?? "", to: search.to ?? "" };
   return values;
 }
 
-/** The search with the grid's filter row replaced, from the first page. */
-export function withGridFilters(search: BazaSearch, grid: DataGridFilterValues): BazaSearch {
+/**
+ * The search with the grid's filter row replaced, from the first page. A period stays while the
+ * row still shows its days; once the user edits them, the typed range replaces it.
+ */
+export function withGridFilters(
+  search: BazaSearch,
+  grid: DataGridFilterValues,
+  period: PeriodDays | null = null,
+): BazaSearch {
   const next: BazaSearch = {};
   for (const key of ["asOf", "championshipId", "teamId", "side", CHART_KEY] as const) {
     if (search[key] !== undefined) next[key] = search[key];
   }
   const kickoff = grid[KICKOFF_COLUMN];
-  if (typeof kickoff === "object") {
+  const keepsPeriod =
+    period !== null &&
+    typeof kickoff === "object" &&
+    kickoff.from === period.from &&
+    kickoff.to === period.to;
+  if (keepsPeriod && search.period !== undefined) next.period = search.period;
+  else if (typeof kickoff === "object") {
     if (kickoff.from !== "") next.from = kickoff.from;
     if (kickoff.to !== "") next.to = kickoff.to;
   }
   return { ...next, ...oddsToSend(search, grid) };
+}
+
+/**
+ * The filter row once the period's days moved, e.g. the page learnt the user's zone or passed
+ * midnight with the URL unchanged: a row still showing the old days shows the new ones, so the
+ * next send keeps the period. A row whose days the user edited stays as typed.
+ */
+export function withPeriodDaysMoved(
+  row: DataGridFilterValues,
+  before: PeriodDays | null,
+  after: PeriodDays | null,
+): DataGridFilterValues {
+  const kickoff = row[KICKOFF_COLUMN];
+  if (
+    before === null ||
+    after === null ||
+    typeof kickoff !== "object" ||
+    kickoff.from !== before.from ||
+    kickoff.to !== before.to ||
+    (before.from === after.from && before.to === after.to)
+  )
+    return row;
+  return { ...row, [KICKOFF_COLUMN]: { ...after } };
 }
 
 /** The filter row's odds by column; odds the API would refuse keep the last value sent. */
@@ -283,7 +383,7 @@ export function withUnreadableOdds(
 
 const VIEW_FILTERS = ["championshipId", "teamId", "side"] as const;
 /** The keys the grid's filter row sets. */
-const FILTER_ROW_KEYS = ["from", "to", ...matchGridColumns] as const;
+const FILTER_ROW_KEYS = ["from", "to", "period", ...matchGridColumns] as const;
 
 /**
  * Whether the grid shows another view, which opens scrolled to its start: another championship,
