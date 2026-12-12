@@ -15,7 +15,11 @@ import {
 } from "../src/features/baza/view.ts";
 import { formatDateTime } from "../src/i18n/format.ts";
 import { bazaSeed, E2E_API_PORT } from "./baza-data.ts";
-import { ru } from "./support.ts";
+import { datesButtonShowing, openDates, pickerDay, ru, tabTo } from "./support.ts";
+
+const range = (from: string, to: string) =>
+  ru.Baza.dates.range.replace("{from}", from).replace("{to}", to);
+const fromOnly = (from: string) => ru.Baza.dates.fromOnly.replace("{from}", from);
 
 // База against the real API and the seeded test database (playwright.config.ts): filters typed
 // into the grid show exactly the rows the API returns for the same query, and live in the URL; the
@@ -626,31 +630,131 @@ test("kickoffs and the date filter are in the browser's zone", async ({ page }) 
   // Times are in the browser's zone, which the header does not name.
   const header = ru.Baza.columns.kickoff;
   await expect(grid(page).getByRole("columnheader", { name: header, exact: true })).toBeVisible();
-  const from = grid(page).getByLabel(`${header}: ${ru.DataGrid.dateFrom}`, { exact: true });
-  const to = grid(page).getByLabel(`${header}: ${ru.DataGrid.dateTo}`, { exact: true });
-  await typeUntil(from, "2025-03-11", () =>
-    expect(page).toHaveURL(/[?&]from=2025-03-11(?:&|$)/, { timeout: 3_000 }),
-  );
-  await typeUntil(to, "2025-03-11", () =>
-    expect(page).toHaveURL(/[?&]to=2025-03-11(?:&|$)/, { timeout: 3_000 }),
-  );
+  await page.goto(`/baza?championshipId=${championship.id}&from=2025-03-10`);
+  await expect(datesButtonShowing(page, fromOnly("10.03.2025"))).toBeVisible();
+  const dialog = await openDates(page);
+  // Only the start is chosen, so the next day picked is the end; the start is picked again.
+  await dialog.getByRole("button", { name: `${ru.Baza.dates.from}: 10.03.2025` }).click();
+  await pickerDay(dialog, "2025-03-11").click();
+  await pickerDay(dialog, "2025-03-11").click();
+  await dialog.getByRole("button", { name: ru.Baza.dates.apply }).click();
+  await expect(page).toHaveURL(/[?&]from=2025-03-11&to=2025-03-11(?:&|$)/);
+  await expect(dialog).toBeHidden();
+  await expect(datesButtonShowing(page, range("11.03.2025", "11.03.2025"))).toBeFocused();
   const expected = ["Gamma FC – Delta FC 1:0"];
   await expect.poll(() => shownRows(page)).toEqual(expected);
   expect(await apiRows(page, ZONE)).toEqual(expected);
 });
 
+test("a period, the × on the button and the picker's reset set and remove the dates", async ({
+  page,
+}) => {
+  await expect(datesButtonShowing(page, ru.Baza.dates.all)).toBeVisible();
+  await expect(page.getByRole("button", { name: ru.Baza.dates.clear })).toHaveCount(0);
+
+  let dialog = await openDates(page);
+  await dialog.getByRole("button", { name: ru.Baza.dates.presets["30d"] }).click();
+  await expect(page).toHaveURL(/[?&]period=30d(?:&|$)/);
+  await expect(dialog).toBeHidden();
+  await expect(datesButtonShowing(page, ru.Baza.dates.chosen["30d"])).toBeFocused();
+
+  // Removed in one click, without opening the picker; from the keyboard, focus stays on the button.
+  const clear = page.getByRole("button", { name: ru.Baza.dates.clear });
+  await clear.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).not.toHaveURL(/[?&](?:period|from|to)=/);
+  await expect(datesButtonShowing(page, ru.Baza.dates.all)).toBeFocused();
+  await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(MATCH_COUNT);
+
+  dialog = await openDates(page);
+  await dialog.getByRole("button", { name: ru.Baza.dates.presets.ytd }).click();
+  await expect(page).toHaveURL(/[?&]period=ytd(?:&|$)/);
+  dialog = await openDates(page);
+  await expect(
+    dialog.getByRole("button", { name: ru.Baza.dates.presets.ytd, pressed: true }),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: ru.Baza.dates.reset }).click();
+  await expect(page).not.toHaveURL(/[?&](?:period|from|to)=/);
+  await expect(datesButtonShowing(page, ru.Baza.dates.all)).toBeFocused();
+});
+
+test("an end alone is a date filter, and the API's refusal of the dates shows under the button", async ({
+  page,
+}) => {
+  await page.goto(`/baza?championshipId=${championship.id}&from=2025-03-10`);
+  const dialog = await openDates(page);
+  await dialog.getByRole("button", { name: `${ru.Baza.dates.from}: 10.03.2025` }).click();
+  await dialog.getByRole("button", { name: ru.Baza.dates.clearFrom }).click();
+  await dialog
+    .getByRole("button", { name: `${ru.Baza.dates.to}: ${ru.Baza.dates.notChosen}` })
+    .click();
+  await pickerDay(dialog, "2025-03-09").click();
+  await dialog.getByRole("button", { name: ru.Baza.dates.apply }).click();
+  await expect(page).toHaveURL(/[?&]to=2025-03-09(?:&|$)/);
+  expect(new URL(page.url()).searchParams.has("from")).toBe(false);
+  const toOnly = ru.Baza.dates.toOnly.replace("{to}", "09.03.2025");
+  await expect(datesButtonShowing(page, toOnly)).toBeFocused();
+
+  // A day that does not exist, typed into the link: the API refuses it, the button says why.
+  await page.goto(`/baza?championshipId=${championship.id}&from=2025-02-30`);
+  const refused = datesButtonShowing(page, fromOnly("2025-02-30"));
+  await expect(refused).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByText(ru.Baza.errors.kickoff, { exact: true })).toBeVisible();
+});
+
+test("the date picker opens, moves, selects and closes from the keyboard", async ({
+  page,
+  browserName,
+}) => {
+  const button = datesButtonShowing(page, ru.Baza.dates.all);
+  await tabTo(page, browserName, button);
+  const dialog = page.getByRole("dialog", { name: ru.Baza.dates.dialog });
+  await expect(async () => {
+    if (!(await dialog.isVisible())) await page.keyboard.press("Enter");
+    await expect(dialog).toBeVisible({ timeout: 2_000 });
+  }).toPass({ intervals: [1_000, 2_000], timeout: 20_000 });
+  // The calendar has the focus, on today; an arrow moves it a day on.
+  const focusedDay = () =>
+    page.evaluate(() => document.activeElement?.closest("td")?.getAttribute("data-day") ?? null);
+  await expect.poll(focusedDay).not.toBeNull();
+  const today = await focusedDay();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(focusedDay).not.toBe(today);
+  const day = (await focusedDay()) ?? "";
+  await page.keyboard.press("Enter");
+  const [year, month, date] = day.split("-");
+  const shown = `${date}.${month}.${year}`;
+  await expect(
+    dialog.getByRole("button", { name: `${ru.Baza.dates.from}: ${shown}` }),
+  ).toBeVisible();
+
+  // Escape closes without applying; focus is back on the button.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(button).toBeFocused();
+  await expect(page).not.toHaveURL(/[?&](?:period|from|to)=/);
+
+  // Picked again and applied from the keyboard.
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeVisible();
+  await expect.poll(focusedDay).toBe(today);
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await tabTo(page, browserName, dialog.getByRole("button", { name: ru.Baza.dates.apply }));
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`[?&]from=${day}(?:&|$)`));
+  await expect(datesButtonShowing(page, fromOnly(shown))).toBeFocused();
+});
+
 test("a rolling period in a link covers the days through the day of its moment", async ({
   page,
 }) => {
-  const header = ru.Baza.columns.kickoff;
-  const from = grid(page).getByLabel(`${header}: ${ru.DataGrid.dateFrom}`, { exact: true });
-  const to = grid(page).getByLabel(`${header}: ${ru.DataGrid.dateTo}`, { exact: true });
+  const label = ru.Baza.dates.chosen["7d"];
   // The link pins its moment, so it shows the same days on any day it is opened: the 7 days
   // through that moment's day in Moscow, the late match of 10 March (11 March there) included.
   const opened = async (asOf: string, days: { from: string; to: string }, count: number) => {
     await page.goto(`/baza?championshipId=${championship.id}&asOf=${asOf}&period=7d`);
-    await expect(from).toHaveValue(days.from);
-    await expect(to).toHaveValue(days.to);
+    await expect(datesButtonShowing(page, label)).toBeVisible();
     await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(count);
     const asked = { championshipId: championship.id, ...days };
     expect(await shownRows(page)).toEqual(await apiRows(page, ZONE, asked));
@@ -659,11 +763,14 @@ test("a rolling period in a link covers the days through the day of its moment",
   // Another moment: the same period, the week that ends on its day.
   await opened("2025-03-09T12:00:00.000Z", { from: "2025-03-03", to: "2025-03-09" }, 6);
 
-  // A day typed into the date filter replaces the period with a range.
-  await waitForGrid(page);
-  await typeUntil(from, "2025-03-05", () =>
-    expect(page).toHaveURL(/[?&]from=2025-03-05&to=2025-03-09(?:&|$)/, { timeout: 3_000 }),
-  );
+  // The picker shows the period's days; a start picked in it replaces the period with a range.
+  const dialog = await openDates(page);
+  await expect(
+    dialog.getByRole("button", { name: `${ru.Baza.dates.to}: 09.03.2025` }),
+  ).toBeVisible();
+  await pickerDay(dialog, "2025-03-05").click();
+  await dialog.getByRole("button", { name: ru.Baza.dates.apply }).click();
+  await expect(page).toHaveURL(/[?&]from=2025-03-05&to=2025-03-09(?:&|$)/);
   expect(new URL(page.url()).searchParams.has("period")).toBe(false);
   await expect(grid(page).locator("tbody tr[data-row]")).toHaveCount(4);
 });
@@ -677,12 +784,16 @@ test("a period's days follow the zone the page learns, and an odds edit keeps th
   await page.goto(
     `/baza?championshipId=${championship.id}&asOf=2025-03-12T22:00:00.000Z&period=7d`,
   );
-  const header = ru.Baza.columns.kickoff;
-  const from = grid(page).getByLabel(`${header}: ${ru.DataGrid.dateFrom}`, { exact: true });
-  const to = grid(page).getByLabel(`${header}: ${ru.DataGrid.dateTo}`, { exact: true });
-  await expect(from).toHaveValue("2025-03-07");
-  await expect(to).toHaveValue("2025-03-13");
   await waitForGrid(page);
+  // The picker shows the period's days in the browser's zone, not in UTC.
+  const dialog = await openDates(page);
+  await expect(
+    dialog.getByRole("button", { name: `${ru.Baza.dates.from}: 07.03.2025` }),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: `${ru.Baza.dates.to}: 13.03.2025` }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
   const home = grid(page).getByRole("textbox", { name: ru.Baza.columns.home, exact: true });
   await typeUntil(home, "2,1", () =>
     expect(page).toHaveURL(/[?&]home=2%2C1(?:&|$)/, { timeout: 3_000 }),
@@ -690,6 +801,44 @@ test("a period's days follow the zone the page learns, and an odds edit keeps th
   const params = new URL(page.url()).searchParams;
   expect(params.get("period")).toBe("7d");
   expect(params.has("from") || params.has("to")).toBe(false);
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 375, height: 667 }, hasTouch: true });
+
+  test("the date picker fits the screen, and touch picks days, a period and the reset", async ({
+    page,
+  }) => {
+    await page.goto(`/baza?championshipId=${championship.id}&from=2025-03-10`);
+    let dialog = await openDates(page, { tap: true });
+    const box = await dialog.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+    expect((box?.x ?? 0) + (box?.width ?? Infinity)).toBeLessThanOrEqual(375);
+    expect(box?.y ?? -1).toBeGreaterThanOrEqual(0);
+    expect((box?.y ?? 0) + (box?.height ?? Infinity)).toBeLessThanOrEqual(667);
+    // One month only.
+    await expect(dialog.getByRole("grid")).toHaveCount(1);
+
+    await pickerDay(dialog, "2025-03-12").tap();
+    await dialog.getByRole("button", { name: ru.Baza.dates.apply }).tap();
+    await expect(page).toHaveURL(/[?&]from=2025-03-10&to=2025-03-12(?:&|$)/);
+    await expect(datesButtonShowing(page, range("10.03.2025", "12.03.2025"))).toBeVisible();
+
+    dialog = await openDates(page, { tap: true });
+    await dialog.getByRole("button", { name: ru.Baza.dates.presets["7d"] }).tap();
+    await expect(page).toHaveURL(/[?&]period=7d(?:&|$)/);
+    await page.getByRole("button", { name: ru.Baza.dates.clear }).tap();
+    await expect(page).not.toHaveURL(/[?&](?:period|from|to)=/);
+
+    dialog = await openDates(page, { tap: true });
+    await dialog.getByRole("button", { name: ru.Baza.dates.presets["3m"] }).tap();
+    await expect(page).toHaveURL(/[?&]period=3m(?:&|$)/);
+    dialog = await openDates(page, { tap: true });
+    await dialog.getByRole("button", { name: ru.Baza.dates.reset }).tap();
+    await expect(page).not.toHaveURL(/[?&](?:period|from|to)=/);
+    await expect(datesButtonShowing(page, ru.Baza.dates.all)).toBeVisible();
+  });
 });
 
 test("without a known zone the page shows times in UTC", async ({ page }) => {

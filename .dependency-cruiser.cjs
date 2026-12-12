@@ -1,5 +1,6 @@
 // Import rules from docs/adr/003-architecture-principles.md, sections 1, 2 and 10, as amended by
-// docs/adr/004-platform-code-and-flag-delivery.md and docs/adr/007-admin-app.md.
+// docs/adr/004-platform-code-and-flag-delivery.md and docs/adr/007-admin-app.md, and from
+// docs/adr/012-date-picker.md.
 // scripts/boundaries.test.ts proves every rule fires on a deliberate violation.
 const MODULES = "^packages/core/src/modules/([^/]+)/";
 const PLATFORM = "^packages/core/src/platform/";
@@ -168,6 +169,20 @@ module.exports = {
       comment: "The end-to-end test runner stays in each frontend's e2e/ and its config.",
       from: { pathNot: ["^apps/(web|admin)/e2e/", "^apps/(web|admin)/playwright\\.config\\.ts$"] },
       to: { path: E2E_RUNNER },
+    },
+    {
+      name: "date-fns-only-through-day-picker",
+      severity: "error",
+      comment: "date-fns comes in only as react-day-picker's dependency (ADR-012).",
+      from: {},
+      to: { path: "node_modules/(date-fns|@date-fns/[^/]+)/" },
+    },
+    {
+      name: "day-picker-only-in-ui",
+      severity: "error",
+      comment: "Apps use the shared date picker components, not react-day-picker (ADR-012).",
+      from: { pathNot: "^packages/ui/" },
+      to: { path: "node_modules/(react-day-picker|@daypicker/[^/]+)/" },
     },
     {
       name: "domain-no-node-builtins",

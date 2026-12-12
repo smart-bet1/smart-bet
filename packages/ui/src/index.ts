@@ -23,6 +23,12 @@ export {
   type DataGridSorting,
   type DateRangeFilterValue,
 } from "./components/data-grid.tsx";
+export {
+  DateRangePicker,
+  type DateRangePickerLabels,
+  type DateRangePickerProps,
+  type DayRange,
+} from "./components/date-range-picker.tsx";
 export { DensityToggle } from "./components/density-toggle.tsx";
 export {
   Dialog,

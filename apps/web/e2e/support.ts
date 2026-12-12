@@ -73,3 +73,31 @@ export async function signIn(page: Page, user: { email: string; password: string
   expect(response?.status()).toBe(200);
   await expect(page).toHaveURL(/\/account$/);
 }
+
+/** База's date button, whatever choice it shows. */
+const datesButton = (page: Page): Locator =>
+  page.getByRole("button", { name: new RegExp(`^${ru.Baza.dates.name}: `) });
+
+/** База's date button showing `label`, e.g. ru.Baza.dates.all. */
+export const datesButtonShowing = (page: Page, label: string): Locator =>
+  page.getByRole("button", { name: `${ru.Baza.dates.name}: ${label}`, exact: true });
+
+/**
+ * Opens База's date picker by a click, or a tap with `tap`, and returns its dialog. A click
+ * before React hydrates the page does nothing, so it is repeated until the dialog shows.
+ */
+export async function openDates(page: Page, { tap = false } = {}): Promise<Locator> {
+  const dialog = page.getByRole("dialog", { name: ru.Baza.dates.dialog });
+  await expect(async () => {
+    if (!(await dialog.isVisible())) {
+      const button = datesButton(page);
+      await (tap ? button.tap({ timeout: 3_000 }) : button.click({ timeout: 3_000 }));
+    }
+    await expect(dialog).toBeVisible({ timeout: 2_000 });
+  }).toPass({ intervals: [1_000, 2_000], timeout: 20_000 });
+  return dialog;
+}
+
+/** A day of the open date picker's month, `YYYY-MM-DD`. */
+export const pickerDay = (dialog: Locator, day: string): Locator =>
+  dialog.locator(`td[data-day="${day}"] button`);

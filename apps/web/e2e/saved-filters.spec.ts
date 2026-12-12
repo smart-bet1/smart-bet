@@ -2,7 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { SavedFilter } from "@smart-bet/contracts";
 import { TIME_ZONE_COOKIE } from "../src/lib/time-zone.ts";
 import { bazaSeed, E2E_API_PORT } from "./baza-data.ts";
-import { ru, signIn } from "./support.ts";
+import { datesButtonShowing, openDates, ru, signIn } from "./support.ts";
 
 // "Мои фильтры" against the real API and the seeded test database (playwright.config.ts): a
 // filter saved in База is listed with its conditions, opens in База on the same matches, and is
@@ -119,13 +119,20 @@ test("a filter saved with a rolling period keeps it, and opens on the days throu
   page,
 }, testInfo) => {
   await page.goto(`/baza?championshipId=${championship.id}&period=ytd`);
-  const header = ru.Baza.columns.kickoff;
-  const from = grid(page).getByLabel(`${header}: ${ru.DataGrid.dateFrom}`, { exact: true });
-  const to = grid(page).getByLabel(`${header}: ${ru.DataGrid.dateTo}`, { exact: true });
   // Today in the browser's zone, as the page resolves the period.
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE }).format(new Date());
-  await expect(from).toHaveValue(`${today.slice(0, 4)}-01-01`);
-  await expect(to).toHaveValue(today);
+  const today = new Intl.DateTimeFormat("ru-RU", { timeZone: ZONE }).format(new Date());
+  const shownDays = async () => {
+    await expect(datesButtonShowing(page, ru.Baza.dates.chosen.ytd)).toBeVisible();
+    const dialog = await openDates(page);
+    await expect(
+      dialog.getByRole("button", { name: `${ru.Baza.dates.from}: 01.01.${today.slice(6)}` }),
+    ).toBeVisible();
+    await expect(
+      dialog.getByRole("button", { name: `${ru.Baza.dates.to}: ${today}` }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+  };
+  await shownDays();
 
   const name = uniqueName("period", testInfo.project.name);
   const field = page.getByLabel(ru.Baza.save.name);
@@ -156,8 +163,7 @@ test("a filter saved with a rolling period keeps it, and opens on the days throu
   ]);
   await item(page, name).getByRole("link", { name: ru.SavedFilters.open }).click();
   await expect(page).toHaveURL(`/baza?championshipId=${championship.id}&period=ytd`);
-  await expect(from).toHaveValue(`${today.slice(0, 4)}-01-01`);
-  await expect(to).toHaveValue(today);
+  await shownDays();
 });
 
 test("a filter is renamed in place and deleted after confirming", async ({ page }, testInfo) => {

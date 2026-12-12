@@ -49,7 +49,7 @@ export type BazaSearch = Partial<Record<SearchKey, string>>;
 const isGridColumn = (field: string): field is MatchGridColumn =>
   (matchGridColumns as readonly string[]).includes(field);
 
-/** The grid's kickoff column; its filter is the date range `from`–`to`. */
+/** The grid's kickoff column: a refused `from` or `to` is said under the date picker. */
 export const KICKOFF_COLUMN = "kickoff";
 
 /**
@@ -92,10 +92,39 @@ export function resolvedSearchOf(search: BazaSearch, timeZone: string, now: numb
   return days === null ? rest : { ...rest, ...days };
 }
 
+/** The keys of the date filter: a range or a period. */
+const DATE_KEYS = ["from", "to", "period"] as const;
+
+/** The search without a date filter, from the first page. */
+export function withoutDates(search: BazaSearch): BazaSearch {
+  const { from: _from, to: _to, period: _period, ...rest } = filtersOf(search);
+  return rest;
+}
+
 /** The search with a period in place of its kickoff range, from the first page. */
 export function withPeriod(search: BazaSearch, period: DatePeriod): BazaSearch {
-  const { from: _from, to: _to, ...rest } = filtersOf(search);
-  return { ...rest, period };
+  return { ...withoutDates(search), period };
+}
+
+/** The search with the kickoff days `from`–`to`, "" for an open end, from the first page. */
+export function withDates(search: BazaSearch, days: { from: string; to: string }): BazaSearch {
+  const next = withoutDates(search);
+  if (days.from !== "") next.from = days.from;
+  if (days.to !== "") next.to = days.to;
+  return next;
+}
+
+/** The date filter the search sets, as its button names it. */
+export type DatesChoice =
+  | { kind: "period"; period: DatePeriod }
+  | { kind: "range"; from: string; to: string }
+  | { kind: "all" };
+
+export function datesChoiceOf(search: BazaSearch): DatesChoice {
+  const period = periodOf(search);
+  if (period !== undefined) return { kind: "period", period };
+  if (search.from === undefined && search.to === undefined) return { kind: "all" };
+  return { kind: "range", from: search.from ?? "", to: search.to ?? "" };
 }
 
 /** The day after a calendar date `YYYY-MM-DD`; anything else as it is, for the API to refuse. */
@@ -248,73 +277,33 @@ function searchOf(search: BazaSearch): string {
 export const turnsPage = (from: BazaSearch, to: BazaSearch): boolean =>
   !samePage(from, to) && searchOf(from) === searchOf(to);
 
-/**
- * The grid's filter row as the search sets it: odds by column, kickoff as a date range; for a
- * period, the days it covers (periodDaysOf), so the user sees which days are shown.
- */
-export function gridFiltersOf(
-  search: BazaSearch,
-  period: PeriodDays | null = null,
-): DataGridFilterValues {
+/** The grid's filter row as the search sets it: the odds by column. */
+export function gridFiltersOf(search: BazaSearch): DataGridFilterValues {
   const values: Record<string, DataGridFilterValues[string]> = {};
   for (const column of matchGridColumns) {
     const value = search[column];
     if (value !== undefined) values[column] = value;
   }
-  if (period !== null) values[KICKOFF_COLUMN] = { ...period };
-  else if (search.from !== undefined || search.to !== undefined)
-    values[KICKOFF_COLUMN] = { from: search.from ?? "", to: search.to ?? "" };
   return values;
 }
 
 /**
- * The search with the grid's filter row replaced, from the first page. A period stays while the
- * row still shows its days; once the user edits them, the typed range replaces it.
+ * The search with the grid's filter row replaced, from the first page. The dates are not in the
+ * row: the date picker sets them (withDates, withPeriod).
  */
-export function withGridFilters(
-  search: BazaSearch,
-  grid: DataGridFilterValues,
-  period: PeriodDays | null = null,
-): BazaSearch {
+export function withGridFilters(search: BazaSearch, grid: DataGridFilterValues): BazaSearch {
   const next: BazaSearch = {};
-  for (const key of ["asOf", "championshipId", "teamId", "side", CHART_KEY] as const) {
+  for (const key of [
+    ...DATE_KEYS,
+    "asOf",
+    "championshipId",
+    "teamId",
+    "side",
+    CHART_KEY,
+  ] as const) {
     if (search[key] !== undefined) next[key] = search[key];
   }
-  const kickoff = grid[KICKOFF_COLUMN];
-  const keepsPeriod =
-    period !== null &&
-    typeof kickoff === "object" &&
-    kickoff.from === period.from &&
-    kickoff.to === period.to;
-  if (keepsPeriod && search.period !== undefined) next.period = search.period;
-  else if (typeof kickoff === "object") {
-    if (kickoff.from !== "") next.from = kickoff.from;
-    if (kickoff.to !== "") next.to = kickoff.to;
-  }
   return { ...next, ...oddsToSend(search, grid) };
-}
-
-/**
- * The filter row once the period's days moved, e.g. the page learnt the user's zone or passed
- * midnight with the URL unchanged: a row still showing the old days shows the new ones, so the
- * next send keeps the period. A row whose days the user edited stays as typed.
- */
-export function withPeriodDaysMoved(
-  row: DataGridFilterValues,
-  before: PeriodDays | null,
-  after: PeriodDays | null,
-): DataGridFilterValues {
-  const kickoff = row[KICKOFF_COLUMN];
-  if (
-    before === null ||
-    after === null ||
-    typeof kickoff !== "object" ||
-    kickoff.from !== before.from ||
-    kickoff.to !== before.to ||
-    (before.from === after.from && before.to === after.to)
-  )
-    return row;
-  return { ...row, [KICKOFF_COLUMN]: { ...after } };
 }
 
 /** The filter row's odds by column; odds the API would refuse keep the last value sent. */

@@ -27,6 +27,9 @@ const FAKE_PACKAGES = [
   "@playwright/test",
   "playwright",
   "playwright-core",
+  "date-fns",
+  "@date-fns/tz",
+  "react-day-picker",
 ];
 
 // Files that are only import targets.
@@ -175,6 +178,22 @@ const CASES: Case[] = [
     file: "packages/ui/src/to-playwright-core.ts",
     source: 'import "playwright-core";',
     rule: "playwright-only-in-e2e",
+  },
+  {
+    file: "apps/web/src/to-date-fns.ts",
+    source: 'import "date-fns";',
+    rule: "date-fns-only-through-day-picker",
+  },
+  {
+    file: "packages/ui/src/to-date-fns-tz.ts",
+    source: 'import "@date-fns/tz";',
+    rule: "date-fns-only-through-day-picker",
+  },
+  { file: "packages/ui/src/to-day-picker.ts", source: 'import "react-day-picker";', rule: null },
+  {
+    file: "apps/web/src/to-day-picker.ts",
+    source: 'import "react-day-picker";',
+    rule: "day-picker-only-in-ui",
   },
   { file: "apps/web/e2e/grid.spec.ts", source: 'import "@playwright/test";', rule: null },
   {
