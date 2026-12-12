@@ -19,14 +19,16 @@ export default async function NotFound() {
   // Flags are read per request, never at build time.
   await connection();
   // The link is shown only while every flag База requires is on (ADR-004 section 3).
-  const [t, matchGrid, accounts] = await Promise.all([
+  const [t, metadata, matchGrid, accounts] = await Promise.all([
     getTranslations("NotFound"),
+    getTranslations("Metadata"),
     isWebFlagOn("matchGrid"),
     isWebFlagOn("accounts"),
   ]);
   return (
     <main className="flex flex-col items-start gap-4 p-6">
-      <title>{t("title")}</title>
+      {/* The layout's title template does not reach this tag, so it is filled here. */}
+      <title>{metadata("pageTitle", { page: t("title") })}</title>
       <h1 className="font-semibold text-2xl">{t("title")}</h1>
       {matchGrid && accounts && (
         <Link href={BAZA_PATH} className="text-primary underline-offset-4 hover:underline">
