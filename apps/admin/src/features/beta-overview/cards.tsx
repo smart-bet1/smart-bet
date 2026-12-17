@@ -50,9 +50,6 @@ export function BetaOverviewCards({
               )}
             </dt>
             <dd className="font-semibold tabular-nums">{text}</dd>
-            {metric === "appliedFilters" && (
-              <dd className="text-muted-foreground text-sm">{t("appliedFiltersSinceRollout")}</dd>
-            )}
             {metric === "freshness" && freshness?.stale && (
               <dd>
                 <Badge
