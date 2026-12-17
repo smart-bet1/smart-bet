@@ -69,8 +69,11 @@ test("the beta overview links to operational details and the new-feedback inbox"
   await expect(overview.getByText(text.stale)).toBeVisible();
   for (const name of [text.signedIn, text.pendingInvites])
     await expect(overview.getByRole("link", { name })).toHaveAttribute("href", "/users");
-  await expect(overview.getByText(text.appliedFilters, { exact: true })).toBeVisible();
-  await expect(overview.getByText(text.appliedFiltersSinceRollout)).toBeVisible();
+  const appliedFilters = overview.locator("dl > div").filter({
+    has: page.getByText(text.appliedFilters, { exact: true }),
+  });
+  await expect(appliedFilters).toBeVisible();
+  await expect(appliedFilters.locator("dd")).toHaveText([/^\d[\d\s]*$/]);
 
   await overview.getByRole("link", { name: text.newFeedback }).click();
   await expect(page).toHaveURL(/\/feedback\?status=new$/);

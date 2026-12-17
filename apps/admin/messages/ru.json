@@ -24,7 +24,6 @@
     "pendingInvites": "Действующие непринятые приглашения",
     "newFeedback": "Новые отзывы",
     "appliedFilters": "Бета-тестеры, применившие фильтр в «Базе» за последние 7 дней",
-    "appliedFiltersSinceRollout": "Учитываются только применения с момента запуска этой метрики.",
     "number": "{value, number}",
     "unavailable": "Недоступно",
     "neverImported": "Успешных импортов ещё не было",

@@ -121,7 +121,6 @@ describe("the admin home page", () => {
     const appliedFilters = cards.find((part) => part.includes(text.appliedFilters));
     expect(appliedFilters).not.toContain("href=");
     expect(appliedFilters).toContain(">1 234</dd>");
-    expect(appliedFilters).toContain(text.appliedFiltersSinceRollout);
     expect(cards[0]).toContain(text.stale);
 
     getBetaOverview.mockResolvedValue({
@@ -145,7 +144,7 @@ describe("the admin home page", () => {
     const html = renderToStaticMarkup(await AdminHomePage());
     const card = html.match(/<dt\b.*?<\/div>/g)?.find((part) => part.includes(text.appliedFilters));
     expect(card).toContain(`>${value}</dd>`);
-    expect(card).toContain(text.appliedFiltersSinceRollout);
+    expect(card?.match(/<\/dd>/g)).toHaveLength(1);
   });
 
   it("distinguishes a missing import from an unavailable freshness source", async () => {
