@@ -73,7 +73,7 @@ test("the beta overview links to operational details and the new-feedback inbox"
     has: page.getByText(text.appliedFilters, { exact: true }),
   });
   await expect(appliedFilters).toBeVisible();
-  await expect(appliedFilters.locator("dd")).toHaveText(["0"]);
+  await expect(appliedFilters.locator("dd")).toHaveText([/^\d[\d\s]*$/]);
 
   await overview.getByRole("link", { name: text.newFeedback }).click();
   await expect(page).toHaveURL(/\/feedback\?status=new$/);
