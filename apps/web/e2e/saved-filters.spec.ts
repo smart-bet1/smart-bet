@@ -45,13 +45,17 @@ const uniqueName = (label: string, project: string) =>
   `E2E ${label} ${project} ${Date.now()} ${Math.random().toString(36).slice(2, 6)}`;
 
 /** Saves a filter through the API, as web's server action would. */
-async function saveThroughApi(page: Page, name: string): Promise<SavedFilter> {
+async function saveThroughApi(
+  page: Page,
+  name: string,
+  filters: SavedFilter["state"]["filters"] = { championshipId: championship.id, draw: "3,1" },
+): Promise<SavedFilter> {
   const res = await page.request.post(`${API_URL}/api/saved-filters`, {
     headers: { origin: WEB_ORIGIN },
     data: {
       name,
       mode: "corridor",
-      state: { version: 1, filters: { championshipId: championship.id, draw: "3,1" } },
+      state: { version: 1, filters },
     },
   });
   expect(res.status()).toBe(201);
@@ -113,6 +117,75 @@ test("a filter saved in База is listed with its conditions and opens on the 
     `/baza?championshipId=${championship.id}&from=2025-03-02&to=2025-03-08&home=2%2C1`,
   );
   await expect.poll(() => shownRows(page)).toEqual(expected);
+});
+
+test("exact saved kickoff bounds stay active through an odds edit and can be cleared", async ({
+  page,
+}, testInfo) => {
+  // The range cuts out the seeded matches on both endpoints' calendar days.
+  const from = "2025-03-03T18:27:31.123Z";
+  const to = "2025-03-07T17:59:41.456Z";
+  const name = uniqueName("exact kickoff", testInfo.project.name);
+  await saveThroughApi(page, name, { championshipId: championship.id, from, to });
+  await page.goto("/saved-filters");
+  await item(page, name).getByRole("link", { name: ru.SavedFilters.open }).click();
+
+  const exactSearch = (url: URL) =>
+    url.pathname === "/baza" &&
+    url.searchParams.get("championshipId") === championship.id &&
+    url.searchParams.get("from") === from &&
+    url.searchParams.get("to") === to;
+  await expect(page).toHaveURL(exactSearch);
+  const exactLabel = "с 03.03.2025, 21:27:31,123 до 07.03.2025, 20:59:41,456 (не включая)";
+  await expect(datesButtonShowing(page, exactLabel)).toBeVisible();
+  const rows = grid(page).locator("tbody tr[data-row]");
+  await expect(rows).toHaveCount(3);
+
+  const home = grid(page).getByRole("textbox", { name: ru.Baza.columns.home, exact: true });
+  await until(
+    async () => {
+      await home.fill("");
+      await home.fill("2,1");
+    },
+    () =>
+      expect(page).toHaveURL((url) => url.searchParams.get("home") === "2,1", {
+        timeout: 3_000,
+      }),
+  );
+  await expect(page).toHaveURL(exactSearch);
+  await expect(datesButtonShowing(page, exactLabel)).toBeVisible();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Beta FC – Gamma FC");
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  const exactButton = datesButtonShowing(page, exactLabel);
+  const label = exactButton.getByText(exactLabel, { exact: true });
+  await expect(label).toBeVisible();
+  expect(
+    await label.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      return (
+        box.left >= 0 &&
+        box.right <= window.innerWidth &&
+        element.scrollWidth <= element.clientWidth
+      );
+    }),
+  ).toBe(true);
+  await exactButton.press("Enter");
+  const calendar = page.getByRole("dialog", { name: ru.Baza.dates.dialog });
+  await calendar.getByRole("button", { name: ru.Baza.dates.reset, exact: true }).press("Enter");
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === "/baza" &&
+      url.searchParams.get("championshipId") === championship.id &&
+      url.searchParams.get("home") === "2,1" &&
+      !url.searchParams.has("from") &&
+      !url.searchParams.has("to"),
+  );
+  await expect(datesButtonShowing(page, ru.Baza.dates.all)).toBeVisible();
+  await expect(datesButtonShowing(page, ru.Baza.dates.all)).toBeFocused();
+  await expect(home).toHaveValue("2,1");
+  await expect(rows).toHaveCount(5);
 });
 
 test("a filter saved with a rolling period keeps it, and opens on the days through today", async ({
