@@ -768,6 +768,23 @@ describe("a rolling period", () => {
 });
 
 describe("the date filter", () => {
+  const from = "2026-12-07T21:30:12.345Z";
+  const to = "2026-12-08T22:05:06.000Z";
+
+  it.each([{ from, to }, { from }, { to }])(
+    "keeps exact bounds %j in the link and API query after another filter changes",
+    (range) => {
+      const next = withFilters(withGridFilters(range, { draw: "3.2" }), { teamId: TEAM });
+      const params = Object.fromEntries(new URL(bazaHref(next), "http://web.test").searchParams);
+      expect(apiQueryOf(bazaSearchFrom(params), "Europe/Moscow")).toEqual({
+        ...range,
+        draw: "3.2",
+        teamId: TEAM,
+      });
+      expect(withoutDates(next)).toEqual({ draw: "3.2", teamId: TEAM });
+    },
+  );
+
   it("sets a range with open ends, from the first page", () => {
     const search = { home: "2.1", cursor: "x", period: "7d" };
     expect(withDates(search, { from: "2025-03-01", to: "2025-03-31" })).toEqual({

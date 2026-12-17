@@ -13,6 +13,7 @@ import {
   pickDay,
   type RangeEnd,
 } from "../date-range/selection.ts";
+import { cn } from "../lib/utils.ts";
 import { Button } from "./button.tsx";
 import { Calendar } from "./calendar.tsx";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "./popover.tsx";
@@ -48,6 +49,8 @@ export type DateRangePickerProps = {
   presets: readonly { id: string; label: string }[];
   /** The preset applied now, if any: shown pressed. */
   activePreset?: string | undefined;
+  /** The caller has an active filter that cannot be represented as calendar days. */
+  hasExternalRange?: boolean;
   /** A day `YYYY-MM-DD` as the user reads it, e.g. "01.03.2025". */
   formatDay: (day: string) => string;
   locale: keyof typeof LOCALES;
@@ -79,6 +82,7 @@ export function DateRangePicker({
   value,
   presets,
   activePreset,
+  hasExternalRange = false,
   formatDay,
   locale,
   error,
@@ -101,7 +105,8 @@ export function DateRangePicker({
   const [end, setEnd] = useState<RangeEnd>("from");
   // Set on each opening; the calendar renders only while the picker is open.
   const [month, setMonth] = useState(() => new Date());
-  const chosen = value.from !== "" || value.to !== "" || activePreset !== undefined;
+  const chosen =
+    hasExternalRange || value.from !== "" || value.to !== "" || activePreset !== undefined;
 
   const openChange = (next: boolean) => {
     if (next) {
@@ -151,7 +156,7 @@ export function DateRangePicker({
   };
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex min-w-0 max-w-full flex-col gap-1">
       <Popover open={open} onOpenChange={openChange}>
         <PopoverAnchor asChild>
           <div className="flex w-fit max-w-full items-center rounded-md border border-input bg-background">
@@ -162,10 +167,15 @@ export function DateRangePicker({
                 aria-label={`${name}: ${label}`}
                 aria-invalid={error === undefined ? undefined : true}
                 aria-describedby={error === undefined ? undefined : errorId}
-                className="min-w-0 rounded-r-none font-normal"
+                className={cn(
+                  "min-w-0 rounded-r-none font-normal",
+                  hasExternalRange && "h-auto min-h-8 shrink py-1 text-start",
+                )}
               >
                 <CalendarIcon aria-hidden="true" className="size-4 text-muted-foreground" />
-                <span className="truncate">{label}</span>
+                <span className={hasExternalRange ? "min-w-0 whitespace-normal" : "truncate"}>
+                  {label}
+                </span>
               </Button>
             </PopoverTrigger>
             {chosen && (

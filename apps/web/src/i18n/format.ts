@@ -72,7 +72,7 @@ export type DateFormatOptions = {
 
 // Date silently rolls impossible fields over (Feb 30 → Mar 2, 24:00 → next day), so each field
 // is range-checked before parsing.
-function parseInstant(instant: string): Date {
+function readInstant(instant: string): Date | null {
   const match = ISO_INSTANT.exec(instant);
   const [year, month, day, hour, minute, second = 0, offsetHour = 0, offsetMinute = 0] = (
     match?.slice(1) ?? []
@@ -93,10 +93,15 @@ function parseInstant(instant: string): Date {
     second <= 59 &&
     offsetHour <= 23 &&
     offsetMinute <= 59;
-  if (!valid) {
+  return valid ? new Date(instant) : null;
+}
+
+function parseInstant(instant: string): Date {
+  const date = readInstant(instant);
+  if (date === null) {
     throw new TypeError(`Expected an ISO 8601 instant with an offset, got "${instant}"`);
   }
-  return new Date(instant);
+  return date;
 }
 
 // next-intl reports formatting errors to onError and returns a fallback string; a wrong zone or
@@ -126,6 +131,26 @@ export function formatDateTime(instant: string, { locale, timeZone }: DateFormat
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+  });
+}
+
+/** An exact kickoff bound to millisecond precision, or null if URL input is not an instant. */
+export function formatKickoffInstant(
+  instant: string,
+  { locale, timeZone }: DateFormatOptions,
+): string | null {
+  const date = readInstant(instant);
+  if (date === null) return null;
+  const milliseconds = date.getUTCMilliseconds() !== 0;
+  return formatter(locale).dateTime(date, {
+    timeZone,
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    ...(milliseconds && { fractionalSecondDigits: 3 }),
   });
 }
 

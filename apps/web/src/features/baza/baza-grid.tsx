@@ -416,6 +416,7 @@ export function BazaGrid({
         <DatesPicker
           search={search}
           period={period}
+          timeZone={timeZone}
           error={datesRefused === undefined ? undefined : t(`errors.${datesRefused}`)}
           change={sendWith}
         />

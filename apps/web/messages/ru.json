@@ -271,6 +271,8 @@
       "range": "{from} – {to}",
       "fromOnly": "с {from}",
       "toOnly": "по {to}",
+      "rangeToInstant": "с {from} до {to} (не включая)",
+      "toInstantOnly": "до {to} (не включая)",
       "chosen": {
         "7d": "Последние 7 дней",
         "30d": "Последние 30 дней",
@@ -292,7 +294,8 @@
       "clearFrom": "Убрать начало",
       "clearTo": "Убрать конец",
       "reset": "Сбросить",
-      "apply": "Применить"
+      "apply": "Применить",
+      "replace": "Заменить даты"
     },
     "pages": {
       "label": "Страницы матчей",
