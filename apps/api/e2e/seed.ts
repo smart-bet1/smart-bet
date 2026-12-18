@@ -34,7 +34,7 @@ if (seed === null || seed.teams.length < 4) {
 }
 
 // [home team, away team, kickoff, home goals, away goals, home price]. The home prices sit on
-// both sides of the 2.1 odds filter's window, 2.099–2.101. The last match kicks off late in the
+// both sides of the 2.1 odds filter's window, 2.1 up to 2.2. The last match kicks off late in the
 // UTC evening, already the next day in Moscow, for the time-zone test.
 const MATCHES = [
   [0, 1, "2025-03-08T18:00:00Z", 2, 1, "2.1000"],

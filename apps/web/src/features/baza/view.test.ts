@@ -258,6 +258,7 @@ describe("a click on an odds cell", () => {
       away: "1.85",
       chart: "draw",
     });
+    expect(pick("away", "1.8000")).toMatchObject({ away: "1.80" });
   });
 
   it("replaces a different value already in its own column", () => {
@@ -284,15 +285,17 @@ describe("a click on an odds cell", () => {
   it("adds again after a removal", () => {
     const once = withOddsPicked({}, "home", "2.1000");
     const twice = withOddsPicked(once, "home", "2.1000");
-    expect(once).toEqual({ home: "2.1" });
+    expect(once).toEqual({ home: "2.10" });
     expect(twice).toEqual({});
-    expect(withOddsPicked(twice, "home", "2.1000")).toEqual({ home: "2.1" });
+    expect(withOddsPicked(twice, "home", "2.1000")).toEqual({ home: "2.10" });
   });
 
-  it("keeps every significant digit of the price and drops its trailing zeros", () => {
+  it("puts the price as the cell shows it, every significant digit kept", () => {
     expect(withOddsPicked({}, "home", "12.3456")).toEqual({ home: "12.3456" });
+    expect(withOddsPicked({}, "asianHome0", "1.4540")).toEqual({ asianHome0: "1.454" });
+    expect(withOddsPicked({}, "home", "3.0000")).toEqual({ home: "3.00" });
     expect(bazaHref(withGridFilters({}, withOddsPicked({}, "home", "2.1000")))).toMatch(
-      /[?&]home=2\.1(?:&|$)/,
+      /[?&]home=2\.10(?:&|$)/,
     );
   });
 

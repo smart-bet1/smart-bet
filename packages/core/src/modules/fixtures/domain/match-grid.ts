@@ -42,27 +42,22 @@ export type GridRow = {
 /** Keyset position: the last row of a page; the next page starts after it. */
 export type GridCursor = { kickoffAt: Date; id: string };
 
-/**
- * Prices from `min`, included, to `max`, included unless `maxExcluded`, as exact decimal strings.
- */
-export type PriceWindow = { min: string; max: string; maxExcluded?: boolean };
-
-/** How far a price may be from the typed value and still match (product owner, 2026-12-10). */
-const ODDS_FILTER_TOLERANCE = new Decimal("0.001");
+/** Prices from `min`, included, to `max`, excluded, as exact decimal strings. */
+export type PriceWindow = { min: string; max: string };
 
 /**
- * The prices an odds column filter value matches: within the tolerance of it on either side,
- * ends included, whatever precision it is typed with, so "2.1" is 2.099 to 2.101. Not a prefix.
- * Null for anything but a plain decimal above 1.
+ * The prices an odds column filter value matches: those that equal it once cut to as many
+ * decimals as it has without trailing zeros (docs/GLOSSARY.md, "Odds filter"). From the value,
+ * included, to one step of its last decimal more, excluded: "3" and "3.00" are 3 to 4, "2.10" is
+ * 2.1 to 2.2, "2.157" is 2.157 to 2.158. Null for anything but a plain decimal above 1.
  */
 export function oddsFilterWindow(value: string): PriceWindow | null {
   // The odds_price CHECK keeps stored odds above 1 too.
   if (!isOddsFilterValue(value)) return null;
+  // Decimal drops trailing zeros, so its decimal places are the significant ones.
   const typed = new Decimal(value);
-  return {
-    min: typed.minus(ODDS_FILTER_TOLERANCE).toFixed(),
-    max: typed.plus(ODDS_FILTER_TOLERANCE).toFixed(),
-  };
+  const step = new Decimal(10).pow(-typed.decimalPlaces());
+  return { min: typed.toFixed(), max: typed.plus(step).toFixed() };
 }
 
 /** The windows of the odds column filters given; a column without a value is not filtered. */

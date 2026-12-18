@@ -28,7 +28,7 @@ export function truncateOdds(value: string): string {
 export function twinWindow(value: string): PriceWindow | null {
   if (!isOddsFilterValue(value)) return null;
   const min = truncateOdds(value);
-  return { min, max: new Decimal(min).plus(TWIN_STEP).toFixed(TWIN_DECIMALS), maxExcluded: true };
+  return { min, max: new Decimal(min).plus(TWIN_STEP).toFixed(TWIN_DECIMALS) };
 }
 
 /**
