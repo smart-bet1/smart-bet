@@ -1,4 +1,5 @@
 import { apiRequest } from "@smart-bet/web-platform/server";
+import type { Metadata } from "next";
 import { connection } from "next/server";
 import { getTranslations } from "next-intl/server";
 import { webConfig } from "../../config.ts";
@@ -20,6 +21,11 @@ import { isWebFlagOn, requireWebFlag } from "../../flags.ts";
 import { requestTimeZone } from "../../lib/request-time-zone.ts";
 import { TimeZoneCookie } from "../../lib/time-zone-cookie.tsx";
 import { AppHeader } from "../app-header.tsx";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("Baza");
+  return { title: t("title") };
+}
 
 // База: settled matches with their odds as of a moment. Filters and the page's cursor are in the
 // URL, so a reload or a shared link shows the same view. Above the grid, the summary of every match

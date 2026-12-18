@@ -1,6 +1,8 @@
 {
   "Metadata": {
-    "title": "Smart Bet"
+    "title": "Smart Bet",
+    "pageTitle": "{page} — Smart Bet",
+    "description": "Статистика футбольных матчей и коэффициентов: фильтры по истории и результат ставок по выбранным условиям на прошлых матчах."
   },
   "HomePage": {
     "title": "Smart Bet"

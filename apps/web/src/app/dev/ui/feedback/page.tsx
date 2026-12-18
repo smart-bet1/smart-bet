@@ -1,4 +1,5 @@
 import { ThemeToggle } from "@smart-bet/ui";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
@@ -6,6 +7,11 @@ import { getTranslations } from "next-intl/server";
 import { webConfig } from "../../../../config.ts";
 import { DevFeedbackButton } from "../dev-feedback-button.tsx";
 import { demoSend } from "./demo-send.ts";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("DevUiFeedbackPage");
+  return { title: t("title") };
+}
 
 // Development-only showcase of the feedback dialog without signing in: sending it reaches the
 // server, which answers that nobody is signed in. Signed-in screens show the same button.

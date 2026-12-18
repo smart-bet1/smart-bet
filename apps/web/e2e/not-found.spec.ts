@@ -10,7 +10,7 @@ const UNKNOWN = "/no-such-page";
 async function openUnknown(page: Page) {
   const response = await page.goto(UNKNOWN);
   expect(response?.status()).toBe(404);
-  await expect(page).toHaveTitle(ru.NotFound.title);
+  await expect(page).toHaveTitle(ru.Metadata.pageTitle.replace("{page}", ru.NotFound.title));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(ru.NotFound.title);
   return page.getByRole("link", { name: ru.NotFound.toBaza });
 }

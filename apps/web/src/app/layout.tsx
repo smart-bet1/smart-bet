@@ -10,7 +10,9 @@ import { SignedInFeedback } from "./signed-in-feedback.tsx";
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("Metadata");
   return {
-    title: t("title"),
+    // A page's own title fills the template; a page without one shows the bare site name.
+    title: { default: t("title"), template: t("pageTitle", { page: "%s" }) },
+    description: t("description"),
   };
 }
 

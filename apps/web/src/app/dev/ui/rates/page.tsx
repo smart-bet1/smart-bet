@@ -1,4 +1,5 @@
 import { ThemeToggle } from "@smart-bet/ui";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
@@ -87,6 +88,11 @@ async function ThemePanel({ theme, title }: { theme: "light" | "dark"; title: st
       <HistoryNote />
     </section>
   );
+}
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("DevUiRatesPage");
+  return { title: t("title") };
 }
 
 export default async function DevUiRatesPage() {
